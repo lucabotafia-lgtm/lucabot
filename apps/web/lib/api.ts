@@ -124,6 +124,18 @@ export const api = {
     return IS_DEMO ? d({ items: demo.demoAccounts }) : call("GET", "/api/accounts");
   },
 
+  /** Fija el saldo de hoy de una cuenta: el API guarda la apertura ajustada (saldo deseado − movimientos). */
+  async setAccountBalance(a: Account, balance_cents: number): Promise<Account> {
+    if (IS_DEMO) return d({ ...a, balance_cents });
+    const cur = await call<{ opening_balance_cents?: number } & Account>("GET", `/api/accounts/${a.id}`).catch(() => null);
+    const opening = cur?.opening_balance_cents ?? 0;
+    return call("PATCH", `/api/accounts/${a.id}`, { opening_balance_cents: opening + (balance_cents - a.balance_cents) });
+  },
+
+  createAccount(b: { name: string; bank?: string; purpose: "gastar" | "guardar"; type: Account["type"]; opening_balance_cents?: number }): Promise<Account> {
+    return IS_DEMO ? d({ id: `demo-${Date.now()}`, bank: b.bank ?? "", emoji: "💳", balance_cents: b.opening_balance_cents ?? 0, currency: "PEN", ...b }) : call("POST", "/api/accounts", b);
+  },
+
   categories(kind?: "gasto" | "ingreso"): Promise<{ items: Category[] }> {
     return IS_DEMO
       ? d({ items: demo.demoCategories.filter((c) => !kind || c.kind === kind) })

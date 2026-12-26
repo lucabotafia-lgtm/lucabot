@@ -195,4 +195,5 @@ Correcciones del backend tras la auditoría; donde cambia la forma está marcado
 - Regla "la última respuesta manda": un botón de un paso anterior (Fijo/Varía, una cuenta) actualiza el dato y repregunta el paso actual; botones repetidos no duplican; botones viejos (ob:*) responden "Ese paso ya quedó".
 - Usuario pre-registrado (modo cerrado) sin cuentas: su primer mensaje dispara el saludo y el onboarding desde "ingreso" (no se toma el "hola" como nombre).
 - Comandos nuevos: /ingreso [fijo|variable] [monto], /cuentas (lista + agregar), "saldo yape 350" / "tengo 80 en efectivo" (ajusta la apertura para que el saldo de hoy sea ese), /novedades.
-- Pendiente de la ronda: cambio de cuentas/saldos desde la web (Más › Cuentas) y día de pago del ingreso.
+- Web: Más › Cuentas permite corregir el saldo de hoy (toca la cuenta) y agregar cuentas; GET /api/accounts/:id devuelve la apertura.
+- Pendiente: día de pago del ingreso; pantalla web de bienvenida (registro desde el celular).

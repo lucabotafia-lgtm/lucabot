@@ -118,6 +118,11 @@ export async function apiRoutes(app: FastifyInstance) {
     reply.code(201);
     return accountView(a);
   });
+  app.get<{ Params: { id: string } }>('/api/accounts/:id', async (req) => {
+    const a = await findAccount(app.db, currentUser(req).id, req.params.id);
+    if (!a) throw notFound('Cuenta no encontrada');
+    return accountView(a);
+  });
   app.patch<{ Params: { id: string } }>('/api/accounts/:id', async (req) => {
     const a = await updateAccount(app.db, currentUser(req).id, req.params.id, parse(accBody.partial().extend({ is_active: z.boolean().optional() }), accIn((req.body ?? {}) as Record<string, unknown>)));
     if (!a) throw notFound('Cuenta no encontrada');
