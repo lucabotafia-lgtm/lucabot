@@ -2,7 +2,7 @@ import type { Db } from './pool.js';
 import { one, many } from './pool.js';
 import type { User, UserRow } from '../types.js';
 
-const COLS = 'id, phone, name, currency, timezone, monthly_income_cents, income_variable, plan, day_close_hour, created_at';
+const COLS = 'id, phone, name, currency, timezone, monthly_income_cents, income_variable, plan, day_close_hour, email, email_verified_at::text as email_verified_at, pay_day, onboarded_at::text as onboarded_at, created_at';
 
 export function toUser(r: UserRow): User {
   return { id: r.id, name: r.name, phone: r.phone, currency: 'PEN', timezone: r.timezone, income_variable: r.income_variable, plan: r.plan };
@@ -43,10 +43,10 @@ export async function deleteUserByPhone(db: Db, phone: string): Promise<void> {
   await db.query('delete from users where phone = $1', [phone]);
 }
 
-export async function updateUser(db: Db, id: string, p: { name?: string; income_variable?: boolean; monthly_income_cents?: number | null; timezone?: string }): Promise<UserRow | null> {
+export async function updateUser(db: Db, id: string, p: { name?: string; income_variable?: boolean; monthly_income_cents?: number | null; timezone?: string; email?: string | null; pay_day?: number | null; onboarded_at?: string | null }): Promise<UserRow | null> {
   const fields: string[] = [];
   const vals: unknown[] = [];
-  for (const k of ['name', 'income_variable', 'monthly_income_cents', 'timezone'] as const) {
+  for (const k of ['name', 'income_variable', 'monthly_income_cents', 'timezone', 'email', 'pay_day', 'onboarded_at'] as const) {
     if (p[k] !== undefined) { vals.push(p[k]); fields.push(`${k} = $${vals.length}`); }
   }
   if (!fields.length) return findUserById(db, id);

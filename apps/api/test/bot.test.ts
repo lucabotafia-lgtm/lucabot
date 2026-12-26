@@ -10,7 +10,7 @@ const db = () => getPool();
 
 beforeAll(async () => {
   await reseed();
-  await cleanPhones(['51900000111', '51900000222', '51900000223', '51900000333', '51900000444', '51900000334', '51900000555']);
+  await cleanPhones(['51900000111', '51900000222', '51900000223', '51900000333', '51900000444', '51900000334', '51900000555', '51900000666', '51900000667', '51900000668']);
   app = await makeApp();
 });
 afterAll(async () => {
@@ -374,6 +374,65 @@ describe('acceso y webhooks', () => {
     expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80/);
     const r6 = await say(app, BRANDON, { text: '/novedades' });
     expect(r6.text).toMatch(/Novedades de LucaBot/);
+  });
+
+  it('bienvenida web: el primer mensaje trae el enlace /entrar/<token>?next=/bienvenida y "Por aquí" sigue por chat', async () => {
+    process.env.WEB_ONBOARDING = '1';
+    try {
+      const open = await makeApp({ env: { ACCESS_MODE: 'abierto', WEB_URL: 'http://localhost:3000' } });
+      const phone = '51900000666';
+      const r1 = await say(open, phone, { text: 'hola' });
+      expect(r1.text).toMatch(/Configura tu cuenta en 2 minutos/);
+      const link = (r1.text.match(/http:\/\/localhost:3000\/entrar\/\S+/) ?? [])[0]!;
+      expect(link).toMatch(/\?next=\/bienvenida$/);
+      expect(r1.options.map((o) => o.title)).toEqual(['Por aquí']);
+      // cualquier otra cosa recuerda las dos opciones
+      const r2 = await say(open, phone, { text: 'ok' });
+      expect(r2.text).toMatch(/Abre el enlace/);
+      // la web canjea el enlace y completa el registro con POST /api/onboarding
+      const token = link.split('/entrar/')[1].split('?')[0];
+      const l = await open.inject({ method: 'GET', url: `/auth/link/${token}` });
+      expect(l.statusCode).toBe(200);
+      const session = l.json().session as string;
+      const st = await open.inject({ method: 'GET', url: '/api/onboarding', headers: { authorization: `Bearer ${session}` } });
+      expect(st.json().pending).toBe(true);
+      expect(st.json().catalog.map((c: { key: string }) => c.key)).toContain('yape');
+      const r = await open.inject({ method: 'POST', url: '/api/onboarding', headers: { authorization: `Bearer ${session}` }, payload: {
+        name: 'lucía', income_variable: false, monthly_income_cents: 400000, pay_day: 30,
+        accounts: [{ key: 'yape', balance_cents: 25000 }, { key: 'bcp', balance_cents: 150000 }, { name: 'Caja chica', type: 'efectivo', balance_cents: 5000 }],
+        commitments: [{ name: 'Alquiler', amount_cents: 140000, due_day: 21 }],
+        email: 'lucia@example.com'
+      } });
+      expect(r.statusCode).toBe(200);
+      expect(r.json().summary.disponible_cents).toBe(180000);
+      await settle(open);
+      const u = (await findUserByPhone(db(), phone))!;
+      expect(u.name).toBe('Lucía');
+      expect(u.email).toBe('lucia@example.com');
+      expect(u.pay_day).toBe(30);
+      expect(u.onboarded_at).toBeTruthy();
+      expect((await listAccounts(db(), u.id)).map((a) => a.name).sort()).toEqual(['Caja chica', 'Débito BCP', 'Yape']);
+      // le llegó el resumen por WhatsApp y el onboarding por chat quedó cerrado
+      const last = await say(open, phone, { text: '/saldo' });
+      expect(last.text).toMatch(/Tu plata hoy/);
+      const st2 = await open.inject({ method: 'GET', url: '/api/onboarding', headers: { authorization: `Bearer ${session}` } });
+      expect(st2.json().pending).toBe(false);
+      await open.close();
+    } finally { process.env.WEB_ONBOARDING = '0'; }
+  });
+
+  it('bienvenida web: "Por aquí" pasa al chat; un nombre escrito directo también', async () => {
+    process.env.WEB_ONBOARDING = '1';
+    try {
+      const open = await makeApp({ env: { ACCESS_MODE: 'abierto', WEB_URL: 'http://localhost:3000' } });
+      await say(open, '51900000667', { text: 'hola' });
+      const r = await say(open, '51900000667', { button_id: 'ob:modo:chat', button_title: 'Por aquí' });
+      expect(r.text).toMatch(/¿Cómo te llamas\?/);
+      await say(open, '51900000668', { text: 'hola' });
+      const r2 = await say(open, '51900000668', { text: 'Rosa' });
+      expect(r2.text).toMatch(/Mucho gusto, Rosa/);
+      await open.close();
+    } finally { process.env.WEB_ONBOARDING = '0'; }
   });
 
   it('ACCESS_MODE=cerrado (por defecto) no crea usuarios', async () => {

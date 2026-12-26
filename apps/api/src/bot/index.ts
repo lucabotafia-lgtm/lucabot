@@ -71,7 +71,7 @@ export class Bot {
     if (!user) {
       user = await this.admit(msg);
       if (!user) return;
-      const first = await startOnboarding(db, user);
+      const first = await startOnboarding(db, user, { webUrl: this.webOnboardingUrl() });
       return this.send(msg.phone, user.id, first);
     }
     const onboarding = await pendingOnboarding(db, user.id);
@@ -83,7 +83,7 @@ export class Bot {
     const [accounts, idx, rules] = await Promise.all([listAccounts(db, user.id), categoryIndex(db, user.id), listRules(db, user.id)]);
     // usuario pre-registrado (modo cerrado) que escribe por primera vez: se le saluda y se arranca el registro sin consumir su mensaje
     if (!accounts.length && (await countWaOut(db, msg.phone)) === 0) {
-      const first = await startOnboarding(db, user, { skipName: user.name !== 'Nuevo' && user.name.length >= 2 });
+      const first = await startOnboarding(db, user, { skipName: user.name !== 'Nuevo' && user.name.length >= 2, webUrl: this.webOnboardingUrl() });
       return this.send(msg.phone, user.id, first);
     }
     const ctx: Ctx = { user, accounts, idx, rules, msg, tz: user.timezone, today: todayYmd(this.now(), user.timezone) };
@@ -93,6 +93,12 @@ export class Bot {
       log.error({ err: (e as Error).message, stack: (e as Error).stack?.split('\n').slice(0, 3) }, 'error procesando mensaje');
       await this.saveUnparsed(ctx, 'Tuve un problema procesando tu mensaje.');
     }
+  }
+
+  /** URL de la web para la bienvenida; vacía si WEB_ONBOARDING=0 (pruebas del flujo por chat) */
+  private webOnboardingUrl(): string {
+    if (process.env.WEB_ONBOARDING === '0') return '';
+    return this.d.env.WEB_URL || '';
   }
 
   /** Número desconocido según ACCESS_MODE: cerrado → aviso una vez; invitacion → pide/valida código; abierto → crea el usuario */

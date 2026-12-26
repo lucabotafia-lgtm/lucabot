@@ -6,6 +6,7 @@ import { loadEnv, type Env } from './env.js';
 import { ApiError } from './errors.js';
 import { registerAuth } from './plugins/auth.js';
 import { authRoutes } from './routes/auth.js';
+import { onboardingRoutes } from './routes/onboarding.js';
 import { apiRoutes } from './routes/api.js';
 import { webhookRoutes } from './routes/webhook.js';
 import { simRoutes } from './routes/sim.js';
@@ -24,7 +25,7 @@ declare module 'fastify' {
   }
 }
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export interface BuildOptions {
   env?: Partial<Record<string, string>>;
@@ -68,6 +69,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   });
   await app.register(authRoutes);
   await app.register(apiRoutes);
+  await app.register(onboardingRoutes);
   await app.register(webhookRoutes);
   if (!env.isProd) await app.register(simRoutes);
 

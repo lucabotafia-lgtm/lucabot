@@ -4,14 +4,15 @@
 // cada paso que no sea esencial acepta "después"; nada se pierde.
 import {
   type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser,
-  parseAmount, toCents, formatMoney, monthSummary
+  parseAmount, toCents, formatMoney, monthSummary, createLoginToken
 } from '@lucabot/core';
 import type { OutMessage, ListRow } from '../wa/types.js';
 import { norm } from './rules-parser.js';
 
-export type OnboardingStep = 'nombre' | 'ingreso' | 'monto' | 'cuentas' | 'saldos' | 'compromisos';
+export type OnboardingStep = 'inicio' | 'nombre' | 'ingreso' | 'monto' | 'cuentas' | 'saldos' | 'compromisos';
 export interface OnboardingState {
   step: OnboardingStep;
+  known?: boolean;                   // ya sabemos su nombre (pre-registrado)
   picked?: string[];                 // claves de BANKS elegidas en "cuentas"
   saldos?: { id: string; name: string }[]; // cuentas pendientes de saldo (en orden)
   i?: number;                        // índice de la cuenta que se está preguntando
@@ -21,12 +22,27 @@ export const ONBOARDING_KIND = 'onboarding';
 const TTL = 60 * 24 * 7;
 const S = (c: number) => formatMoney(c, { compact: true });
 
-export async function startOnboarding(db: Db, user: UserRow, opts: { skipName?: boolean } = {}): Promise<OutMessage> {
-  const step: OnboardingStep = opts.skipName ? 'ingreso' : 'nombre';
+const HOLA = '¡Hola! Soy *LucaBot*, tu coach financiero 👋\nTe anoto los gastos por WhatsApp y te digo cuánto te queda libre.';
+
+/**
+ * Arranque: ofrece la bienvenida web (enlace con sesión, 24 h) y la alternativa por chat.
+ * `webUrl` vacío = sin web (pruebas): va directo al chat.
+ */
+export async function startOnboarding(db: Db, user: UserRow, opts: { skipName?: boolean; webUrl?: string } = {}): Promise<OutMessage> {
+  const known = !!opts.skipName;
+  if (opts.webUrl) {
+    const token = await createLoginToken(db, user.id, 60 * 24);
+    const link = `${opts.webUrl.replace(/\/$/, '')}/entrar/${token}?next=/bienvenida`;
+    await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, { step: 'inicio', known }, TTL);
+    return {
+      text: `${HOLA}${known ? `\n\nMucho gusto, ${user.name} 🙌` : ''}\n\nConfigura tu cuenta en 2 minutos desde aquí (cuentas, saldos y pagos fijos en una sola pantalla):\n${link}\n\nSi prefieres, lo hacemos por chat: toca *Por aquí*.`,
+      buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }]
+    };
+  }
+  const step: OnboardingStep = known ? 'ingreso' : 'nombre';
   await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, { step }, TTL);
-  const hola = '¡Hola! Soy *LucaBot*, tu coach financiero 👋\nTe anoto los gastos por WhatsApp y te digo cuánto te queda libre.';
-  if (opts.skipName) return { text: `${hola}\n\nMucho gusto, ${user.name} 🙌 Son 4 preguntas cortas y arrancamos.\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: INGRESO_BTNS };
-  return { text: `${hola}\n\nPrimero, ¿cómo te llamas?` };
+  if (known) return { text: `${HOLA}\n\nMucho gusto, ${user.name} 🙌 Son 4 preguntas cortas y arrancamos.\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: INGRESO_BTNS };
+  return { text: `${HOLA}\n\nPrimero, ¿cómo te llamas?` };
 }
 
 export async function pendingOnboarding(db: Db, userId: string): Promise<PendingAction<OnboardingState> | null> {
@@ -163,6 +179,22 @@ async function advance(a: Advance): Promise<OutMessage> {
     return stepMsg();
   }
 
+  if (st.step === 'inicio') {
+    const quiereChat = isBtn('modo') || /^(por aqui|por aquí|aqui|aquí|chat|por chat|por el chat|whatsapp|por whatsapp)$/.test(t);
+    const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !/^(hola|buenas|hey|hi|ok|si|sí|no|web|enlace|link)$/i.test(t);
+    if (!quiereChat && !nameLike) return { text: 'Abre el enlace de arriba para configurar tu cuenta en la web, o toca *Por aquí* y lo hacemos por chat.', buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
+    if (st.known) { await save({ step: 'ingreso' }); return ingresoMessage(user.name, 'Dale, por aquí entonces.'); }
+    if (nameLike && !quiereChat) {
+      const pretty = text.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+      await updateUser(db, user.id, { name: pretty });
+      user.name = pretty;
+      await save({ step: 'ingreso' });
+      return ingresoMessage(pretty);
+    }
+    await save({ step: 'nombre' });
+    return { text: 'Dale, por aquí entonces. ¿Cómo te llamas?' };
+  }
+
   if (st.step === 'nombre') {
     if (!text || input.buttonId) return { text: '¿Cómo te llamas? Escríbeme tu nombre 🙂' };
     const name = text.replace(/^(hola[,!]?\s*)?(me llamo|soy|mi nombre es)\s+/i, '').replace(/[^\p{L}\p{M} '-]/gu, '').trim().slice(0, 40);
@@ -263,6 +295,7 @@ async function advance(a: Advance): Promise<OutMessage> {
 
 async function currentQuestion(db: Db, user: UserRow, st: OnboardingState, prefix?: string): Promise<OutMessage> {
   switch (st.step) {
+    case 'inicio': return { text: `${prefix ? prefix + '\n' : ''}Abre el enlace de bienvenida o toca *Por aquí*.`, buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
     case 'nombre': return { text: `${prefix ? prefix + '\n' : ''}¿Cómo te llamas?` };
     case 'ingreso': return ingresoMessage(user.name, prefix);
     case 'monto': return montoMessage(user.income_variable, prefix);

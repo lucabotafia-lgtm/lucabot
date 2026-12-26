@@ -23,6 +23,10 @@ export interface User {
 export interface UserRow extends User {
   monthly_income_cents: number | null;
   day_close_hour: number;
+  email: string | null;
+  email_verified_at: string | null;
+  pay_day: number | null;
+  onboarded_at: string | null;
   created_at: string;
 }
 

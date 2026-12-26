@@ -28,7 +28,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState(false);
   const [nuevo, setNuevo] = useState(false);
   const [preg, setPreg] = useState("");
-  const sinShell = path.startsWith("/entrar");
+  const sinShell = path.startsWith("/entrar") || path.startsWith("/bienvenida");
   if (sinShell) return <>{children}</>;
 
   return (

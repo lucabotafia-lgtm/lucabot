@@ -6,6 +6,9 @@ import type { OutMessage, Transport } from '../src/wa/types.js';
 export const BRANDON = '51999000001';
 export const BRENDA = '51999000002';
 
+// Por defecto las pruebas del bot usan el onboarding por chat; la bienvenida web se prueba aparte con WEB_ONBOARDING=1
+if (process.env.WEB_ONBOARDING === undefined) process.env.WEB_ONBOARDING = '0';
+
 export async function makeApp(opts: BuildOptions = {}): Promise<FastifyInstance> {
   const app = await buildApp({ ...opts, env: { LOG_LEVEL: 'silent', ...(opts.env ?? {}) } });
   await app.ready();

@@ -124,6 +124,16 @@ export const api = {
     return IS_DEMO ? d({ items: demo.demoAccounts }) : call("GET", "/api/accounts");
   },
 
+  // ---- bienvenida (Ronda 3) ----
+  onboardingState(): Promise<OnboardingState> {
+    if (IS_DEMO) return d({ user: { id: "demo", name: "Brandon", phone: "51999000001", income_variable: false, monthly_income_cents: 350000, pay_day: 30, email: null, onboarded_at: null }, pending: true, accounts: [], catalog: DEMO_CATALOG });
+    return call("GET", "/api/onboarding");
+  },
+  finishOnboarding(b: OnboardingInput): Promise<{ ok: boolean; summary: OnboardingSummary }> {
+    if (IS_DEMO) return d({ ok: true, summary: { disponible_cents: 220000, ahorrado_cents: 300000, commitments_pending_cents: 199300, libre_cents: 20700, libre_per_day_cents: 1400, days_left: 15 } });
+    return call("POST", "/api/onboarding", b);
+  },
+
   /** Fija el saldo de hoy de una cuenta: el API guarda la apertura ajustada (saldo deseado − movimientos). */
   async setAccountBalance(a: Account, balance_cents: number): Promise<Account> {
     if (IS_DEMO) return d({ ...a, balance_cents });
@@ -178,3 +188,25 @@ export const api = {
     window.location.href = "/entrar/vencido?motivo=salida";
   },
 };
+
+// ---- bienvenida ----
+export type CatalogItem = { key: string; name: string; bank: string; type: Account["type"]; kind: "gastar" | "guardar" };
+export type OnboardingState = {
+  user: { id: string; name: string; phone: string; income_variable: boolean; monthly_income_cents: number | null; pay_day: number | null; email: string | null; onboarded_at: string | null };
+  pending: boolean;
+  accounts: { id: string; name: string; type: Account["type"]; kind: "gastar" | "guardar"; balance_cents: number }[];
+  catalog: CatalogItem[];
+};
+export type OnboardingInput = {
+  name: string; income_variable: boolean; monthly_income_cents?: number | null; pay_day?: number | null;
+  accounts: { key?: string; name?: string; type?: Account["type"]; balance_cents: number }[];
+  commitments: { name: string; amount_cents: number; due_day: number }[];
+  email?: string | null;
+};
+export type OnboardingSummary = { disponible_cents: number; ahorrado_cents: number; commitments_pending_cents: number; libre_cents: number; libre_per_day_cents: number; days_left: number };
+const DEMO_CATALOG: CatalogItem[] = [
+  { key: "yape", name: "Yape", bank: "BCP", type: "billetera", kind: "gastar" }, { key: "plin", name: "Plin", bank: "Plin", type: "billetera", kind: "gastar" },
+  { key: "bcp", name: "Débito BCP", bank: "BCP", type: "debito", kind: "gastar" }, { key: "bbva", name: "Débito BBVA", bank: "BBVA", type: "debito", kind: "gastar" },
+  { key: "interbank", name: "Débito Interbank", bank: "Interbank", type: "debito", kind: "gastar" }, { key: "scotiabank", name: "Débito Scotiabank", bank: "Scotiabank", type: "debito", kind: "gastar" },
+  { key: "efectivo", name: "Efectivo", bank: "Efectivo", type: "efectivo", kind: "gastar" }, { key: "ahorro", name: "Ahorro", bank: "Otro", type: "ahorro", kind: "guardar" }
+];

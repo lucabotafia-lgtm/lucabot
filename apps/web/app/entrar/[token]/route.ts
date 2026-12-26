@@ -5,7 +5,9 @@ import { SESSION_COOKIE, cookieOptions, isDemo, serverApiUrl } from "@/lib/sessi
 // GET /entrar/dev?phone=51999000001 → POST /auth/dev (solo con DEV_LOGIN en el API) o demo.
 export async function GET(req: NextRequest, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  const home = new URL("/", req.url);
+  const nextParam = req.nextUrl.searchParams.get("next") ?? "/";
+  const safeNext = /^\/[a-zA-Z0-9/_-]*$/.test(nextParam) ? nextParam : "/";
+  const home = new URL(safeNext, req.url);
   const vencido = new URL("/entrar/vencido", req.url);
 
   if (token === "dev") {

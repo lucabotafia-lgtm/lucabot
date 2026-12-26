@@ -197,3 +197,10 @@ Correcciones del backend tras la auditoría; donde cambia la forma está marcado
 - Comandos nuevos: /ingreso [fijo|variable] [monto], /cuentas (lista + agregar), "saldo yape 350" / "tengo 80 en efectivo" (ajusta la apertura para que el saldo de hoy sea ese), /novedades.
 - Web: Más › Cuentas permite corregir el saldo de hoy (toca la cuenta) y agregar cuentas; GET /api/accounts/:id devuelve la apertura.
 - Pendiente: día de pago del ingreso; pantalla web de bienvenida (registro desde el celular).
+
+## Ronda 3 · v0.3.0 (26/12/2026) · Bienvenida web
+- Migración 0004: users.email, email_verified_at, pay_day, onboarded_at.
+- Bot: a un usuario nuevo (o pre-registrado sin cuentas) le manda el enlace `WEB_URL/entrar/<token 24 h>?next=/bienvenida` y el botón "Por aquí" (chat). Estado 'inicio' del onboarding; un nombre escrito directo también arranca el chat. `WEB_ONBOARDING=0` desactiva el enlace (pruebas).
+- `GET /api/onboarding` → { user, pending, accounts, catalog } · `POST /api/onboarding` { name, income_variable, monthly_income_cents?, pay_day?, accounts[{key|name,type,balance_cents}], commitments[{name,amount_cents,due_day}], email? } → crea/ajusta cuentas, pagos fijos, cierra el onboarding por chat, marca onboarded_at y manda el resumen por WhatsApp. Devuelve { summary }.
+- Web `/bienvenida` (sin barra de navegación): Hola → Tú → Cuentas (catálogo + agregar otra) → Saldos → Ingreso (monto, variable, día de pago) → Pagos fijos → Correo opcional (sin confirmar aún) → Listo con Libre para gastar. `/entrar/:token?next=` respeta rutas internas.
+- Pendiente: confirmación del correo por código (requiere servicio de envío), cambiar correo desde Configuración.
