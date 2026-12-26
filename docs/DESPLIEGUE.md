@@ -60,3 +60,8 @@ Todo se hace desde el Chrome de LucaBot (Gmail lucabot.afia@gmail). Lo que dice 
 ## 7. Después
 - Historial: exportar el chat del WhatsApp actual (Más › Exportar chat, con archivos) y los movimientos del banco (CSV o PDF); se importan con el módulo de importación (siguiente ronda).
 - Pasar de Render gratis a Starter cuando moleste la espera de 30 s del primer mensaje.
+
+## Estado del despliegue (26/12/2026)
+- Meta app "Lucabot" ID 2092284148843308 · número de prueba +1 555 659 5265 · Phone Number ID 1513550915175944 · WABA 2347715862464498 · destinatarios verificados: Brandon y Brenda.
+- WA_VERIFY_TOKEN (Render y webhook de Meta): 84963128c8401af1476218fddb83644e
+- Render: Blueprint "lucabot" → servicio lucabot-api. Pendiente que Brandon pegue DATABASE_URL, GEMINI_API_KEY, WA_ACCESS_TOKEN, WA_APP_SECRET (hoy tienen "-").
