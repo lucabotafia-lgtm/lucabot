@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts, commitmentOccurrences, monthInfo, listRules } from '@lucabot/core';
+import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts, commitmentOccurrences, monthInfo, listRules, createUser } from '@lucabot/core';
 import { makeApp, reseed, cleanPhones, say, settle, login, auth, MemoryTransport, BRANDON } from './helpers.js';
 import { twilioSignature } from '../src/wa/inbound.js';
 import { createHmac } from 'node:crypto';
@@ -10,7 +10,7 @@ const db = () => getPool();
 
 beforeAll(async () => {
   await reseed();
-  await cleanPhones(['51900000111', '51900000222', '51900000223', '51900000333', '51900000444']);
+  await cleanPhones(['51900000111', '51900000222', '51900000223', '51900000333', '51900000444', '51900000334', '51900000555']);
   app = await makeApp();
 });
 afterAll(async () => {
@@ -271,26 +271,109 @@ describe('acceso y webhooks', () => {
     await inv.close();
   });
 
-  it('ACCESS_MODE=abierto crea el usuario y completa el onboarding en 3 pasos', async () => {
+  it('ACCESS_MODE=abierto crea el usuario y completa el onboarding completo (ingreso, monto, cuentas, saldos, pagos fijos)', async () => {
     const open = await makeApp({ env: { ACCESS_MODE: 'abierto' } });
     const phone = '51900000333';
     const r1 = await say(open, phone, { text: 'hola', name: 'Caro' });
     expect(r1.text).toMatch(/¿cómo te llamas\?/i);
+    const r1b = await say(open, phone, { text: 'Hola' });
+    expect(r1b.text).toMatch(/cómo te llamas/i); // "hola" no es un nombre
     const r2 = await say(open, phone, { text: 'me llamo carolina' });
     expect(r2.text).toMatch(/Mucho gusto, Carolina/);
     expect(r2.options.map((o) => o.title)).toEqual(['Fijo', 'Varía']);
     const r3 = await say(open, phone, { button_id: 'ob:ingreso:varia', button_title: 'Varía' });
-    expect(r3.text).toMatch(/¿Dónde guardas tu plata\?/);
-    const r4 = await say(open, phone, { text: 'yape, bcp y ahorro' });
-    expect(r4.text).toMatch(/Mándame tu primer gasto/);
+    expect(r3.text).toMatch(/Cuánto te entra al mes/);
+    const r4 = await say(open, phone, { text: '3000' });
+    expect(r4.text).toMatch(/Ingreso: S\/\. 3,000 al mes/);
+    expect(r4.text).toMatch(/¿Dónde guardas tu plata\?/);
+    expect(r4.options.length).toBeGreaterThan(3); // lista, no botones
+    // una por lista, otras por texto, y "Listo"
+    const r5 = await say(open, phone, { button_id: 'ob:cuentas:yape', button_title: 'Yape' });
+    expect(r5.text).toMatch(/Tienes: Yape/);
+    const r6 = await say(open, phone, { text: 'bcp y ahorro' });
+    expect(r6.text).toMatch(/Tienes: Yape, Débito BCP, Ahorro/);
+    const r7 = await say(open, phone, { button_id: 'ob:cuentas:listo', button_title: 'Listo' });
+    expect(r7.text).toMatch(/Cuentas: Yape, Débito BCP, Ahorro/);
+    expect(r7.text).toMatch(/Cuánto tienes hoy en \*Yape\*/);
+    const r8 = await say(open, phone, { text: '350' });
+    expect(r8.text).toMatch(/Yape: S\/\. 350/);
+    expect(r8.text).toMatch(/Débito BCP/);
+    const r9 = await say(open, phone, { text: '1200' });
+    expect(r9.text).toMatch(/Ahorro/);
+    const r10 = await say(open, phone, { button_id: 'ob:saldo:despues', button_title: 'Después' });
+    expect(r10.text).toMatch(/pagos fijos/);
+    const r11 = await say(open, phone, { text: 'alquiler 1400 el 21, netflix 45 el 5' });
+    expect(r11.text).toMatch(/Pagos fijos: 🏠 Alquiler S\/\. 1,400 el 21 · 📺 Netflix S\/\. 45 el 5/);
+    expect(r11.text).toMatch(/Disponible: \*S\/\. 1,550\*/);
+    expect(r11.text).toMatch(/Libre para gastar/);
     const u = (await findUserByPhone(db(), phone))!;
     expect(u.name).toBe('Carolina');
     expect(u.income_variable).toBe(true);
+    expect(u.monthly_income_cents).toBe(300000);
     const accs = await listAccounts(db(), u.id);
-    expect(accs.map((a) => a.name).sort()).toEqual(['Ahorro', 'Débito BCP', 'Yape']);
-    const r5 = await say(open, phone, { text: 'café 12 con yape' });
-    expect(r5.text).toMatch(/^✅ Café · S\/\. 12 · Yape/);
+    expect(accs.map((a) => `${a.name}:${a.balance_cents}`).sort()).toEqual(['Ahorro:0', 'Débito BCP:120000', 'Yape:35000']);
+    const r12 = await say(open, phone, { text: 'café 12 con yape' });
+    expect(r12.text).toMatch(/^✅ Café · S\/\. 12 · Yape/);
     await open.close();
+  });
+
+  it('la última respuesta manda: un "Fijo" tardío en el paso de cuentas actualiza el ingreso y repregunta', async () => {
+    const open = await makeApp({ env: { ACCESS_MODE: 'abierto' } });
+    const phone = '51900000334';
+    await say(open, phone, { text: 'hola' });
+    await say(open, phone, { text: 'Pedro' });
+    await say(open, phone, { button_id: 'ob:ingreso:fijo', button_title: 'Fijo' });
+    await say(open, phone, { button_id: 'ob:monto:despues', button_title: 'Después' });
+    const late = await say(open, phone, { button_id: 'ob:ingreso:varia', button_title: 'Varía' });
+    expect(late.text).toMatch(/Anotado: ingreso variable/);
+    expect(late.text).toMatch(/¿Dónde guardas tu plata\?/);
+    expect((await findUserByPhone(db(), phone))!.income_variable).toBe(true);
+    // repetir el mismo botón de cuentas no duplica
+    await say(open, phone, { button_id: 'ob:cuentas:efectivo', button_title: 'Efectivo' });
+    const again = await say(open, phone, { button_id: 'ob:cuentas:efectivo', button_title: 'Efectivo' });
+    expect(again.text).toMatch(/Tienes: Efectivo\./);
+    await say(open, phone, { text: 'listo' });
+    await say(open, phone, { text: 'despues' });
+    const fin = await say(open, phone, { button_id: 'ob:comp:ninguno', button_title: 'Ninguno' });
+    expect(fin.text).toMatch(/quedaste configurado/);
+    // un botón viejo del onboarding ya no rompe nada
+    const stale = await say(open, phone, { button_id: 'ob:ingreso:fijo', button_title: 'Fijo' });
+    expect(stale.text).toMatch(/Ese paso ya quedó/);
+    await open.close();
+  });
+
+  it('usuario pre-registrado (modo cerrado) sin cuentas: su primer mensaje dispara el saludo sin tomarlo como nombre', async () => {
+    const phone = '51900000555';
+    await createUser(db(), { phone, name: 'Brenda' });
+    const r1 = await say(app, phone, { text: 'hola' });
+    expect(r1.text).toMatch(/Mucho gusto, Brenda/);
+    expect(r1.options.map((o) => o.title)).toEqual(['Fijo', 'Varía']);
+    expect((await findUserByPhone(db(), phone))!.name).toBe('Brenda');
+  });
+
+  it('/ingreso, /cuentas y "saldo yape 350" para usuarios ya registrados', async () => {
+    const r1 = await say(app, BRANDON, { text: '/ingreso' });
+    expect(r1.text).toMatch(/Tu ingreso/);
+    const r2 = await say(app, BRANDON, { text: '/ingreso variable 4200' });
+    expect(r2.text).toMatch(/Ingreso variable .* S\/\. 4,200 al mes/);
+    const u = (await findUserByPhone(db(), BRANDON))!;
+    expect(u.income_variable).toBe(true);
+    expect(u.monthly_income_cents).toBe(420000);
+    await say(app, BRANDON, { text: '/ingreso fijo' });
+    expect((await findUserByPhone(db(), BRANDON))!.income_variable).toBe(false);
+    const r3 = await say(app, BRANDON, { text: '/cuentas' });
+    expect(r3.text).toMatch(/Tus cuentas/);
+    expect(r3.text).toMatch(/Yape: S\/\./);
+    const before = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
+    const r4 = await say(app, BRANDON, { text: 'saldo yape 350' });
+    expect(r4.text).toMatch(/Yape: ahora tienes S\/\. 350/);
+    const after = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
+    expect(after.balance_cents).toBe(35000);
+    expect(after.opening_balance_cents - before.opening_balance_cents).toBe(35000 - before.balance_cents);
+    const r5 = await say(app, BRANDON, { text: 'tengo 80 en efectivo' });
+    expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80/);
+    const r6 = await say(app, BRANDON, { text: '/novedades' });
+    expect(r6.text).toMatch(/Novedades de LucaBot/);
   });
 
   it('ACCESS_MODE=cerrado (por defecto) no crea usuarios', async () => {

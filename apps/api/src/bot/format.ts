@@ -124,6 +124,9 @@ export function menuMessage(): OutMessage {
       '/pendientes · Por confirmar y Por clasificar',
       '/compromisos · Próximos pagos',
       '/web · Enlace a tu panel',
+      '/cuentas · Tus cuentas y saldos · "saldo yape 350"',
+      '/ingreso · Fijo o variable y monto',
+      '/novedades · Qué cambió',
       '',
       'O escríbeme el gasto: "café 12 con yape".'
     ].join('\n'),

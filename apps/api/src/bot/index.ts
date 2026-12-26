@@ -5,9 +5,10 @@ import {
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
-  createUser, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo
+  createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo
 } from '@lucabot/core';
-import { startOnboarding, pendingOnboarding, advanceOnboarding } from './onboarding.js';
+import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
+import { NOVEDADES } from './novedades.js';
 import type { Env } from '../env.js';
 import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types.js';
 import { optionsOf } from '../wa/types.js';
@@ -75,11 +76,16 @@ export class Bot {
     }
     const onboarding = await pendingOnboarding(db, user.id);
     if (onboarding) {
-      const out = await advanceOnboarding(db, user, onboarding, { text: msg.text, buttonId: msg.button?.id });
+      const out = await advanceOnboarding(db, user, onboarding, { text: msg.text, buttonId: msg.button?.id }, this.now());
       return this.send(msg.phone, user.id, out);
     }
 
     const [accounts, idx, rules] = await Promise.all([listAccounts(db, user.id), categoryIndex(db, user.id), listRules(db, user.id)]);
+    // usuario pre-registrado (modo cerrado) que escribe por primera vez: se le saluda y se arranca el registro sin consumir su mensaje
+    if (!accounts.length && (await countWaOut(db, msg.phone)) === 0) {
+      const first = await startOnboarding(db, user, { skipName: user.name !== 'Nuevo' && user.name.length >= 2 });
+      return this.send(msg.phone, user.id, first);
+    }
     const ctx: Ctx = { user, accounts, idx, rules, msg, tz: user.timezone, today: todayYmd(this.now(), user.timezone) };
     try {
       await this.dispatch(ctx);
@@ -118,6 +124,15 @@ export class Bot {
 
     const text = (msg.text ?? '').trim();
     if (!text) return this.reply(ctx, F.menuMessage());
+
+    // comandos de configuración (Ronda 2)
+    const cmd = norm(text);
+    const ingreso = cmd.match(/^\/?ingreso(?:\s+(fijo|variable|varia|var[ií]a))?(?:\s+(\d[\d.,]*))?$/);
+    if (ingreso) return this.setIngreso(ctx, ingreso[1] ?? null, ingreso[2] ?? null);
+    if (/^\/?(cuentas|mis cuentas)$/.test(cmd)) return this.reply(ctx, cuentasListMessage(ctx.accounts));
+    if (/^\/?(novedades|que hay de nuevo|qué hay de nuevo|cambios)$/.test(cmd)) return this.reply(ctx, { text: NOVEDADES });
+    const saldoSet = await setBalanceByText(this.d.db, ctx.user, ctx.accounts, text);
+    if (saldoSet) return this.reply(ctx, saldoSet);
 
     // ¿estaba esperando un monto? un número es el monto aunque el último mensaje tuviera botones
     const waitingAmount = await latestPendingAction<{ item: Item; source: Prepared['source'] }>(this.d.db, ctx.user.id, 'pregunta_monto');
@@ -417,9 +432,19 @@ export class Bot {
       const s = await monthSummary(db, ctx.user, this.now());
       return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} ahora es ${ctx.idx.label(cat.id)}.${row.merchant ? ` Lo recordaré para la próxima.` : ''}\n${F.hoyLine(s)}` });
     }
+    if (kind === 'acc' && a === 'add') {
+      const bank = bankByKey(b);
+      if (!bank) return this.reply(ctx, { text: 'No reconocí esa cuenta.' });
+      const def = bank.make();
+      if (ctx.accounts.some((x) => norm(x.name) === norm(def.name))) return this.reply(ctx, { text: `${def.name} ya está en tus cuentas.` });
+      const acc = await createAccount(db, ctx.user.id, { ...def, sort_order: ctx.accounts.length });
+      return this.reply(ctx, { text: `✅ Creé ${acc.name}. ¿Cuánto tienes ahí hoy? Escríbeme "saldo ${acc.name.toLowerCase()} 350".` });
+    }
+    if (kind === 'ing') return this.setIngreso(ctx, a, null);
+    if (kind === 'ob') return this.reply(ctx, { text: 'Ese paso ya quedó. Si quieres cambiar algo: /ingreso, /cuentas o "saldo yape 350".' });
     if (kind === 'pa') {
       const pa = await getPendingAction<Record<string, unknown>>(db, ctx.user.id, a);
-      if (!pa) return this.reply(ctx, { text: 'Esa acción ya venció o ya la resolvimos. Si quieres, escríbeme el gasto de nuevo.' });
+      if (!pa) return this.reply(ctx, { text: 'Ya lo resolví con tu respuesta anterior 👍 Si no era eso, escríbeme el gasto de nuevo o "deshacer".' });
       return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, b);
     }
     return this.reply(ctx, { text: 'No reconocí esa opción.' });
@@ -625,6 +650,23 @@ export class Bot {
         return this.reply(ctx, { text: F.compromisosText(items, items.length), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }] });
       }
     }
+  }
+
+  /** /ingreso · /ingreso fijo|variable · /ingreso 3500 · /ingreso variable 3000 */
+  private async setIngreso(ctx: Ctx, tipo: string | null, monto: string | null): Promise<void> {
+    const patch: { income_variable?: boolean; monthly_income_cents?: number } = {};
+    if (tipo) patch.income_variable = tipo !== 'fijo';
+    if (monto) { const n = parseAmount(monto); if (n !== null && n > 0) patch.monthly_income_cents = toCents(n); }
+    if (!Object.keys(patch).length) {
+      const u = ctx.user;
+      return this.reply(ctx, {
+        text: `💼 Tu ingreso: *${u.income_variable ? 'variable' : 'fijo'}*${u.monthly_income_cents ? ` · ${F.S(u.monthly_income_cents)} al mes` : ' · monto sin definir'}.\nPara cambiarlo: "/ingreso fijo", "/ingreso variable" o "/ingreso 3500".`,
+        buttons: [{ id: 'ing:fijo', title: 'Fijo' }, { id: 'ing:variable', title: 'Variable' }]
+      });
+    }
+    await updateUser(this.d.db, ctx.user.id, patch);
+    const u = { ...ctx.user, ...patch };
+    return this.reply(ctx, { text: `✅ Ingreso ${u.income_variable ? 'variable (alertas al 60 % y 80 %)' : 'fijo (alertas al 70 % y 90 %)'}${u.monthly_income_cents ? ` · ${F.S(u.monthly_income_cents)} al mes` : ''}.` });
   }
 
   // ---------- nunca perder un mensaje ----------

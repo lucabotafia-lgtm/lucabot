@@ -1,23 +1,40 @@
-// Onboarding mínimo por WhatsApp (3 pasos): nombre → ingreso fijo o variable → dónde guarda su plata
-import { type Db, type UserRow, type PendingAction, createAccount, createPendingAction, deletePendingAction, latestPendingAction, updateUser } from '@lucabot/core';
-import type { OutMessage } from '../wa/types.js';
+// Onboarding por WhatsApp (Ronda 2, según el Preview v39):
+// nombre → ingreso fijo/variable → monto del ingreso → cuentas (lista, varias) → saldo de cada cuenta → pagos fijos del mes → resumen con Libre para gastar.
+// Reglas: la última respuesta válida de un paso anterior manda (si en "cuentas" llega "Varía", se actualiza el ingreso y se repregunta cuentas);
+// cada paso que no sea esencial acepta "después"; nada se pierde.
+import {
+  type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser,
+  parseAmount, toCents, formatMoney, monthSummary
+} from '@lucabot/core';
+import type { OutMessage, ListRow } from '../wa/types.js';
 import { norm } from './rules-parser.js';
 
-export type OnboardingStep = 'nombre' | 'ingreso' | 'cuentas';
-export interface OnboardingState { step: OnboardingStep }
+export type OnboardingStep = 'nombre' | 'ingreso' | 'monto' | 'cuentas' | 'saldos' | 'compromisos';
+export interface OnboardingState {
+  step: OnboardingStep;
+  picked?: string[];                 // claves de BANKS elegidas en "cuentas"
+  saldos?: { id: string; name: string }[]; // cuentas pendientes de saldo (en orden)
+  i?: number;                        // índice de la cuenta que se está preguntando
+}
 
 export const ONBOARDING_KIND = 'onboarding';
+const TTL = 60 * 24 * 7;
+const S = (c: number) => formatMoney(c, { compact: true });
 
-export async function startOnboarding(db: Db, user: UserRow): Promise<OutMessage> {
-  await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, { step: 'nombre' }, 60 * 24 * 7);
-  return { text: '¡Hola! Soy *LucaBot*, tu coach financiero 👋\nTe anoto los gastos por WhatsApp y te digo cuánto te queda libre.\n\nPrimero, ¿cómo te llamas?' };
+export async function startOnboarding(db: Db, user: UserRow, opts: { skipName?: boolean } = {}): Promise<OutMessage> {
+  const step: OnboardingStep = opts.skipName ? 'ingreso' : 'nombre';
+  await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, { step }, TTL);
+  const hola = '¡Hola! Soy *LucaBot*, tu coach financiero 👋\nTe anoto los gastos por WhatsApp y te digo cuánto te queda libre.';
+  if (opts.skipName) return { text: `${hola}\n\nMucho gusto, ${user.name} 🙌 Son 4 preguntas cortas y arrancamos.\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: INGRESO_BTNS };
+  return { text: `${hola}\n\nPrimero, ¿cómo te llamas?` };
 }
 
 export async function pendingOnboarding(db: Db, userId: string): Promise<PendingAction<OnboardingState> | null> {
   return latestPendingAction<OnboardingState>(db, userId, ONBOARDING_KIND);
 }
 
-const BANKS: { key: string; re: RegExp; make: () => { name: string; bank: string; type: 'billetera' | 'debito' | 'efectivo' | 'ahorro'; kind: 'gastar' | 'guardar' } }[] = [
+export interface BankDef { key: string; re: RegExp; make: () => { name: string; bank: string; type: 'billetera' | 'debito' | 'efectivo' | 'ahorro'; kind: 'gastar' | 'guardar' } }
+export const BANKS: BankDef[] = [
   { key: 'yape', re: /\byape\b/, make: () => ({ name: 'Yape', bank: 'BCP', type: 'billetera', kind: 'gastar' }) },
   { key: 'plin', re: /\bplin\b/, make: () => ({ name: 'Plin', bank: 'Plin', type: 'billetera', kind: 'gastar' }) },
   { key: 'bcp', re: /\bbcp\b/, make: () => ({ name: 'Débito BCP', bank: 'BCP', type: 'debito', kind: 'gastar' }) },
@@ -27,62 +44,259 @@ const BANKS: { key: string; re: RegExp; make: () => { name: string; bank: string
   { key: 'efectivo', re: /\befectivo\b|\bcash\b/, make: () => ({ name: 'Efectivo', bank: 'Efectivo', type: 'efectivo', kind: 'gastar' }) },
   { key: 'ahorro', re: /\bahorro(s)?\b/, make: () => ({ name: 'Ahorro', bank: 'Otro', type: 'ahorro', kind: 'guardar' }) }
 ];
+export const bankByKey = (k: string) => BANKS.find((b) => b.key === k) ?? null;
+export function banksInText(text: string): BankDef[] {
+  const t = norm(text);
+  return BANKS.filter((b) => b.re.test(t));
+}
 
-export function cuentasMessage(): OutMessage {
+const INGRESO_BTNS = [{ id: 'ob:ingreso:fijo', title: 'Fijo' }, { id: 'ob:ingreso:varia', title: 'Varía' }];
+const DESPUES = /^(despues|después|luego|no se|no sé|skip|saltar|paso|omitir|mas tarde|más tarde)$/;
+
+export function ingresoMessage(name: string, prefix?: string): OutMessage {
+  return { text: `${prefix ? prefix + '\n' : ''}Mucho gusto, ${name} 🙌\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: INGRESO_BTNS };
+}
+
+export function montoMessage(variable: boolean, prefix?: string): OutMessage {
+  const q = variable ? '¿Cuánto te entra al mes, más o menos? Un promedio sirve (ej. 3000).' : '¿Cuánto te entra al mes? (ej. 3500)';
+  return { text: `${prefix ? prefix + '\n' : ''}${q}\nSolo lo uso para calcular tu Libre para gastar; puedes responder "después".`, buttons: [{ id: 'ob:monto:despues', title: 'Después' }] };
+}
+
+/** Lista de cuentas: las que faltan por elegir + "Listo". Se repite hasta que diga Listo. */
+export function cuentasMessage(picked: string[] = [], prefix?: string): OutMessage {
+  const rows: ListRow[] = BANKS.filter((b) => !picked.includes(b.key)).map((b) => ({ id: `ob:cuentas:${b.key}`, title: b.make().name, description: b.key === 'ahorro' ? 'Cuenta para guardar (no cuenta como Disponible)' : undefined }));
+  if (picked.length) rows.push({ id: 'ob:cuentas:listo', title: '✅ Listo, ya están todas' });
+  const tienes = picked.length ? `Tienes: ${picked.map((k) => bankByKey(k)?.make().name).filter(Boolean).join(', ')}.\n` : '';
+  const text = picked.length
+    ? `${prefix ? prefix + '\n' : ''}${tienes}¿Alguna más? Elige otra de la lista o toca *Listo*.`
+    : `${prefix ? prefix + '\n' : ''}¿Dónde guardas tu plata? Elige una por una de la lista (puedes poner varias) o escríbelas juntas: "Yape, BCP y efectivo".`;
+  return { text, list: { button: 'Elegir cuenta', rows: rows.slice(0, 10) } };
+}
+
+export function saldoMessage(name: string, prefix?: string): OutMessage {
+  return { text: `${prefix ? prefix + '\n' : ''}¿Cuánto tienes hoy en *${name}*? Escríbeme el monto (ej. 350). Si no lo sabes, "después" y lo pones luego con "saldo ${name.toLowerCase()} 350".`, buttons: [{ id: 'ob:saldo:despues', title: 'Después' }] };
+}
+
+export function compromisosMessage(prefix?: string): OutMessage {
   return {
-    text: '¿Dónde guardas tu plata? Escríbeme las que uses (puedes poner varias):\nYape · BCP · BBVA · Interbank · Efectivo\n\nSi tienes una cuenta para guardar, agrega "ahorro".',
-    buttons: [{ id: 'ob:cuentas:yape', title: 'Yape' }, { id: 'ob:cuentas:bcp', title: 'BCP' }, { id: 'ob:cuentas:efectivo', title: 'Efectivo' }]
+    text: `${prefix ? prefix + '\n' : ''}Último paso. ¿Tienes pagos fijos cada mes? Escríbelos con monto y día, separados por coma:\n"alquiler 1400 el 21, netflix 45 el 5, cuota auto 650 el 15"\n\nSi no tienes, toca *Ninguno*.`,
+    buttons: [{ id: 'ob:comp:ninguno', title: 'Ninguno' }, { id: 'ob:comp:despues', title: 'Después' }]
   };
 }
 
-export function ingresoMessage(name: string): OutMessage {
-  return { text: `Mucho gusto, ${name} 🙌\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: [{ id: 'ob:ingreso:fijo', title: 'Fijo' }, { id: 'ob:ingreso:varia', title: 'Varía' }] };
+/** "alquiler 1400 el 21, netflix 45 el 5" → [{name, amount_cents, due_day}] */
+export function parseCompromisos(text: string): { name: string; amount_cents: number; due_day: number | null }[] {
+  const out: { name: string; amount_cents: number; due_day: number | null }[] = [];
+  for (const raw of text.split(/,|;|\n| y (?=[a-záéíóúñ])/i)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const m = part.match(/^(.+?)\s+(?:s\/\.?\s*)?(\d+(?:[.,]\d{1,3})?)(?:\s*soles)?(?:\s+(?:el|los|cada|dia|día)\s*(\d{1,2}))?\s*$/i);
+    if (!m) continue;
+    const amount = parseAmount(m[2]);
+    if (amount === null || amount <= 0) continue;
+    const day = m[3] ? Math.min(31, Math.max(1, Number(m[3]))) : null;
+    const name = m[1].replace(/^(pago de|pago|cuota de|el|la|mi)\s+/i, '').trim();
+    if (!name) continue;
+    out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), amount_cents: toCents(amount), due_day: day });
+  }
+  return out;
 }
+
+const EMOJI_BY_NAME: [RegExp, string][] = [[/alquiler|renta|departamento|casa/i, '🏠'], [/luz|agua|gas|internet|cable|claro|movistar|entel|bitel/i, '💡'], [/netflix|spotify|disney|hbo|prime|youtube|suscrip/i, '📺'], [/cuota|prestamo|préstamo|auto|carro|moto/i, '🚗'], [/tarjeta|visa|mastercard/i, '💳'], [/colegio|universidad|pension|pensión|estudio/i, '🎓'], [/seguro|eps|salud/i, '🩺'], [/gym|gimnasio/i, '🏋️']];
+const emojiFor = (name: string) => EMOJI_BY_NAME.find(([re]) => re.test(name))?.[1] ?? '📌';
+
+export async function resumenInicial(db: Db, user: UserRow, now: Date): Promise<OutMessage> {
+  const fresh = { ...user };
+  const s = await monthSummary(db, fresh, now);
+  const lines = [
+    '🎉 *Listo, quedaste configurado*',
+    `💵 Disponible: *${S(s.money.disponible_cents)}*` + (s.money.ahorrado_cents ? ` · 💎 Ahorrado ${S(s.money.ahorrado_cents)}` : ''),
+    s.commitments_pending_cents ? `📌 Compromisos pendientes del mes: ${S(s.commitments_pending_cents)}` : '',
+    `✅ *Libre para gastar: ${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
+    '',
+    'Mándame tu primer gasto: *café 12 con yape*. También puedes escribir /saldo, /web o /menu.'
+  ].filter((l) => l !== '');
+  return { text: lines.join('\n'), buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }, { id: 'q:web', title: 'Abrir la web' }] };
+}
+
+interface Advance { db: Db; user: UserRow; pa: PendingAction<OnboardingState>; input: { text?: string; buttonId?: string }; now: Date }
 
 /**
- * Avanza el onboarding con el texto o el id de botón recibido. Devuelve el mensaje a responder.
+ * Avanza el onboarding con el texto o el id de botón/lista recibido. Devuelve el mensaje a responder.
  * El estado vive en pending_actions (kind 'onboarding').
  */
-export async function advanceOnboarding(db: Db, user: UserRow, pa: PendingAction<OnboardingState>, input: { text?: string; buttonId?: string }): Promise<OutMessage> {
-  const step = pa.payload.step;
-  const setStep = async (s: OnboardingStep) => {
-    await deletePendingAction(db, user.id, pa.id);
-    await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, { step: s }, 60 * 24 * 7);
-  };
-  const text = (input.text ?? '').trim();
-  const button = input.buttonId?.split(':') ?? [];
+export async function advanceOnboarding(db: Db, user: UserRow, pa: PendingAction<OnboardingState>, input: { text?: string; buttonId?: string }, now = new Date()): Promise<OutMessage> {
+  return advance({ db, user, pa, input, now });
+}
 
-  if (step === 'nombre') {
-    const name = text.replace(/^(me llamo|soy|mi nombre es)\s+/i, '').replace(/[^\p{L}\p{M} '-]/gu, '').trim().slice(0, 40);
-    if (name.length < 2) return { text: '¿Cómo te llamas? Escríbeme tu nombre 🙂' };
+async function advance(a: Advance): Promise<OutMessage> {
+  const { db, user, pa, input } = a;
+  const st = pa.payload;
+  const text = (input.text ?? '').trim();
+  const t = norm(text);
+  const btn = input.buttonId?.split(':') ?? [];
+  const isBtn = (k: string) => btn[0] === 'ob' && btn[1] === k;
+  const save = async (next: OnboardingState) => {
+    await deletePendingAction(db, user.id, pa.id);
+    await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, next, TTL);
+  };
+  const finish = async () => { await deletePendingAction(db, user.id, pa.id); };
+  const stepMsg = (prefix?: string): Promise<OutMessage> | OutMessage => currentQuestion(db, user, st, prefix);
+
+  // ---- "la última respuesta manda": botones de pasos anteriores que llegan tarde ----
+  if (isBtn('ingreso') && st.step !== 'ingreso' && st.step !== 'nombre') {
+    const variable = btn[2] === 'varia';
+    await updateUser(db, user.id, { income_variable: variable });
+    user.income_variable = variable;
+    return stepMsg(`✏️ Anotado: ingreso ${variable ? 'variable' : 'fijo'}.`);
+  }
+  if (isBtn('cuentas') && btn[2] !== 'listo' && (st.step === 'saldos' || st.step === 'compromisos')) {
+    const b = bankByKey(btn[2]);
+    if (b) {
+      const existing = await listAccounts(db, user.id);
+      if (!existing.some((x) => norm(x.name) === norm(b.make().name))) {
+        const acc = await createAccount(db, user.id, { ...b.make(), sort_order: existing.length });
+        if (st.step === 'saldos') { st.saldos = [...(st.saldos ?? []), { id: acc.id, name: acc.name }]; await save(st); }
+        return stepMsg(`✏️ Agregué ${acc.name}.`);
+      }
+    }
+    return stepMsg();
+  }
+
+  if (st.step === 'nombre') {
+    if (!text || input.buttonId) return { text: '¿Cómo te llamas? Escríbeme tu nombre 🙂' };
+    const name = text.replace(/^(hola[,!]?\s*)?(me llamo|soy|mi nombre es)\s+/i, '').replace(/[^\p{L}\p{M} '-]/gu, '').trim().slice(0, 40);
+    if (name.length < 2 || /^(hola|buenas|hey|hi|ok)$/i.test(name)) return { text: 'Jaja, hola 👋 ¿Y cómo te llamas? Escríbeme tu nombre.' };
     const pretty = name.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
     await updateUser(db, user.id, { name: pretty });
-    await setStep('ingreso');
+    user.name = pretty;
+    await save({ step: 'ingreso' });
     return ingresoMessage(pretty);
   }
 
-  if (step === 'ingreso') {
-    const t = norm(text);
-    const choice = button[0] === 'ob' && button[1] === 'ingreso' ? button[2] : /fij|estable|sueldo|planilla|mensual/.test(t) ? 'fijo' : /vari|depende|cambia|freelance|negocio|independiente/.test(t) ? 'varia' : null;
-    if (!choice) return ingresoMessage(user.name);
-    await updateUser(db, user.id, { income_variable: choice === 'varia' });
-    await setStep('cuentas');
-    return cuentasMessage();
+  if (st.step === 'ingreso') {
+    const choice = isBtn('ingreso') ? btn[2] : /fij|estable|sueldo|planilla|mensual|quincena/.test(t) ? 'fijo' : /vari|depende|cambia|freelance|negocio|independiente|comision/.test(t) ? 'varia' : null;
+    if (!choice) return ingresoMessage(user.name, 'Toca una opción o escribe "fijo" o "varía".');
+    const variable = choice === 'varia';
+    await updateUser(db, user.id, { income_variable: variable });
+    user.income_variable = variable;
+    await save({ step: 'monto' });
+    return montoMessage(variable);
   }
 
-  // cuentas
-  const t = button[0] === 'ob' && button[1] === 'cuentas' ? button[2] : norm(text);
-  const picked = BANKS.filter((b) => b.re.test(t));
-  if (!picked.length) return { ...cuentasMessage(), text: 'No reconocí ninguna. Escríbeme por ejemplo "Yape y BCP" o toca una opción.' };
-  let order = 0;
-  for (const b of picked) {
-    const a = b.make();
-    await createAccount(db, user.id, { ...a, sort_order: order++ });
+  if (st.step === 'monto') {
+    if (isBtn('monto') || DESPUES.test(t)) { await save({ step: 'cuentas', picked: [] }); return cuentasMessage([], 'Ok, lo dejamos para después.'); }
+    const amount = parseAmount(t.replace(/^(s\/\.?|unos|como|aprox\.?|aproximadamente)\s*/i, '').replace(/\s*(soles|al mes|mensual(es)?)$/i, '').trim());
+    if (amount === null || amount <= 0) return montoMessage(user.income_variable, 'No entendí el monto. Escríbeme solo el número, por ejemplo 3500.');
+    await updateUser(db, user.id, { monthly_income_cents: toCents(amount) });
+    await save({ step: 'cuentas', picked: [] });
+    return cuentasMessage([], `✅ Ingreso: ${S(toCents(amount))} al mes.`);
   }
-  if (!picked.some((b) => b.key === 'ahorro') && picked.length > 0) {
-    // sin cuenta para guardar no hay "Ahorrado"; se crea una opcional vacía solo si la mencionó (regla del encargo)
+
+  if (st.step === 'cuentas') {
+    const picked = [...(st.picked ?? [])];
+    const done = (isBtn('cuentas') && btn[2] === 'listo') || /^(listo|ya|ya esta|ya están|ya estan|nada mas|nada más|eso es todo|esas|solo esas)$/.test(t);
+    if (!done) {
+      const add = isBtn('cuentas') ? [bankByKey(btn[2])].filter(Boolean) as BankDef[] : banksInText(text);
+      if (!add.length) return cuentasMessage(picked, 'No reconocí ninguna cuenta. Elige de la lista o escribe por ejemplo "Yape y BCP".');
+      for (const b of add) if (!picked.includes(b.key)) picked.push(b.key);
+      const all = BANKS.every((b) => picked.includes(b.key));
+      if (!all) { await save({ step: 'cuentas', picked }); return cuentasMessage(picked); }
+    }
+    if (!picked.length) return cuentasMessage(picked, 'Necesito al menos una cuenta para empezar.');
+    // crear cuentas y pasar a saldos
+    const existing = await listAccounts(db, user.id);
+    const created: Account[] = [];
+    let order = existing.length;
+    for (const k of picked) {
+      const b = bankByKey(k)!;
+      const def = b.make();
+      const prev = existing.find((x) => norm(x.name) === norm(def.name));
+      created.push(prev ?? (await createAccount(db, user.id, { ...def, sort_order: order++ })));
+    }
+    const saldos = created.map((c) => ({ id: c.id, name: c.name }));
+    await save({ step: 'saldos', saldos, i: 0 });
+    return saldoMessage(saldos[0].name, `✅ Cuentas: ${created.map((c) => c.name).join(', ')}.\nAhora los saldos, para que tu Libre para gastar sea real desde hoy.`);
   }
-  await deletePendingAction(db, user.id, pa.id);
-  const names = picked.map((b) => b.make().name).join(', ');
-  return { text: `Creé tus cuentas: ${names}.\n\nListo. Mándame tu primer gasto: por ejemplo *café 12 con yape*`, buttons: [{ id: 'q:menu', title: 'Ver menú' }] };
+
+  if (st.step === 'saldos') {
+    const saldos = st.saldos ?? [];
+    const i = st.i ?? 0;
+    const cur = saldos[i];
+    if (!cur) { await save({ step: 'compromisos' }); return compromisosMessage(); }
+    const skipAll = /^(despues todo|todos despues|ninguno|ninguna|no se ninguno)$/.test(t);
+    const skip = (isBtn('saldo') && btn[2] === 'despues') || DESPUES.test(t);
+    let prefix: string | undefined;
+    if (!skip && !skipAll) {
+      const amount = parseAmount(t.replace(/^(tengo|hay|unos|como|aprox\.?)\s*/i, '').replace(/\s*(soles|s\/\.?)$/i, '').replace(/^s\/\.?\s*/i, '').trim());
+      if (amount === null || amount < 0) return saldoMessage(cur.name, 'No entendí el monto. Escríbeme solo el número, por ejemplo 350.');
+      await updateAccount(db, user.id, cur.id, { opening_balance_cents: toCents(amount) });
+      prefix = `✅ ${cur.name}: ${S(toCents(amount))}.`;
+    } else prefix = skipAll ? 'Ok, los saldos los pones luego con "saldo yape 350".' : `Ok, ${cur.name} lo pones luego con "saldo ${cur.name.toLowerCase()} 350".`;
+    const next = skipAll ? saldos.length : i + 1;
+    if (next < saldos.length) { await save({ ...st, i: next }); return saldoMessage(saldos[next].name, prefix); }
+    await save({ step: 'compromisos' });
+    return compromisosMessage(prefix);
+  }
+
+  // compromisos
+  if (isBtn('comp') || /^(ninguno|ninguna|no|no tengo|nada)$/.test(t) || DESPUES.test(t)) {
+    await finish();
+    const r = await resumenInicial(db, user, a.now);
+    const nota = btn[2] === 'despues' || DESPUES.test(t) ? 'Ok. Cuando quieras, agrégalos desde la web (Más › Compromisos) o escríbeme "alquiler 1400 el 21".\n' : '';
+    return { ...r, text: nota + r.text };
+  }
+  const items = parseCompromisos(text);
+  if (!items.length) return compromisosMessage('No entendí. Escríbelos así: "alquiler 1400 el 21, netflix 45 el 5". O toca *Ninguno*.');
+  const accounts = await listAccounts(db, user.id);
+  const from = accounts.find((x) => x.kind === 'gastar' && x.type === 'debito') ?? accounts.find((x) => x.kind === 'gastar') ?? null;
+  const sinDia: string[] = [];
+  for (const c of items) {
+    if (!c.due_day) sinDia.push(c.name);
+    await createCommitment(db, user.id, { name: c.name, emoji: emojiFor(c.name), amount_cents: c.amount_cents, frequency: 'mensual', due_day: c.due_day ?? 1, account_id: from?.id ?? null });
+  }
+  await finish();
+  const r = await resumenInicial(db, user, a.now);
+  const lista = items.map((c) => `${emojiFor(c.name)} ${c.name} ${S(c.amount_cents)}${c.due_day ? ` el ${c.due_day}` : ' (día 1, cámbialo en la web)'}`).join(' · ');
+  return { ...r, text: `✅ Pagos fijos: ${lista}\n\n${r.text}` };
+}
+
+async function currentQuestion(db: Db, user: UserRow, st: OnboardingState, prefix?: string): Promise<OutMessage> {
+  switch (st.step) {
+    case 'nombre': return { text: `${prefix ? prefix + '\n' : ''}¿Cómo te llamas?` };
+    case 'ingreso': return ingresoMessage(user.name, prefix);
+    case 'monto': return montoMessage(user.income_variable, prefix);
+    case 'cuentas': return cuentasMessage(st.picked ?? [], prefix);
+    case 'saldos': { const cur = (st.saldos ?? [])[st.i ?? 0]; return cur ? saldoMessage(cur.name, prefix) : compromisosMessage(prefix); }
+    default: return compromisosMessage(prefix);
+  }
+}
+
+/** Para usuarios ya registrados: "saldo yape 350" / "tengo 230 en yape" → ajusta la apertura para que el saldo de hoy sea ese monto */
+export async function setBalanceByText(db: Db, user: UserRow, accounts: Account[], text: string): Promise<OutMessage | null> {
+  const t = norm(text);
+  const m = t.match(/^(?:saldo|tengo|hay)\s+(?:en\s+)?(.+?)\s+(\d[\d.,]*)\s*(?:soles)?$/) ?? t.match(/^(?:saldo|tengo|hay)\s+(\d[\d.,]*)\s*(?:soles)?\s+en\s+(?:la\s+|el\s+|mi\s+)?(.+)$/);
+  if (!m) return null;
+  const [hint, num] = /^\d/.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]];
+  const amount = parseAmount(num);
+  if (amount === null) return null;
+  let acc = accounts.find((x) => norm(x.name) === norm(hint)) ?? accounts.find((x) => norm(x.name).includes(norm(hint)) || norm(hint).includes(norm(x.bank ?? '\u0000')));
+  if (!acc) {
+    const b = banksInText(hint)[0];
+    if (!b) return { text: `No encontré la cuenta "${hint}". Tus cuentas: ${accounts.map((x) => x.name).join(', ')}. Para crear una nueva: /cuentas.` };
+    acc = await createAccount(db, user.id, { ...b.make(), sort_order: accounts.length });
+  }
+  const target = toCents(amount);
+  const delta = target - acc.balance_cents;
+  await updateAccount(db, user.id, acc.id, { opening_balance_cents: acc.opening_balance_cents + delta });
+  return { text: `✅ ${acc.name}: ahora tienes ${S(target)}.`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] };
+}
+
+/** /cuentas: lista las cuentas con saldo y ofrece agregar las que faltan */
+export function cuentasListMessage(accounts: Account[]): OutMessage {
+  const have = new Set(accounts.map((x) => norm(x.name)));
+  const rows: ListRow[] = BANKS.filter((b) => !have.has(norm(b.make().name))).map((b) => ({ id: `acc:add:${b.key}`, title: `+ ${b.make().name}` }));
+  const lines = accounts.length ? accounts.map((x) => `· ${x.name}: ${S(x.balance_cents)}`) : ['Aún no tienes cuentas.'];
+  const text = [`🏦 *Tus cuentas*`, ...lines, '', 'Para corregir un saldo: "saldo yape 350". Para agregar una, elige de la lista.'].join('\n');
+  return rows.length ? { text, list: { button: 'Agregar cuenta', rows: rows.slice(0, 10) } } : { text };
 }

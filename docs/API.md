@@ -189,3 +189,10 @@ Correcciones del backend tras la auditoría; donde cambia la forma está marcado
 - Migración 0003: subcategoría base `Servicios › Recargas` (id `…0141`, `is_fixed=false`). `is_fixed` ahora es el de la propia categoría (una hija puede ser variable bajo un padre fijo).
 - Bot: ítems sin monto se preguntan aparte y los demás se registran; pagos a personas ("yapeé 20 a mi mamá") se proponen como gasto (Regalos/Otros) con [✅ Sí] [Era transferencia] [Cancelar]; duplicados también en lotes; "2 polos a 30" pregunta si es el total; "pagué el alquiler" propone el monto del compromiso pendiente y lo marca pagado; un gasto que calza con un compromiso pendiente (categoría o nombre y monto ±5 %) lo marca pagado solo; audio y texto no entendido se guardan *Por confirmar* con monto 0; `occurred_at` toma la hora real del mensaje si es del día en curso.
 - `ACCESS_MODE` documentado: `cerrado` | `abierto` (el modo por invitación queda en el código, sin soporte documentado).
+
+## Ronda 2 · v0.2.0 (26/12/2026)
+- Onboarding completo (bot/onboarding.ts): nombre → ingreso fijo/variable → monto mensual (opcional) → cuentas por lista desplegable (varias, "Listo") → saldo de cada cuenta (opcional) → pagos fijos ("alquiler 1400 el 21, netflix 45 el 5") → resumen con Libre para gastar.
+- Regla "la última respuesta manda": un botón de un paso anterior (Fijo/Varía, una cuenta) actualiza el dato y repregunta el paso actual; botones repetidos no duplican; botones viejos (ob:*) responden "Ese paso ya quedó".
+- Usuario pre-registrado (modo cerrado) sin cuentas: su primer mensaje dispara el saludo y el onboarding desde "ingreso" (no se toma el "hola" como nombre).
+- Comandos nuevos: /ingreso [fijo|variable] [monto], /cuentas (lista + agregar), "saldo yape 350" / "tengo 80 en efectivo" (ajusta la apertura para que el saldo de hoy sea ese), /novedades.
+- Pendiente de la ronda: cambio de cuentas/saldos desde la web (Más › Cuentas) y día de pago del ingreso.
