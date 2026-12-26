@@ -1,0 +1,308 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts } from '@lucabot/core';
+import { makeApp, reseed, cleanPhones, say, settle, login, auth, MemoryTransport, BRANDON } from './helpers.js';
+import { twilioSignature } from '../src/wa/inbound.js';
+import { createHmac } from 'node:crypto';
+
+let app: FastifyInstance;
+const db = () => getPool();
+
+beforeAll(async () => {
+  await reseed();
+  await cleanPhones(['51900000111', '51900000222', '51900000223', '51900000333', '51900000444']);
+  app = await makeApp();
+});
+afterAll(async () => {
+  await app.close();
+  await closePool();
+});
+
+async function brandon() {
+  return (await findUserByPhone(db(), BRANDON))!;
+}
+
+describe('registro por WhatsApp (transporte fake)', () => {
+  it('"café 12 con yape" se registra de una vez con Hoy y botones Deshacer / Cambiar categoría', async () => {
+    const r = await say(app, BRANDON, { text: 'café 12 con yape' });
+    expect(r.text).toMatch(/^✅ Café · S\/\. 12 · Yape · Comida › Cafés\./);
+    expect(r.text).toMatch(/Hoy llevas S\/\. \d/);
+    expect(r.options.map((o) => o.title)).toEqual(['Deshacer', 'Cambiar categoría']);
+    const u = await brandon();
+    const last = await lastWhatsappTx(db(), u.id);
+    expect(last).toMatchObject({ amount_cents: 1200, merchant: 'Café', acc_name: 'Yape', cat_name: 'Cafés', status: 'confirmada', source: 'whatsapp_texto' });
+  });
+
+  it('el mismo gasto en menos de 10 minutos pregunta por duplicado y respeta la respuesta', async () => {
+    const r = await say(app, BRANDON, { text: 'café 12 con yape' });
+    expect(r.text).toMatch(/Ya lo tenía registrado hoy a las \d{1,2}:\d{2}/);
+    expect(r.options.map((o) => o.title)).toEqual(['No, es el mismo', 'Sí, es otro']);
+    const same = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
+    expect(same.text).toMatch(/no lo repito/);
+    const u = await brandon();
+    const list = await listTx(db(), u.id, u.timezone, { period: 'hoy', q: 'Café' });
+    expect(list.items.filter((t) => t.amount_cents === 1200).length).toBe(1);
+    // y si es otro, se registra
+    const r2 = await say(app, BRANDON, { text: 'café 12 con yape' });
+    const other = await say(app, BRANDON, { button_id: r2.options[1].id, button_title: r2.options[1].title });
+    expect(other.text).toMatch(/^✅ Café/);
+    const list2 = await listTx(db(), u.id, u.timezone, { period: 'hoy', q: 'Café' });
+    expect(list2.items.filter((t) => t.amount_cents === 1200).length).toBe(2);
+  });
+
+  it('deshacer borra el último registrado por WhatsApp', async () => {
+    const r = await say(app, BRANDON, { text: 'deshacer' });
+    expect(r.text).toMatch(/borré Café · S\/\. 12/i);
+    const u = await brandon();
+    const list = await listTx(db(), u.id, u.timezone, { period: 'hoy', q: 'Café' });
+    expect(list.items.filter((t) => t.amount_cents === 1200).length).toBe(1);
+  });
+
+  it('varios gastos piden confirmación; "Sí, los 3" los registra', async () => {
+    const r = await say(app, BRANDON, { text: 'café 12, taxi 18 y almuerzo 25 con la tarjeta' });
+    expect(r.text).toMatch(/^Entendí 3 gastos · S\/\. 55/);
+    expect(r.text).toContain('Crédito BBVA Black');
+    expect(r.options.map((o) => o.title)).toEqual(['Sí, los 3', 'Corregir uno', 'Después']);
+    const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
+    expect(ok.text).toMatch(/Registré 3 movimientos · S\/\. 55/);
+    const u = await brandon();
+    const taxi = await lastWhatsappTx(db(), u.id, 2, 'taxi');
+    expect(taxi).toMatchObject({ amount_cents: 1800, acc_name: 'Crédito BBVA Black', cat_name: 'Transporte', status: 'confirmada' });
+  });
+
+  it('"Después" los deja Por confirmar', async () => {
+    const r = await say(app, BRANDON, { text: 'pan 5 y leche 8' });
+    const later = await say(app, BRANDON, { button_id: r.options[2].id, button_title: 'Después' });
+    expect(later.text).toMatch(/Por confirmar/);
+    const u = await brandon();
+    const list = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'leche' });
+    expect(list.count).toBe(1);
+  });
+
+  it('corrección de monto ("no, eran 30") y de fecha ("era de ayer") sobre el último movimiento', async () => {
+    await say(app, BRANDON, { text: 'menú 14 con efectivo' });
+    const r = await say(app, BRANDON, { text: 'no, eran 30' });
+    expect(r.text).toMatch(/Menú ahora es S\/\. 30/);
+    const u = await brandon();
+    let last = await lastWhatsappTx(db(), u.id, 2, 'menú');
+    expect(last?.amount_cents).toBe(3000);
+    const r2 = await say(app, BRANDON, { text: 'era de ayer' });
+    expect(r2.text).toMatch(/quedó con fecha Ayer/);
+    last = await lastWhatsappTx(db(), u.id, 2, 'menú');
+    expect(todayYmd(last!.occurred_at, u.timezone)).toBe(addDays(todayYmd(new Date(), u.timezone), -1));
+  });
+
+  it('"cambia el taxi a 20" corrige por comercio', async () => {
+    const r = await say(app, BRANDON, { text: 'cambia el taxi a 20' });
+    expect(r.text).toMatch(/Taxi ahora es S\/\. 20/);
+  });
+
+  it('gasto sin monto pregunta y acepta el número', async () => {
+    const r = await say(app, BRANDON, { text: 'gasté en farmacia' });
+    expect(r.text).toMatch(/¿Cuánto fue el farmacia\?/);
+    const r2 = await say(app, BRANDON, { text: '23.50' });
+    expect(r2.text).toMatch(/^✅ Farmacia · S\/\. 23\.50 · Yape · Salud\./);
+  });
+
+  it('texto que no se entiende se guarda Por confirmar con el texto', async () => {
+    const r = await say(app, BRANDON, { text: 'oye qué tal todo' });
+    expect(r.text).toMatch(/Por confirmar/);
+    const u = await brandon();
+    const list = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'oye qué tal' });
+    expect(list.count).toBe(1);
+    expect(list.items[0].amount_cents).toBe(0);
+  });
+
+  it('ingreso y transferencia a ahorro', async () => {
+    const r = await say(app, BRANDON, { text: 'me pagaron 3500 sueldo' });
+    expect(r.text).toMatch(/^✅ Sueldo · S\/\. 3,500 · /);
+    expect(r.text).toMatch(/Libre para gastar/);
+    const t = await say(app, BRANDON, { text: 'pasé 200 a ahorro' });
+    expect(t.text).toMatch(/Débito BCP → Ahorro BCP/);
+  });
+
+  it('Cambiar categoría muestra la lista y aprende una regla', async () => {
+    const r = await say(app, BRANDON, { text: 'Don Lucho 35 con yape' });
+    expect(r.text).toMatch(/Por clasificar/);
+    const cat = r.options.find((o) => o.title === 'Cambiar categoría')!;
+    const list = await say(app, BRANDON, { button_id: cat.id, button_title: cat.title });
+    expect(list.options.length).toBeGreaterThanOrEqual(5);
+    const rest = list.options.find((o) => /Salidas/.test(o.title))!;
+    const done = await say(app, BRANDON, { button_id: rest.id, button_title: rest.title });
+    expect(done.text).toMatch(/Don Lucho ahora es Salidas/);
+    const again = await say(app, BRANDON, { text: 'Don Lucho 40 con yape' });
+    expect(again.text).toMatch(/Salidas/);
+  });
+
+  it('audio responde que llega pronto', async () => {
+    const r = await say(app, BRANDON, { audio: true });
+    expect(r.text).toMatch(/audios llegan pronto/);
+  });
+
+  it('foto sin Gemini queda Por confirmar', async () => {
+    const r = await say(app, BRANDON, { image_base64: Buffer.from('fake').toString('base64'), mime: 'image/png' });
+    expect(r.text).toMatch(/Recibí la foto/);
+  });
+});
+
+describe('consultas', () => {
+  it('/saldo', async () => {
+    const r = await say(app, BRANDON, { text: '/saldo' });
+    expect(r.text).toContain('*Tu plata hoy*');
+    expect(r.text).toMatch(/Disponible: \*S\/\. [\d,.]+\*/);
+    expect(r.text).toContain('Ahorrado:');
+    expect(r.text).toContain('*Libre para gastar*');
+    expect(r.text).toMatch(/Por día: S\/\. /);
+  });
+  it('/dia', async () => {
+    const r = await say(app, BRANDON, { text: '/dia' });
+    expect(r.text).toMatch(/\*Hoy\*/);
+    expect(r.text).toMatch(/Gastado: \*S\/\. [\d,.]+\* de S\/\. /);
+    expect(r.text).toContain('Café');
+  });
+  it('/mes', async () => {
+    const r = await say(app, BRANDON, { text: '/mes' });
+    expect(r.text).toContain('Ingresos: S/. 3,500');
+    expect(r.text).toMatch(/Libre que te queda: \*S\/\. /);
+    expect(r.text).toMatch(/Vas ganando el mes|Baja el ritmo|Frena/);
+    expect(r.text).toContain('Top 3:');
+  });
+  it('/7dias, /libre, /pendientes, /compromisos, /menu, hola', async () => {
+    expect((await say(app, BRANDON, { text: '/7dias' })).text).toContain('*Últimos 7 días*');
+    expect((await say(app, BRANDON, { text: 'libre' })).text).toContain('Compromisos pendientes');
+    expect((await say(app, BRANDON, { text: '/pendientes' })).text).toMatch(/Por confirmar: \d/);
+    expect((await say(app, BRANDON, { text: '/compromisos' })).text).toMatch(/Alquiler/);
+    const menu = await say(app, BRANDON, { text: 'menu' });
+    expect(menu.options.length).toBe(3);
+    expect((await say(app, BRANDON, { text: 'hola' })).text).toMatch(/Hola, Brandon/);
+  });
+  it('/web genera un enlace de un solo uso que abre sesión', async () => {
+    const r = await say(app, BRANDON, { text: '/web' });
+    const m = r.text.match(/http:\/\/localhost:3000\/entrar\/(\S+)/);
+    expect(m).toBeTruthy();
+    const link = await app.inject({ method: 'GET', url: `/auth/link/${m![1]}` });
+    expect(link.statusCode).toBe(200);
+    const home = await app.inject({ method: 'GET', url: '/api/home', headers: auth(link.json().session) });
+    expect(home.statusCode).toBe(200);
+  });
+  it('los botones de las consultas funcionan (q:*)', async () => {
+    const r = await say(app, BRANDON, { button_id: 'q:dia', button_title: 'Hoy' });
+    expect(r.text).toMatch(/\*Hoy\*/);
+  });
+});
+
+describe('acceso y webhooks', () => {
+  it('número desconocido en modo cerrado recibe el aviso una sola vez', async () => {
+    const r1 = await say(app, '51900000111', { text: 'hola' });
+    expect(r1.text).toMatch(/beta privada/);
+    const r2 = await say(app, '51900000111', { text: 'hola?' });
+    expect(r2.items.filter((m) => m.direction === 'out').length).toBe(1);
+  });
+
+  it('webhook de Meta: verificación GET y firma', async () => {
+    const ok = await app.inject({ method: 'GET', url: '/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=abc123' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.body).toBe('abc123');
+    const bad = await app.inject({ method: 'GET', url: '/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=otro&hub.challenge=abc123' });
+    expect(bad.statusCode).toBe(403);
+    const signed = await makeApp({ env: { WA_APP_SECRET: 'secreto' } });
+    const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { messages: [{ id: 'wamid.sig1', from: BRANDON, type: 'text', text: { body: 'agua 3 con efectivo' } }] } }] }] });
+    const sig = 'sha256=' + createHmac('sha256', 'secreto').update(body).digest('hex');
+    const r = await signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': sig }, payload: body });
+    expect(r.statusCode).toBe(200);
+    await settle(signed);
+    const u = await brandon();
+    expect((await lastWhatsappTx(db(), u.id, 2, 'agua'))?.amount_cents).toBe(300);
+    const r2 = await signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=00' }, payload: body });
+    expect(r2.statusCode).toBe(401);
+    // idempotencia: el mismo wa_id no se procesa dos veces
+    const r3 = await signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': sig }, payload: body });
+    expect(r3.statusCode).toBe(200);
+    await settle(signed);
+    const list = await listTx(db(), u.id, u.timezone, { period: 'hoy', q: 'agua' });
+    expect(list.count).toBe(1);
+    // statuses se ignoran
+    const st = await signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'secreto').update('{"entry":[{"changes":[{"value":{"statuses":[{}]}}]}]}').digest('hex') }, payload: '{"entry":[{"changes":[{"value":{"statuses":[{}]}}]}]}' });
+    expect(st.statusCode).toBe(200);
+    await signed.close();
+  });
+
+  it('webhook de Twilio: firma válida procesa "café 12", inválida devuelve 401, y "1" responde a una confirmación', async () => {
+    const mem = new MemoryTransport(false);
+    const tw = await makeApp({ env: { TWILIO_AUTH_TOKEN: 'tok', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_WHATSAPP_FROM: 'whatsapp:+14155238886' }, transport: mem });
+    const url = 'https://lucabot.test/webhook/twilio';
+    const post = async (form: Record<string, string>, sign = true) => {
+      const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', host: 'lucabot.test', 'x-forwarded-proto': 'https' };
+      if (sign) headers['x-twilio-signature'] = twilioSignature(url, form, 'tok');
+      const r = await tw.inject({ method: 'POST', url: '/webhook/twilio', headers, payload: new URLSearchParams(form).toString() });
+      await settle(tw);
+      return r;
+    };
+    const base = { From: `whatsapp:+${BRANDON}`, To: 'whatsapp:+14155238886', NumMedia: '0' };
+    const bad = await post({ ...base, Body: 'café 12', MessageSid: 'SM0' }, false);
+    expect(bad.statusCode).toBe(401);
+    const ok = await post({ ...base, Body: 'chicha 4 con efectivo', MessageSid: 'SM1' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers['content-type']).toMatch(/xml/);
+    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/^✅ Chicha · S\/\. 4 · Efectivo/);
+    // multi + "1"
+    await post({ ...base, Body: 'pan 3 y jugo 6 con efectivo', MessageSid: 'SM2' });
+    const offer = mem.sent[mem.sent.length - 1].msg;
+    expect(offer.buttons?.[0].title).toBe('Sí, los 2');
+    await post({ ...base, Body: '1', MessageSid: 'SM3' });
+    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/Registré 2 movimientos · S\/\. 9/);
+    await tw.close();
+  });
+
+  it('ACCESS_MODE=invitacion pide código, rechaza el malo y con el bueno arranca el onboarding', async () => {
+    const inv = await makeApp({ env: { ACCESS_MODE: 'invitacion' } });
+    await createInvite(db(), 'LUCA-2026', { max_uses: 1 });
+    const phone = '51900000222';
+    const r1 = await say(inv, phone, { text: 'hola' });
+    expect(r1.text).toMatch(/código de invitación/);
+    const r2 = await say(inv, phone, { text: 'NOPE' });
+    expect(r2.text).toMatch(/no es válido/);
+    const r3 = await say(inv, phone, { text: 'luca 2026' });
+    expect(r3.text).toMatch(/¿cómo te llamas\?/i);
+    expect(await findUserByPhone(db(), phone)).toBeTruthy();
+    // el código ya no sirve para otro número
+    const r4 = await say(inv, '51900000223', { text: 'LUCA-2026' });
+    expect(r4.text).toMatch(/código de invitación/);
+    await inv.close();
+  });
+
+  it('ACCESS_MODE=abierto crea el usuario y completa el onboarding en 3 pasos', async () => {
+    const open = await makeApp({ env: { ACCESS_MODE: 'abierto' } });
+    const phone = '51900000333';
+    const r1 = await say(open, phone, { text: 'hola', name: 'Caro' });
+    expect(r1.text).toMatch(/¿cómo te llamas\?/i);
+    const r2 = await say(open, phone, { text: 'me llamo carolina' });
+    expect(r2.text).toMatch(/Mucho gusto, Carolina/);
+    expect(r2.options.map((o) => o.title)).toEqual(['Fijo', 'Varía']);
+    const r3 = await say(open, phone, { button_id: 'ob:ingreso:varia', button_title: 'Varía' });
+    expect(r3.text).toMatch(/¿Dónde guardas tu plata\?/);
+    const r4 = await say(open, phone, { text: 'yape, bcp y ahorro' });
+    expect(r4.text).toMatch(/Mándame tu primer gasto/);
+    const u = (await findUserByPhone(db(), phone))!;
+    expect(u.name).toBe('Carolina');
+    expect(u.income_variable).toBe(true);
+    const accs = await listAccounts(db(), u.id);
+    expect(accs.map((a) => a.name).sort()).toEqual(['Ahorro', 'Débito BCP', 'Yape']);
+    const r5 = await say(open, phone, { text: 'café 12 con yape' });
+    expect(r5.text).toMatch(/^✅ Café · S\/\. 12 · Yape/);
+    await open.close();
+  });
+
+  it('ACCESS_MODE=cerrado (por defecto) no crea usuarios', async () => {
+    await say(app, '51900000444', { text: 'hola' });
+    expect(await findUserByPhone(db(), '51900000444')).toBeNull();
+  });
+});
+
+describe('sesión desde la web tras el bot', () => {
+  it('/api/home refleja lo registrado por WhatsApp', async () => {
+    const s = await login(app, BRANDON);
+    const h = (await app.inject({ method: 'GET', url: '/api/home', headers: auth(s) })).json();
+    expect(h.month.income_cents).toBe(350000);
+  });
+});

@@ -1,0 +1,212 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { api, hoy } from "@/lib/api";
+import { isoLocal, rangoPeriodo } from "@/lib/demo";
+import { etiquetaDia, fechaNum, hora, soles } from "@/lib/format";
+import type { Tx, TxType } from "@/lib/types";
+import { useQuery } from "@/components/useQuery";
+import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
+import { TxEditor } from "@/components/TxEditor";
+
+const PER_MAP: Record<string, Per> = { hoy: "hoy", "7dias": "7dias", mes: "mes", anio: "anio" };
+type Tipo = "todo" | TxType;
+
+export default function Page() {
+  return <Suspense fallback={<SkCard lines={6} />}><Transacciones /></Suspense>;
+}
+
+function Transacciones() {
+  const sp = useSearchParams();
+  const pc = useIsPC();
+  const [period, setPeriod] = useState<Per>(PER_MAP[sp.get("p") ?? ""] ?? "hoy");
+  const [offset, setOffset] = useState(0);
+  const [tipo, setTipo] = useState<Tipo>("todo");
+  const [cuenta, setCuenta] = useState<string>("");
+  const [q, setQ] = useState("");
+  const [qd, setQd] = useState("");
+  const [sel, setSel] = useState<Tx | null>(null);
+  const [toast, show] = useToast();
+  const [verPend, setVerPend] = useState<"por_confirmar" | "por_clasificar" | null>((sp.get("estado") as "por_confirmar" | null) ?? null);
+
+  useEffect(() => { const t = setTimeout(() => setQd(q), 250); return () => clearTimeout(t); }, [q]);
+
+  const accounts = useQuery(() => api.accounts(), []);
+  const list = useQuery(() => api.transactions({ period, offset, type: tipo, account: cuenta || undefined, q: qd || undefined }), [period, offset, tipo, cuenta, qd]);
+  const porConfirmar = useQuery(() => api.transactions({ period: "mes", status: "por_confirmar" }), []);
+  const porClasificar = useQuery(() => api.transactions({ period: "anio", status: "por_clasificar" }), []);
+
+  useEffect(() => {
+    const f = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); };
+    window.addEventListener("lb:refresh", f);
+    return () => window.removeEventListener("lb:refresh", f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rango = rangoPeriodo(period, offset, hoy());
+  const label = period === "hoy" && offset === 0 ? "Hoy" : period === "hoy" && offset === -1 ? "Ayer" : rango.label;
+
+  const grupos = useMemo(() => {
+    const items = list.data?.items ?? [];
+    const m = new Map<string, Tx[]>();
+    for (const t of items) {
+      const k = isoLocal(new Date(t.occurred_at)).slice(0, 10); // día local, no UTC
+      m.set(k, [...(m.get(k) ?? []), t]);
+    }
+    return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [list.data]);
+
+  const refrescar = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); window.dispatchEvent(new Event("lb:home")); };
+
+  async function confirmarTodos() {
+    try {
+      const r = await api.confirmAll();
+      show(`Listo: ${r.count} movimientos confirmados.`);
+      refrescar();
+    } catch (e) { show(e instanceof Error ? e.message : "No se pudo confirmar"); }
+  }
+
+  const tipoLabel = tipo === "todo" ? "Todo" : tipo === "gasto" ? "Gastos" : tipo === "ingreso" ? "Ingresos" : "Transf.";
+  const cuentaObj = accounts.data?.items.find((a) => a.id === cuenta);
+  const nPend = (porConfirmar.data?.count ?? 0) + (porClasificar.data?.count ?? 0);
+
+  return (
+    <div className="fade-up">
+      <PageTitle extra={pc ? <Link href="/nuevo" className="btn sm">+ Nuevo gasto</Link> : undefined}>Transacciones</PageTitle>
+      <PeriodBar period={period} onPeriod={setPeriod} offset={offset} onOffset={setOffset} label={label} />
+
+      <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 8, padding: "10px 14px" }}>
+        <b>📷 Nuevo desde WhatsApp</b>
+        <div style={{ fontSize: 13, marginTop: 2 }}>Manda la foto del voucher o escribe "café 12" a LucaBot y aparece aquí al instante.</div>
+      </div>
+
+      {porConfirmar.data && porConfirmar.data.count > 0 && (
+        <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--warn)" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}><b>🎙️ Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
+          <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace("S/. ", "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+            {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return <button className="btn sm" onClick={confirmarTodos} disabled={n === 0}>Confirmar los {n}</button>; })()}
+            <button className="btn sm ghost" onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>{verPend === "por_confirmar" ? "Ocultar" : "Revisar"}</button>
+          </div>
+          {verPend === "por_confirmar" && (
+            <div style={{ marginTop: 8 }}>
+              {porConfirmar.data.items.map((t) => <Fila key={t.id} t={t} onClick={() => setSel(t)} />)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {porClasificar.data && porClasificar.data.count > 0 && (
+        <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--purple)" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}><b>📥 Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
+          <small className="muted">Ya cuentan en tu Libre para gastar y en Flujo como "Sin clasificar". Tócalos para ordenarlos; el domingo LucaBot te los recuerda.</small>
+          <div className="chips" style={{ marginTop: 6 }}>
+            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant} {soles(t.amount_cents).replace("S/. ", "")}</button>)}
+          </div>
+        </div>
+      )}
+
+      <div style={{ position: "relative", marginBottom: 8 }}>
+        <span aria-hidden style={{ position: "absolute", left: 12, top: 12, fontSize: 14 }}>🔍</span>
+        <input className="field" style={{ paddingLeft: 36 }} placeholder="Buscar por nombre, categoría o nota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
+        <div className="chips" role="group" aria-label="Tipo">
+          {(["todo", "gasto", "ingreso", "transferencia"] as Tipo[]).map((t) => (
+            <button key={t} aria-pressed={tipo === t} onClick={() => setTipo(t)}>{t === "todo" ? "Todo" : t === "gasto" ? "Gastos" : t === "ingreso" ? "Ingresos" : "Transf."}</button>
+          ))}
+        </div>
+        <span className="muted" aria-hidden>·</span>
+        <div className="chips" role="group" aria-label="Cuenta">
+          <button aria-pressed={cuenta === ""} onClick={() => setCuenta("")}>Todos</button>
+          {accounts.data?.items.map((a) => <button key={a.id} aria-pressed={cuenta === a.id} onClick={() => setCuenta(a.id)}>{a.name}</button>)}
+          {!accounts.data && <Sk h={32} w={200} />}
+        </div>
+      </div>
+
+      <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: "8px 12px", borderLeft: "4px solid var(--teal)" }}>
+        <div className="row" style={{ border: 0, padding: 0 }}>
+          <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : ""} · {list.data ? `${list.data.count} movimiento${list.data.count === 1 ? "" : "s"}` : "…"}</b><br />
+            <small className="muted">{period === "hoy" ? rango.label === "Hoy" ? etiquetaDia(hoy()) : rango.label : rango.label}{cuentaObj ? "" : " · todos los medios"}</small></span>
+          <span style={{ textAlign: "right" }}><b style={{ fontSize: 18 }} className="tnum">{list.data ? soles(list.data.total_cents) : "…"}</b><br /><span className="link">¿voy bien? › Flujo</span></span>
+        </div>
+      </Link>
+
+      {list.error && <ErrorCard msg={list.error} retry={list.refetch} />}
+      {list.loading && !list.data && <><SkCard lines={3} /><div style={{ height: 8 }} /><SkCard lines={3} /></>}
+      {list.data && list.data.items.length === 0 && (
+        <Empty emoji="🧾" title={qd ? `Nada con "${qd}"` : nPend ? "Nada confirmado en este periodo" : "Todavía no hay movimientos aquí"}
+          example={qd ? "Prueba con el nombre del lugar, la categoría o la nota." : "Ej.: escríbele a LucaBot “almuerzo 25 con bcp” y aparece en esta lista con su categoría."}
+          action={<Link href="/nuevo" className="btn sm">+ Anotar uno ahora</Link>} />
+      )}
+
+      {list.data && list.data.items.length > 0 && (pc ? (
+        <div className="card" style={{ padding: "4px 8px" }}>
+          <table className="mt">
+            <thead><tr><th>{period === "hoy" ? "Hora" : "Fecha"}</th><th>Origen</th><th>Descripción</th><th>Categoría</th><th>Medio</th><th style={{ textAlign: "right" }}>Monto</th></tr></thead>
+            <tbody>
+              {list.data.items.map((t) => (
+                <tr key={t.id} onClick={() => setSel(t)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(t)}>
+                  <td className="tnum muted">{period === "hoy" ? hora(t.occurred_at) : `${fechaNum(t.occurred_at)} · ${hora(t.occurred_at)}`}</td>
+                  <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
+                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? t.category?.name ?? "Movimiento"}</b>{t.note && <small className="muted"> · {t.note}</small>}</td>
+                  <td>{t.type === "transferencia" ? <span className="chip c-pur">Transferencia</span> : t.status === "por_clasificar" ? <span className="chip c-warn">Por clasificar</span> : <span className="chip c-line">{t.category?.name ?? "—"}</span>}</td>
+                  <td className="muted">{t.type === "transferencia" ? `${t.account?.name} → ${t.to_account?.name}` : t.account?.name ?? "—"}</td>
+                  <td className={`amt ${clase(t)}`} style={{ textAlign: "right" }}>{montoTx(t)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        grupos.map(([dia, items]) => (
+          <div key={dia}>
+            <div className="row" style={{ border: 0, padding: "8px 2px 2px" }}>
+              <small className="muted" style={{ fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase" }}>{etiquetaDia(dia, hoy())}</small>
+              <small className="muted"><b>{soles(items.filter((t) => t.type === "gasto").reduce((s, t) => s + t.amount_home_cents, 0))}</b></small>
+            </div>
+            <div className="card" style={{ padding: "2px 12px", marginBottom: 4 }}>
+              {items.map((t) => <Fila key={t.id} t={t} onClick={() => setSel(t)} />)}
+            </div>
+          </div>
+        ))
+      ))}
+
+      <TxEditor tx={sel} onClose={() => setSel(null)}
+        onSaved={(t) => { setSel(null); show(t.status === "confirmada" && sel?.status !== "confirmada" ? "Confirmado." : "Guardado."); refrescar(); }}
+        onDeleted={() => { setSel(null); show("Eliminado."); refrescar(); }} />
+      <Toast msg={toast} />
+    </div>
+  );
+}
+
+function origen(t: Tx) {
+  return t.source === "correo" ? "📧 correo" : t.source === "whatsapp_audio" ? "🎙️ voz" : t.source === "whatsapp_foto" ? "📷 foto" : t.source === "importado" ? "📥 importado" : t.source === "web" ? "✍️ a mano" : "💬 WhatsApp";
+}
+/** Nombre visible: comercio, categoría, o la nota (texto original de WhatsApp cuando LucaBot no lo entendió). */
+function nombreTx(t: Tx) { return t.merchant ?? t.category?.name ?? t.note ?? "Movimiento"; }
+function clase(t: Tx) { return t.type === "gasto" ? "neg" : t.type === "ingreso" ? "pos" : ""; }
+function montoTx(t: Tx) {
+  const s = soles(t.amount_cents);
+  return t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : `↔ ${s}`;
+}
+
+function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {
+  const sub = t.type === "transferencia" ? `${t.account?.name} → ${t.to_account?.name}` : [t.category?.name ?? (t.status === "por_clasificar" ? "Por clasificar" : null), t.account?.name].filter(Boolean).join(" · ");
+  return (
+    <button onClick={onClick} className="row" style={{ width: "100%", textAlign: "left", background: "none", border: 0, borderBottom: "1px solid var(--line)", minHeight: 48, padding: "8px 0" }}>
+      <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
+        <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreTx(t)}{t.status === "por_confirmar" && <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }}>por confirmar</span>}</span>
+          <small className="muted">{sub} · {hora(t.occurred_at)}</small>
+        </span>
+      </span>
+      <span className={`amt ${clase(t)}`}>{montoTx(t)}</span>
+    </button>
+  );
+}
+

@@ -1,0 +1,56 @@
+import type { Db } from './pool.js';
+import { one, many } from './pool.js';
+import type { User, UserRow } from '../types.js';
+
+const COLS = 'id, phone, name, currency, timezone, monthly_income_cents, income_variable, plan, day_close_hour, created_at';
+
+export function toUser(r: UserRow): User {
+  return { id: r.id, name: r.name, phone: r.phone, currency: 'PEN', timezone: r.timezone, income_variable: r.income_variable, plan: r.plan };
+}
+
+export async function findUserByPhone(db: Db, phone: string): Promise<UserRow | null> {
+  return one<UserRow>(db, `select ${COLS} from users where phone = $1`, [phone]);
+}
+
+export async function findUserById(db: Db, id: string): Promise<UserRow | null> {
+  return one<UserRow>(db, `select ${COLS} from users where id = $1`, [id]);
+}
+
+export async function listUsers(db: Db): Promise<UserRow[]> {
+  return many<UserRow>(db, `select ${COLS} from users order by created_at`);
+}
+
+export interface NewUser {
+  phone: string;
+  name: string;
+  timezone?: string;
+  monthly_income_cents?: number | null;
+  income_variable?: boolean;
+  plan?: 'free' | 'pro' | 'ultra';
+}
+
+export async function createUser(db: Db, u: NewUser): Promise<UserRow> {
+  const r = await one<UserRow>(
+    db,
+    `insert into users (phone, name, timezone, monthly_income_cents, income_variable, plan)
+     values ($1, $2, $3, $4, $5, $6) returning ${COLS}`,
+    [u.phone, u.name, u.timezone ?? 'America/Lima', u.monthly_income_cents ?? null, u.income_variable ?? false, u.plan ?? 'pro']
+  );
+  return r!;
+}
+
+export async function deleteUserByPhone(db: Db, phone: string): Promise<void> {
+  await db.query('delete from users where phone = $1', [phone]);
+}
+
+export async function updateUser(db: Db, id: string, p: { name?: string; income_variable?: boolean; monthly_income_cents?: number | null; timezone?: string }): Promise<UserRow | null> {
+  const fields: string[] = [];
+  const vals: unknown[] = [];
+  for (const k of ['name', 'income_variable', 'monthly_income_cents', 'timezone'] as const) {
+    if (p[k] !== undefined) { vals.push(p[k]); fields.push(`${k} = $${vals.length}`); }
+  }
+  if (!fields.length) return findUserById(db, id);
+  vals.push(id);
+  await db.query(`update users set ${fields.join(', ')} where id = $${vals.length}`, vals);
+  return findUserById(db, id);
+}

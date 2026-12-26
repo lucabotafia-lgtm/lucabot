@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
+import { soles } from "@/lib/format";
+import { isoLocal } from "@/lib/demo";
+import type { Account, Category, Tx } from "@/lib/types";
+import { Sheet } from "./Sheet";
+import { Sk } from "./ui";
+
+export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
+  tx: Tx | null; onClose: () => void; onSaved: (t: Tx) => void; onDeleted: (id: string) => void;
+}) {
+  const [monto, setMonto] = useState("");
+  const [catId, setCatId] = useState<string | null>(null);
+  const [accId, setAccId] = useState<string | null>(null);
+  const [fecha, setFecha] = useState("");
+  const [horaS, setHoraS] = useState("");
+  const [nota, setNota] = useState("");
+  const [desc, setDesc] = useState("");
+  const [q, setQ] = useState("");
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [cats, setCats] = useState<Category[] | null>(null);
+
+  useEffect(() => {
+    if (!tx) return;
+    setMonto(String(tx.amount_cents / 100));
+    setCatId(tx.category?.id ?? null);
+    setAccId(tx.account?.id ?? null);
+    // el API devuelve occurred_at en UTC (Z): fecha y hora se editan en la hora local del navegador
+    const local = isoLocal(new Date(tx.occurred_at));
+    setFecha(local.slice(0, 10));
+    setHoraS(local.slice(11, 16));
+    setNota(tx.note ?? "");
+    setDesc(tx.merchant ?? "");
+    setQ(""); setConfirmDel(false); setErr(null);
+    void api.accounts().then((r) => setAccounts(r.items));
+    void api.categories(tx.type === "ingreso" ? "ingreso" : "gasto").then((r) => setCats(r.items));
+  }, [tx]);
+
+  const catsF = useMemo(() => (cats ?? []).filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())), [cats, q]);
+  if (!tx) return null;
+
+  async function guardar(extra: { status?: "confirmada" } = {}) {
+    if (!tx) return;
+    setBusy(true); setErr(null);
+    try {
+      const cents = Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100);
+      if (!cents) throw new Error("El monto no puede ser 0.");
+      const t = await api.patchTx(tx.id, {
+        amount_cents: cents, category_id: catId, account_id: accId, merchant: desc || null, note: nota || null,
+        occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...extra,
+      });
+      onSaved(t);
+    } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo guardar"); }
+    finally { setBusy(false); }
+  }
+
+  async function eliminar() {
+    if (!tx) return;
+    setBusy(true); setErr(null);
+    try { await api.deleteTx(tx.id); onDeleted(tx.id); }
+    catch (e) { setErr(e instanceof Error ? e.message : "No se pudo eliminar"); }
+    finally { setBusy(false); }
+  }
+
+  const pend = tx.status === "por_confirmar" || tx.status === "por_clasificar";
+
+  return (
+    <Sheet open={!!tx} onClose={onClose} title={tx.status === "por_confirmar" ? "Confirmar movimiento" : tx.status === "por_clasificar" ? "Clasificar movimiento" : "Editar movimiento"}>
+      {pend && (
+        <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: `4px solid ${tx.status === "por_confirmar" ? "var(--warn)" : "var(--purple)"}` }}>
+          <small>{tx.status === "por_confirmar" ? (tx.amount_cents ? "💬 LucaBot lo entendió de tu mensaje. Revisa y confirma." : `💬 LucaBot no entendió "${tx.note ?? tx.merchant ?? ""}". Ponle monto y categoría para registrarlo, o elimínalo.`) : "📥 Ya cuenta en tu Libre para gastar. Ponle categoría y queda ordenado."}</small>
+        </div>
+      )}
+      <div style={{ textAlign: "center", padding: "4px 0 10px" }}>
+        <label className="lbl" htmlFor="e-monto">Monto</label>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 8 }}>
+          <span className="kpi" style={{ fontSize: 20, color: "var(--muted)" }}>S/.</span>
+          <input id="e-monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))} className="kpi"
+            style={{ fontSize: 38, width: Math.max(2, monto.length + 1) + "ch", maxWidth: 200, border: 0, borderBottom: "3px solid var(--teal)", background: "transparent", textAlign: "center", padding: 0, outline: "none" }} />
+        </div>
+        <small className="muted">{tx.type === "gasto" ? "Gasto" : tx.type === "ingreso" ? "Ingreso" : "Transferencia"} · {tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? "📥 importado" : "💬 WhatsApp"}</small>
+      </div>
+
+      <label className="lbl" htmlFor="e-desc">Descripción</label>
+      <input id="e-desc" className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
+
+      {tx.type !== "transferencia" && (
+        <div style={{ marginTop: 12 }}>
+          <label className="lbl" htmlFor="e-q">Categoría</label>
+          <input id="e-q" className="field" placeholder="Buscar categoría…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="chips" style={{ marginTop: 8, maxHeight: 128, overflow: "auto" }}>
+            {cats ? catsF.map((c) => <button key={c.id} aria-pressed={catId === c.id} onClick={() => setCatId(c.id)}>{c.emoji} {c.name}</button>) : <Sk h={32} />}
+            {cats && catsF.length === 0 && <small className="muted">Ninguna coincide con "{q}".</small>}
+          </div>
+        </div>
+      )}
+
+      <div style={{ marginTop: 12 }}>
+        <div className="lbl" style={{ marginBottom: 6 }}>Cuenta</div>
+        <div className="chips">
+          {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)}>{a.emoji} {a.name}</button>) : <Sk h={32} />}
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+        <div><label className="lbl" htmlFor="e-fecha">Fecha</label><input id="e-fecha" type="date" className="field" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>
+        <div><label className="lbl" htmlFor="e-hora">Hora</label><input id="e-hora" type="time" className="field" value={horaS} onChange={(e) => setHoraS(e.target.value)} /></div>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <label className="lbl" htmlFor="e-nota">Nota</label>
+        <input id="e-nota" className="field" placeholder="Opcional" value={nota} onChange={(e) => setNota(e.target.value)} />
+      </div>
+
+      {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
+
+      <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+        {tx.status === "por_confirmar"
+          ? <button className="btn" onClick={() => guardar({ status: "confirmada" })} disabled={busy}>✅ Confirmar {soles(Math.round((parseFloat(monto) || 0) * 100))}</button>
+          : <button className="btn" onClick={() => guardar()} disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button>}
+        {!confirmDel ? (
+          <button className="btn ghost" onClick={() => setConfirmDel(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}>🗑️ Eliminar</button>
+        ) : (
+          <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
+            <b>¿Eliminar "{desc || "este movimiento"}" de {soles(tx.amount_cents)}?</b>
+            <p className="hint" style={{ margin: "2px 0 10px" }}>No se puede deshacer. Si fue un error de monto, mejor edítalo.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <button className="btn sm ghost" onClick={() => setConfirmDel(false)}>No, volver</button>
+              <button className="btn sm danger" onClick={eliminar} disabled={busy}>Sí, eliminar</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}

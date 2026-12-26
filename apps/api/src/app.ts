@@ -1,0 +1,76 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import pg from 'pg';
+import { getPool } from '@lucabot/core';
+import { loadEnv, type Env } from './env.js';
+import { ApiError } from './errors.js';
+import { registerAuth } from './plugins/auth.js';
+import { authRoutes } from './routes/auth.js';
+import { apiRoutes } from './routes/api.js';
+import { webhookRoutes } from './routes/webhook.js';
+import { simRoutes } from './routes/sim.js';
+import { createTransport } from './wa/transports.js';
+import type { Transport } from './wa/types.js';
+import { Bot } from './bot/index.js';
+import { createGeminiClient } from './bot/gemini.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    db: pg.Pool;
+    env: Env;
+    transport: Transport;
+    bot: Bot;
+    inflight: Set<Promise<void>>;
+  }
+}
+
+export interface BuildOptions {
+  env?: Partial<Record<string, string>>;
+  transport?: Transport;
+  now?: () => Date;
+}
+
+export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance> {
+  const env = loadEnv(opts.env);
+  const app = Fastify({
+    logger: {
+      level: env.LOG_LEVEL,
+      redact: { paths: ['req.headers.authorization', 'req.headers["x-hub-signature-256"]', 'req.headers["x-twilio-signature"]'], censor: '[oculto]' },
+      ...(env.isProd || env.NODE_ENV === 'test' ? {} : { transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } } })
+    },
+    trustProxy: true
+  });
+
+  app.decorate('env', env);
+  app.decorate('db', getPool(env.DATABASE_URL));
+  app.decorate('transport', opts.transport ?? createTransport(env));
+  app.decorate('inflight', new Set<Promise<void>>());
+  const gemini = createGeminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL, app.log);
+  app.decorate('bot', new Bot({ db: app.db, env, transport: app.transport, gemini, log: app.log, now: opts.now }));
+
+  await app.register(cors, { origin: [env.WEB_URL, /^http:\/\/localhost(:\d+)?$/], credentials: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } });
+    const anyErr = err as { statusCode?: number; validation?: unknown; message: string };
+    if (anyErr.statusCode && anyErr.statusCode < 500) return reply.code(anyErr.statusCode).send({ error: { code: 'bad_request', message: anyErr.message } });
+    req.log.error({ err: anyErr.message }, 'error no controlado');
+    return reply.code(500).send({ error: { code: 'internal', message: 'Algo salió mal. Inténtalo de nuevo.' } });
+  });
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: 'not_found', message: 'Ruta no encontrada' } }));
+
+  registerAuth(app);
+  app.get('/health', async () => {
+    await app.db.query('select 1');
+    return { ok: true, service: 'lucabot-api', transport: app.transport.name, gemini: env.hasGemini, access_mode: env.ACCESS_MODE, time: new Date().toISOString() };
+  });
+  await app.register(authRoutes);
+  await app.register(apiRoutes);
+  await app.register(webhookRoutes);
+  if (!env.isProd) await app.register(simRoutes);
+
+  app.addHook('onClose', async () => {
+    await Promise.allSettled([...app.inflight]);
+  });
+  return app;
+}

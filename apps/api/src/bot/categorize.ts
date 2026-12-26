@@ -1,0 +1,82 @@
+// Categoría y cuenta de un item: reglas del usuario → palabras clave → sugerencia de Gemini → por clasificar
+import { matchAccount, principalAccount, savingsAccount, type Account, type Category, type CategoryIndex, type Rule } from '@lucabot/core';
+import { norm } from './rules-parser.js';
+import type { Item } from './understanding.js';
+
+// [patrón, etiqueta de categoría]
+const KEYWORDS: [RegExp, string][] = [
+  [/\b(uber|taxi|cabify|didi|indriver|beat|bus|combi|micro|metropolitano|metro de lima|tren|corredor|pasaje|pasajes|gasolina|grifo|primax|repsol|peaje|estacionamiento|parking|cochera|peru rail|moto)\b/, 'Transporte'],
+  [/\b(cafe|cafes|starbucks|juan valdez|tostado|capuchino|cappuccino|latte|espresso|americano|frappe)\b/, 'Comida › Cafés'],
+  [/\b(rappi|pedidosya|pedidos ya|didi food|delivery)\b/, 'Delivery'],
+  [/\b(netflix|spotify|disney|hbo|max|prime video|amazon prime|youtube premium|apple music|icloud|google one|chatgpt|claude|crunchyroll|suscripcion|suscripciones|paramount|deezer|canva|office 365|microsoft 365|gym|gimnasio|smart fit)\b/, 'Suscripciones'],
+  [/\b(metro|tottus|plaza vea|plazavea|wong|vivanda|makro|mass|supermercado|super|mercado|bodega|minimarket|tambo|oxxo|listo|minimarket|verduras|frutas|pollo|carne|pan|huevos|leche|arroz)\b/, 'Comida › Supermercado'],
+  [/\b(almuerzo|almorzar|menu|almuerzos|lonche|desayuno|cena|comida|chifa|polleria|pollo a la brasa|ceviche|cevicheria|sanguche|sandwich|hamburguesa|pizza|bembos|kfc|mcdonalds|mc donalds|burger king|popeyes|papa johns|dominos|tanta|pardos|norkys|rokys|la lucha|menu del dia)\b/, 'Comida › Almuerzo trabajo'],
+  [/\b(restaurante|restaurant|cumpleanos en|salida a comer|brunch|parrilla|sushi|makis|nikkei|comida con)\b/, 'Comida › Restaurantes'],
+  [/\b(antojo|antojos|helado|heladeria|chocolate|galleta|galletas|gaseosa|coca cola|inca kola|snack|snacks|dulce|dulces|golosinas|chicle|caramelo|donut|donas|churro|churros|cupcake|pastel|torta|keke)\b/, 'Comida › Antojos'],
+  [/\b(alquiler|renta|arriendo|departamento|hipoteca|mantenimiento del edificio|condominio)\b/, 'Vivienda'],
+  [/\b(luz|agua|gas|internet|telefono|celular|plan|recibo|movistar|claro|entel|bitel|sedapal|luz del sur|enel|pluz|calidda|cable|wifi|recarga)\b/, 'Servicios'],
+  [/\b(farmacia|inkafarma|mifarma|boticas|botica|medicina|medicinas|pastillas|doctor|doctora|medico|medica|clinica|consulta|dentista|odontologo|lentes|optica|seguro|eps|laboratorio|analisis|vitaminas)\b/, 'Salud'],
+  [/\b(curso|cursos|universidad|instituto|colegio|matricula|pension|libro|libros|udemy|coursera|platzi|clase|clases|maestria|diplomado|certificacion|examen|ingles)\b/, 'Educación'],
+  [/\b(cine|cineplanet|cinemark|uvk|concierto|entrada|entradas|teatro|juego|juegos|steam|playstation|ps5|xbox|nintendo|bowling|karaoke|museo|parque|evento|partido|teleticket|joinnus)\b/, 'Entretenimiento'],
+  [/\b(bar|bares|cerveza|cervezas|chela|chelas|trago|tragos|pisco|vino|discoteca|disco|tono|salida|salidas|juerga|birra|chupeta|previa|cumple|cumpleanos|fiesta|antro|pub|wiski|whisky|ron|vodka|gin|coctel|cocteles)\b/, 'Salidas'],
+  [/\b(ropa|polo|polos|pantalon|pantalones|jean|jeans|zapatillas|zapatos|zapato|camisa|camisas|vestido|falda|casaca|chompa|medias|ropa interior|calzado|zara|h&m|hym|saga|falabella|ripley|oechsle|adidas|nike|puma|forever 21|shein|gorra|lentes de sol)\b/, 'Ropa'],
+  [/\b(laptop|computadora|pc|celular nuevo|iphone|samsung|audifonos|auriculares|cargador|cable usb|mouse|teclado|monitor|tablet|ipad|smartwatch|apple watch|tecnologia|gadget|software|app|licencia|dominio|hosting|servidor|vercel|render|supabase|openai|aws)\b/, 'Tecnología'],
+  [/\b(regalo|regalos|detalle|flores|rosas|ramo|obsequio|sorpresa|cumple de|san valentin|dia de la madre|navidad|aguinaldo|propina|donacion|colecta)\b/, 'Regalos'],
+  [/\b(barberia|barbero|peluqueria|corte de pelo|corte|cabello|salon|spa|manicure|pedicure|unas|cejas|depilacion|crema|shampoo|perfume|desodorante|jabon|maquillaje|skincare|cuidado personal|afeitar|gillette|masaje)\b/, 'Cuidado personal'],
+  [/\b(perro|perra|gato|gata|mascota|mascotas|veterinario|veterinaria|comida de perro|comida de gato|arena|croquetas|petshop|pet shop|vacuna del)\b/, 'Mascotas'],
+  [/\b(cuota|cuotas|prestamo|deuda|interes|intereses|letra|letras|credito vehicular|rayban|cuota del|pago del prestamo)\b/, 'Cuotas y deudas'],
+  [/\b(propina|vuelto|cigarro|cigarros|chicles|agua mineral|agua chica|caramelos)\b/, 'Hormiga']
+];
+
+const INCOME_KEYWORDS: [RegExp, string][] = [
+  [/\b(sueldo|salario|quincena|pago del trabajo|planilla|haberes)\b/, 'Sueldo'],
+  [/\b(gratificacion|grati|cts|bono|utilidades|vacaciones|liquidacion|escolaridad)\b/, 'Beneficios laborales'],
+  [/\b(venta|ventas|vendi|negocio|tienda|cliente)\b/, 'Negocio o ventas'],
+  [/\b(freelance|clase|clases|asesoria|consultoria|proyecto|servicio|honorarios|recibo por honorarios|rxh)\b/, 'Servicios (freelance, clases)'],
+  [/\b(alquiler|renta|arriendo|inquilino)\b/, 'Rentas'],
+  [/\b(dividendo|dividendos|intereses|inversion|bolsa|cripto|fondo)\b/, 'Inversiones'],
+  [/\b(me regalaron|regalo|aporte|mi mama|mi papa|mis papas|familia)\b/, 'Aportes de otros'],
+  [/\b(reintegro|devolucion|devolvieron|reembolso|me devolvieron|extorno)\b/, 'Reintegros'],
+  [/\b(me pago|me pagaron lo que|prestamo recuperado|me devolvio el prestamo|me devolvio la plata)\b/, 'Préstamo recuperado'],
+  [/\b(prestamo|me prestaron|me presto|credito|desembolso)\b/, 'Deuda contraída']
+];
+
+export interface CategorizeResult { category: Category | null; via: 'regla' | 'palabras' | 'gemini' | 'ninguna'; rule?: Rule }
+
+export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): CategorizeResult {
+  const kind = item.type === 'ingreso' ? 'ingreso' : 'gasto';
+  const text = norm(`${item.merchant ?? ''} ${item.note ?? ''}`);
+  // 1) reglas del usuario
+  for (const r of rules) {
+    const c = idx.get(r.category_id);
+    if (!c || c.kind !== kind) continue;
+    if (r.match_kind === 'comercio' && text && norm(r.match_value) && (text.includes(norm(r.match_value)) || norm(r.match_value).includes(text))) return { category: c, via: 'regla', rule: r };
+    if (r.match_kind === 'texto' && text.includes(norm(r.match_value))) return { category: c, via: 'regla', rule: r };
+    if (r.match_kind === 'monto_menor' && item.amount !== null && item.amount < Number(r.match_value) && !text) return { category: c, via: 'regla', rule: r };
+  }
+  // 2) palabras clave
+  const table = kind === 'ingreso' ? INCOME_KEYWORDS : KEYWORDS;
+  if (text) {
+    for (const [re, label] of table) {
+      if (re.test(text)) {
+        const c = idx.byName(label, kind);
+        if (c) return { category: c, via: 'palabras' };
+      }
+    }
+  }
+  // 3) sugerencia de Gemini
+  if (item.category_hint) {
+    const c = idx.byName(item.category_hint, kind);
+    if (c) return { category: c, via: 'gemini' };
+  }
+  if (kind === 'ingreso') return { category: idx.byName('Sueldo', 'ingreso'), via: 'ninguna' };
+  return { category: null, via: 'ninguna' };
+}
+
+export function pickAccount(item: Item, accounts: Account[]): Account | null {
+  return matchAccount(accounts, item.account_hint) ?? principalAccount(accounts);
+}
+
+export function pickToAccount(item: Item, accounts: Account[]): Account | null {
+  return matchAccount(accounts, item.to_account_hint) ?? (item.type === 'transferencia' ? savingsAccount(accounts) : null);
+}

@@ -1,0 +1,41 @@
+// Salida del entendimiento (Gemini o parser de respaldo)
+import { z } from 'zod';
+
+export const QueryKinds = ['saldo', 'dia', 'mes', '7dias', 'libre', 'pendientes', 'compromisos', 'menu', 'web', 'ayuda'] as const;
+export type QueryKind = (typeof QueryKinds)[number];
+
+export const ItemSchema = z.object({
+  type: z.enum(['gasto', 'ingreso', 'transferencia']).default('gasto'),
+  amount: z.number().nullable().default(null),            // en soles (no centavos)
+  currency: z.string().default('PEN'),
+  merchant: z.string().nullable().optional(),
+  category_hint: z.string().nullable().optional(),
+  account_hint: z.string().nullable().optional(),
+  to_account_hint: z.string().nullable().optional(),
+  date_hint: z.string().nullable().optional(),             // 'hoy' | 'ayer' | 'YYYY-MM-DD' | 'dd/mm'
+  time_hint: z.string().nullable().optional(),             // 'HH:mm'
+  installments: z.number().int().nullable().optional(),
+  operation_number: z.string().nullable().optional(),
+  note: z.string().nullable().optional()
+});
+export type Item = z.infer<typeof ItemSchema>;
+
+export const UnderstandingSchema = z.object({
+  intent: z.enum(['registrar', 'consulta', 'corregir', 'deshacer', 'confirmar', 'ayuda', 'otro']),
+  items: z.array(ItemSchema).default([]),
+  query: z.object({ kind: z.enum(QueryKinds) }).nullable().optional(),
+  correction: z.object({
+    field: z.enum(['amount', 'date', 'category', 'account']),
+    value: z.string(),
+    target: z.string().nullable().optional()               // "el uber" en "cambia el uber a 20"
+  }).nullable().optional(),
+  confirm: z.enum(['si', 'no']).nullable().optional(),
+  source: z.enum(['gemini', 'reglas']).default('reglas')
+});
+export type Understanding = z.infer<typeof UnderstandingSchema>;
+
+export interface UnderstandContext {
+  categories: string[];   // etiquetas "Comida › Cafés"
+  accounts: string[];     // nombres de cuentas
+  today: string;          // YYYY-MM-DD en la zona del usuario
+}

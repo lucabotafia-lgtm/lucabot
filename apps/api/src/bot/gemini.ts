@@ -1,0 +1,66 @@
+// Entendimiento con Gemini (texto y visión). Solo se usa si hay GEMINI_API_KEY; cualquier fallo cae al parser por reglas.
+import { UnderstandingSchema, type Understanding, type UnderstandContext } from './understanding.js';
+
+export interface GeminiClient {
+  understand(input: { text?: string; image?: { data: string; mime: string } }, ctx: UnderstandContext): Promise<Understanding | null>;
+}
+
+const SYSTEM = (ctx: UnderstandContext) => `Eres el motor de entendimiento de LucaBot, un coach de finanzas personales por WhatsApp para Perú (moneda soles, S/.).
+Hoy es ${ctx.today} (zona America/Lima). Recibes un mensaje de texto o la foto de un voucher/comprobante y devuelves SOLO un JSON con esta forma exacta:
+{
+  "intent": "registrar" | "consulta" | "corregir" | "deshacer" | "confirmar" | "ayuda" | "otro",
+  "items": [ { "type": "gasto"|"ingreso"|"transferencia", "amount": number|null, "currency": "PEN", "merchant": string|null,
+               "category_hint": string|null, "account_hint": string|null, "to_account_hint": string|null,
+               "date_hint": "hoy"|"ayer"|"YYYY-MM-DD"|null, "time_hint": "HH:mm"|null, "installments": number|null, "operation_number": string|null, "note": string|null } ],
+  "query": { "kind": "saldo"|"dia"|"mes"|"7dias"|"libre"|"pendientes"|"compromisos"|"menu"|"web"|"ayuda" } | null,
+  "correction": { "field": "amount"|"date"|"category"|"account", "value": string, "target": string|null } | null,
+  "confirm": "si"|"no"|null
+}
+Reglas:
+- "amount" en soles con decimales (no centavos). Si falta el monto, amount = null y el intent sigue siendo "registrar".
+- Varios gastos en un mensaje → varios items. "con yape", "con la tarjeta", "efectivo" → account_hint con esa palabra.
+- "me pagaron", "me depositaron", "sueldo" → ingreso. "pasé X a ahorro", "pagué la tarjeta" → transferencia (to_account_hint).
+- "no, eran 30" → corregir amount. "era de ayer" → corregir date. "cambia el uber a 20" → corregir amount con target "uber". "era con efectivo" → corregir account. "era transporte" → corregir category.
+- "deshacer", "borra el último" → deshacer. "sí", "ok", "dale" → confirmar si. "no", "después" → confirmar no.
+- Saludos, "ayuda", "menú" → consulta con kind ayuda/menu. "saldo", "cuánto tengo" → saldo; "cómo voy", "este mes" → mes; "hoy" → dia; "semana" → 7dias; "qué debo pagar" → compromisos; "web", "link" → web.
+- category_hint debe ser una de estas etiquetas, la más probable: ${ctx.categories.join(' | ')}. Si no estás seguro, null.
+- account_hint: una de estas cuentas si se menciona o se deduce (ej. el banco del voucher): ${ctx.accounts.join(' | ')}. Si no, null.
+- En fotos de vouchers (Yape, Plin, BCP, BBVA, Interbank, POS, boletas): extrae monto, comercio o destinatario, fecha y hora, medio de pago (banco/app) y número de operación. Un voucher de Yape/Plin a una persona es un gasto salvo que diga que recibiste dinero. Fecha en formato YYYY-MM-DD.
+- Nunca inventes montos. Responde únicamente el JSON, sin texto adicional.`;
+
+export function createGeminiClient(apiKey: string | undefined, model: string, log: { warn: (o: unknown, msg?: string) => void }): GeminiClient | null {
+  if (!apiKey) return null;
+  let sdk: Promise<{ GoogleGenAI: new (o: { apiKey: string }) => { models: { generateContent: (r: unknown) => Promise<{ text?: string }> } } }> | null = null;
+  const load = () => (sdk ??= import('@google/genai') as unknown as typeof sdk);
+  return {
+    async understand(input, ctx) {
+      try {
+        const { GoogleGenAI } = await load()!;
+        const ai = new GoogleGenAI({ apiKey });
+        const parts: unknown[] = [];
+        if (input.image) parts.push({ inlineData: { mimeType: input.image.mime, data: input.image.data } });
+        parts.push({ text: input.text && input.text.trim() ? `Mensaje del usuario: ${input.text}` : input.image ? 'Foto de un comprobante. Extrae el movimiento.' : '' });
+        const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('gemini timeout')), 12000));
+        const res = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts }],
+            config: { systemInstruction: SYSTEM(ctx), responseMimeType: 'application/json', temperature: 0.1 }
+          }),
+          timeout
+        ]);
+        const raw = (res.text ?? '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+        const json = JSON.parse(raw);
+        const parsed = UnderstandingSchema.safeParse({ ...json, source: 'gemini' });
+        if (!parsed.success) {
+          log.warn({ issues: parsed.error.issues.slice(0, 3) }, 'gemini devolvió un JSON fuera de forma');
+          return null;
+        }
+        return parsed.data;
+      } catch (e) {
+        log.warn({ err: (e as Error).message }, 'gemini falló; se usa el parser por reglas');
+        return null;
+      }
+    }
+  };
+}
