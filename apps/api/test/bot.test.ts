@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts } from '@lucabot/core';
+import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts, commitmentOccurrences, monthInfo, listRules } from '@lucabot/core';
 import { makeApp, reseed, cleanPhones, say, settle, login, auth, MemoryTransport, BRANDON } from './helpers.js';
 import { twilioSignature } from '../src/wa/inbound.js';
 import { createHmac } from 'node:crypto';
@@ -304,5 +304,138 @@ describe('sesión desde la web tras el bot', () => {
     const s = await login(app, BRANDON);
     const h = (await app.inject({ method: 'GET', url: '/api/home', headers: auth(s) })).json();
     expect(h.month.income_cents).toBe(350000);
+  });
+
+});
+
+describe('revisión v0.1.1 (bot)', () => {
+  it('varios ítems y uno sin monto: registra los que tienen monto y pregunta solo el que falta; un número responde aunque haya botones', async () => {
+    const r = await say(app, BRANDON, { text: 'pan 4 y gasté en taxi con efectivo' });
+    expect(r.text).toMatch(/¿Cuánto fue el taxi\?/);
+    const u = await brandon();
+    expect((await lastWhatsappTx(db(), u.id, 2, 'pan'))?.amount_cents).toBe(400);
+    const yes = await say(app, BRANDON, { text: 'sí' });
+    expect(yes.text).toMatch(/Dime el monto/);
+    const r2 = await say(app, BRANDON, { text: '2' }); // "2" es el monto, no la opción 2 del último mensaje
+    expect(r2.text).toMatch(/^✅ Taxi · S\/\. 2 · Efectivo · Transporte/);
+  });
+
+  it('"yapeé 20 a mi mamá" propone gasto (no cae a Ahorro) y "pasé 50 a ahorro" sí transfiere', async () => {
+    const r = await say(app, BRANDON, { text: 'yapeé 20 a mi mamá' });
+    expect(r.text).toMatch(/pago a Mamá · S\/\. 20 desde Yape/);
+    expect(r.options.map((o) => o.title)).toEqual(['✅ Sí', 'Era transferencia', 'Cancelar']);
+    const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
+    expect(ok.text).toMatch(/^✅ Mamá · S\/\. 20 · Yape · Otros/);
+    const g = await say(app, BRANDON, { text: 'plineé 30 a juan por su regalo' });
+    expect(g.text).toMatch(/Regalos/);
+    const t = await say(app, BRANDON, { text: 'pasé 50 a ahorro' });
+    expect(t.text).toMatch(/→ Ahorro BCP/);
+  });
+
+  it('préstamo recuperado entra pero no es ingreso real en /mes', async () => {
+    const before = (await say(app, BRANDON, { text: '/mes' })).text.match(/Ingresos: (S\/\. [\d,.]+)/)![1];
+    await say(app, BRANDON, { text: 'me devolvieron 100 del préstamo que le hice a luis' });
+    const u = await brandon();
+    const last = await lastWhatsappTx(db(), u.id, 2, 'luis');
+    expect(last?.type).toBe('ingreso');
+    expect(last?.cat_name).toBe('Préstamo recuperado');
+    const after = await say(app, BRANDON, { text: '/mes' });
+    expect(after.text.match(/Ingresos: (S\/\. [\d,.]+)/)![1]).toBe(before);
+    expect(after.text).toMatch(/Entró además S\/\. 100 que no es ingreso/);
+  });
+
+  it('duplicados en el lote: se marcan y no se repiten al confirmar', async () => {
+    await say(app, BRANDON, { text: 'chifa 28 con yape' });
+    const r = await say(app, BRANDON, { text: 'chifa 28 con yape y gaseosa 3 con yape' });
+    expect(r.text).toMatch(/1\. Chifa · S\/\. 28 · Yape · [^\n]*⚠️ ya registrado hoy/);
+    const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
+    expect(ok.text).toMatch(/Registré 1 movimientos · S\/\. 3/);
+    expect(ok.text).toMatch(/No repetí Chifa/);
+  });
+
+  it('cantidad × precio pregunta si es el total', async () => {
+    const r = await say(app, BRANDON, { text: '2 polos a 30 con la tarjeta' });
+    expect(r.text).toMatch(/¿Fueron S\/\. 30 en total por 2 polos\?/);
+    const cada = await say(app, BRANDON, { button_id: r.options[1].id, button_title: r.options[1].title });
+    expect(cada.text).toMatch(/^✅ Polos · S\/\. 60 · Crédito BBVA Black · Ropa/);
+  });
+
+  it('"pagué el alquiler" propone el monto del compromiso y lo marca pagado', async () => {
+    const u = await brandon();
+    const info = monthInfo(new Date(), u.timezone);
+    // el seed ya pagó el alquiler de este mes si venció; creamos uno pendiente con otro nombre
+    const { createCommitment } = await import('@lucabot/core');
+    await createCommitment(db(), u.id, { name: 'Internet', emoji: '📡', amount_cents: 8900, category_id: '00000000-0000-0000-0000-000000000104', frequency: 'mensual', due_day: 28 });
+    const r = await say(app, BRANDON, { text: 'pagué el internet' });
+    expect(r.text).toMatch(/Internet está pendiente este mes por S\/\. 89/);
+    expect(r.options.map((o) => o.title)).toEqual(['Sí, 89', 'Otro monto', 'Cancelar']);
+    const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
+    expect(ok.text).toMatch(/^✅ Internet · S\/\. 89 · /);
+    expect(ok.text).toMatch(/Internet marcado como pagado/);
+    const occ = await commitmentOccurrences(db(), u.id, info.first, info.last);
+    expect(occ.find((o) => o.name === 'Internet')?.paid).toBe(true);
+  });
+
+  it('un gasto que calza con un compromiso pendiente (categoría y monto ±5 %) lo marca pagado solo', async () => {
+    const u = await brandon();
+    const { createCommitment } = await import('@lucabot/core');
+    await createCommitment(db(), u.id, { name: 'Luz', emoji: '💡', amount_cents: 12000, category_id: '00000000-0000-0000-0000-000000000104', frequency: 'mensual', due_day: 28 });
+    const r = await say(app, BRANDON, { text: 'recibo de luz 118 con la bcp' });
+    expect(r.text).toMatch(/Luz marcado como pagado/);
+  });
+
+  it('dólares: se registra con tipo de cambio y responde US$ ≈ S/.', async () => {
+    const r = await say(app, BRANDON, { text: 'libros 20 dólares con la tarjeta' });
+    expect(r.text).toMatch(/^✅ Libros · US\$ 20 ≈ S\/\. 75 · Crédito BBVA Black/);
+    const u = await brandon();
+    const last = await lastWhatsappTx(db(), u.id, 2, 'libros');
+    expect(last).toMatchObject({ currency: 'USD', amount_cents: 2000, amount_home_cents: 7500 });
+    expect(Number(last!.fx_rate)).toBe(3.75);
+  });
+
+  it('audio guarda un por_confirmar y el texto no entendido va con monto 0', async () => {
+    await say(app, BRANDON, { audio: true });
+    const u = await brandon();
+    const a = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'Audio pendiente' });
+    expect(a.count).toBeGreaterThanOrEqual(1);
+    expect(a.items[0].source).toBe('whatsapp_audio');
+    await say(app, BRANDON, { text: 'jaja no sé qué es esto' });
+    const b = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'jaja no' });
+    expect(b.items[0].amount_cents).toBe(0);
+  });
+
+  it('las reglas aprendidas se guardan sin emojis y la meta diaria viene en soles enteros', async () => {
+    const r = await say(app, BRANDON, { text: '🍣 Sushi Bar 55 con yape' });
+    const cat = r.options.find((o) => o.title === 'Cambiar categoría')!;
+    const list = await say(app, BRANDON, { button_id: cat.id, button_title: cat.title });
+    const rest = list.options.find((o) => /Restaurantes|Salidas/.test(o.title))!;
+    await say(app, BRANDON, { button_id: rest.id, button_title: rest.title });
+    const u = await brandon();
+    const rules = await listRules(db(), u.id);
+    expect(rules.some((x) => x.match_value === 'Sushi Bar')).toBe(true);
+    const dia = await say(app, BRANDON, { text: '/dia' });
+    const goal = dia.text.match(/de S\/\. ([\d,]+)(\.\d+)? \(/);
+    expect(goal).toBeTruthy();
+    expect(goal![2]).toBeUndefined();
+  });
+
+  it('"recarga 20 claro" va a Servicios › Recargas y cuenta como variable en Hoy', async () => {
+    const before = (await say(app, BRANDON, { text: '/dia' })).text.match(/Gastado: \*S\/\. ([\d,.]+)\*/)![1];
+    const r = await say(app, BRANDON, { text: 'recarga 20 claro con yape' });
+    expect(r.text).toMatch(/^✅ Recarga Claro · S\/\. 20 · Yape · Servicios › Recargas/);
+    const after = (await say(app, BRANDON, { text: '/dia' })).text.match(/Gastado: \*S\/\. ([\d,.]+)\*/)![1];
+    expect(Number(after.replace(/,/g, ''))).toBeCloseTo(Number(before.replace(/,/g, '')) + 20, 2);
+  });
+
+  it('un mensaje del día en curso se registra con la hora real del mensaje (medianoche)', async () => {
+    const u = await brandon();
+    const ts = new Date(Date.now() - 60 * 60 * 1000); // hace una hora
+    const today = todayYmd(new Date(), u.timezone);
+    if (todayYmd(ts, u.timezone) !== today) return; // muy cerca de medianoche: no aplica
+    const body = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: 'wamid.ts1.' + Date.now(), from: BRANDON, timestamp: String(Math.floor(ts.getTime() / 1000)), type: 'text', text: { body: 'galletas 2 con efectivo' } }] } }] }] });
+    await app.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json' }, payload: body });
+    await settle(app);
+    const last = await lastWhatsappTx(db(), u.id, 2, 'galletas');
+    expect(Math.abs(last!.occurred_at.getTime() - ts.getTime())).toBeLessThan(1500);
   });
 });

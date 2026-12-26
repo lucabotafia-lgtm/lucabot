@@ -7,8 +7,11 @@ import { createTx, listTx, updateTx, deleteTx, lastWhatsappTx, confirmAll } from
 import { categoryIndex, buildTree, listCategories } from '../src/db/categories.js';
 import { upsertBudget, effectiveBudgets } from '../src/db/budgets.js';
 import { createCommitment, commitmentOccurrences, payCommitment, occurrences } from '../src/db/commitments.js';
-import { createLoginToken, redeemLoginToken, createSession, findSessionUser } from '../src/db/misc.js';
-import { monthSummary } from '../src/services/summary.js';
+import { createLoginToken, redeemLoginToken, createSession, findSessionUser, hashSecret } from '../src/db/misc.js';
+import { monthSummary, orderCommitments } from '../src/services/summary.js';
+import { createGoal } from '../src/db/misc.js';
+import { findDuplicates } from '../src/db/transactions.js';
+import { dedupeHash } from '../src/calc.js';
 import { dayStart, todayYmd, addDays } from '../src/dates.js';
 
 const PHONE = '51900000777';
@@ -153,6 +156,53 @@ describe('presupuestos y compromisos', () => {
   });
 });
 
+describe('revisión v0.1.1', () => {
+  it('el saldo de una cuenta ignora movimientos de otro usuario que apunten a ella', async () => {
+    const other = await createUser(db, { phone: '51900000779', name: 'Intruso' });
+    const before = (await listAccounts(db, uid)).find((a) => a.id === bcp)!.balance_cents;
+    await createTx(db, other.id, { type: 'transferencia', amount_cents: 99999, account_id: null, to_account_id: bcp });
+    await createTx(db, other.id, { type: 'gasto', amount_cents: 777, account_id: bcp, category_id: CAFES });
+    const after = (await listAccounts(db, uid)).find((a) => a.id === bcp)!.balance_cents;
+    expect(after).toBe(before);
+    await deleteUserByPhone(db, '51900000779');
+  });
+  it('findDuplicates filtra por tipo y excluye por_confirmar', async () => {
+    const now = new Date();
+    const pc = await createTx(db, uid, { type: 'gasto', amount_cents: 4444, account_id: yape, merchant: 'Dup', status: 'por_confirmar', occurred_at: now });
+    const ing = await createTx(db, uid, { type: 'ingreso', amount_cents: 4444, account_id: yape, merchant: 'Dup', occurred_at: now });
+    const h = dedupeHash(4444, yape, 'Dup');
+    expect((await findDuplicates(db, uid, h, now, 'gasto')).length).toBe(0);
+    expect((await findDuplicates(db, uid, h, now, 'ingreso')).length).toBe(1);
+    const g = await createTx(db, uid, { type: 'gasto', amount_cents: 4444, account_id: yape, merchant: 'Dup', category_id: CAFES, occurred_at: now });
+    expect((await findDuplicates(db, uid, h, now, 'gasto')).map((r) => r.id)).toEqual([g.id]);
+    for (const t of [pc, ing, g]) await deleteTx(db, uid, t.id);
+  });
+  it('préstamo recuperado y deuda contraída no son ingreso real; metas sin cuenta se cubren con transferencias a guardar', async () => {
+    const PRESTAMO = '00000000-0000-0000-0000-000000000209';
+    const t1 = await createTx(db, uid, { type: 'ingreso', amount_cents: 10000, account_id: bcp, category_id: PRESTAMO });
+    const goal = await createGoal(db, uid, { name: 'Sin cuenta', target_cents: 100000, monthly_cents: 35000 }); // ya hay 20000 transferidos a Ahorro este mes
+    let s = await monthSummary(db, user, new Date());
+    expect(s.income_other_cents).toBe(10000);
+    expect(s.income_total_cents).toBe(s.income_cents + 10000);
+    expect(s.goals_pending_cents).toBe(15000);
+    const t2 = await createTx(db, uid, { type: 'transferencia', amount_cents: 15000, account_id: bcp, to_account_id: ahorro });
+    s = await monthSummary(db, user, new Date());
+    expect(s.goals_pending_cents).toBe(0);
+    expect(Math.abs(s.libre_per_day_cents % 100)).toBe(0);
+    expect(Math.abs(s.today.goal_cents % 100)).toBe(0);
+    expect(await deleteTx(db, uid, t1.id)).toBe(true); expect(await deleteTx(db, uid, t2.id)).toBe(true);
+    await db.query('delete from goals where id = $1', [goal.id]);
+  });
+  it('orderCommitments: pendientes por fecha, luego pagados; Recargas es variable bajo Servicios', async () => {
+    const o = orderCommitments([{ paid: true, next_due: '2026-04-03' }, { paid: false, next_due: '2026-04-21' }, { paid: false, next_due: '2026-04-05' }]);
+    expect(o.map((x) => x.next_due)).toEqual(['2026-04-05', '2026-04-21', '2026-04-03']);
+    const idx = await categoryIndex(db, uid);
+    const rec = idx.byName('Recargas')!;
+    expect(idx.isFixed(rec.id)).toBe(false);
+    expect(idx.isFixed(rec.parent_id!)).toBe(true);
+  });
+});
+
 describe('sesiones y enlaces', () => {
   it('token de un solo uso y sesión válida', async () => {
     const token = await createLoginToken(db, uid, 15);
@@ -162,6 +212,11 @@ describe('sesiones y enlaces', () => {
     expect(s.length).toBeGreaterThan(40);
     expect(await findSessionUser(db, s)).toBe(uid);
     expect(await findSessionUser(db, 'no-existe')).toBeNull();
+    // en la tabla no está el valor en claro
+    const raw = await db.query('select count(*)::int as n from sessions where id = $1', [s]);
+    expect(raw.rows[0].n).toBe(0);
+    const hashed = await db.query('select count(*)::int as n from sessions where id = $1', [hashSecret(s)]);
+    expect(hashed.rows[0].n).toBe(1);
   });
 });
 

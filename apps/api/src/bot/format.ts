@@ -77,6 +77,7 @@ export function mesText(s: MonthSummary): string {
     `Ingresos: ${S(s.income_cents)}`,
     `Gastos: ${S(s.expense_cents)}`,
     `Ahorro: ${S(s.income_cents - s.expense_cents)}`,
+    ...(s.income_other_cents > 0 ? [`Entró además ${S(s.income_other_cents)} que no es ingreso (préstamo recuperado / deuda)`] : []),
     `Libre que te queda: *${S(s.libre_cents)}* (${S(s.libre_per_day_cents)} por día)`,
     ``,
     `${colorEmoji(s.status.color)} *${s.status.title}*`,
@@ -151,7 +152,7 @@ export function ayudaMessage(name: string): OutMessage {
 
 export function registeredText(t: Tx, idxLabel: string, hoy: string, extra: string[] = []): string {
   const name = t.merchant ?? t.category?.name ?? (t.type === 'ingreso' ? 'Ingreso' : t.type === 'transferencia' ? 'Transferencia' : 'Gasto');
-  const parts = [name, S(t.amount_home_cents)];
+  const parts = [name, t.currency === 'USD' ? `${formatMoney(t.amount_cents, { compact: true, currency: 'USD' })} ≈ ${S(t.amount_home_cents)}` : S(t.amount_home_cents)];
   if (t.type === 'transferencia') parts.push(`${t.account?.name ?? '?'} → ${t.to_account?.name ?? '?'}`);
   else {
     if (t.account) parts.push(t.account.name);

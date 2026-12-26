@@ -172,6 +172,9 @@ describe('/api/flow y /api/budgets', () => {
     expect(vivienda.used_cents).toBe(140000);
     expect(vivienda.pct).toBe(100);
     expect(vivienda.color).toBe('verde'); // fijo pagado al 100 % es normal, no alarma
+    expect(vivienda.message).toBe('Pagado ✓');
+    const variable = b.items.find((i: { category: { is_fixed: boolean } }) => !i.category.is_fixed);
+    expect(variable.message).toMatch(/^(Te quedan|Te pasaste por) S\/\. [\d,]+(\.\d{2})?$/);
     const put = await app.inject({ method: 'PUT', url: '/api/budgets', headers: H, payload: { month: b.month, category_id: vivienda.category.id, limit_cents: 150000 } });
     expect(put.statusCode).toBe(200);
     const r2 = await app.inject({ method: 'GET', url: `/api/budgets?month=${b.month}`, headers: H });
@@ -276,5 +279,53 @@ describe('ajustes de integración web (PEDIDO WEB)', () => {
     const z = await app.inject({ method: 'PATCH', url: `/api/transactions/${r.json().id}`, headers: H, payload: { occurred_at: '2026-04-15T10:00:00Z' } });
     expect(z.json().occurred_at).toBe('2026-04-15T10:00:00.000Z');
     await app.inject({ method: 'DELETE', url: `/api/transactions/${r.json().id}`, headers: H });
+  });
+
+});
+
+describe('revisión v0.1.1 (API)', () => {
+  it('un usuario no puede transferir a la cuenta de otro ni usar sus cuentas en compromisos o metas', async () => {
+    const sB = await login(app, '51999000002');
+    const accsA = (await app.inject({ method: 'GET', url: '/api/accounts', headers: H })).json().items;
+    const accsB = (await app.inject({ method: 'GET', url: '/api/accounts', headers: auth(sB) })).json().items;
+    const ahorroA = accsA.find((a: { name: string }) => a.name === 'Ahorro BCP');
+    const yapeB = accsB.find((a: { name: string }) => a.name === 'Yape');
+    const before = ahorroA.balance_cents;
+    const r = await app.inject({ method: 'POST', url: '/api/transactions', headers: auth(sB), payload: { type: 'transferencia', amount_cents: 5000, account_id: yapeB.id, to_account_id: ahorroA.id } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error.message).toBe('La cuenta de destino no existe');
+    const after = (await app.inject({ method: 'GET', url: '/api/accounts', headers: H })).json().items.find((a: { name: string }) => a.name === 'Ahorro BCP').balance_cents;
+    expect(after).toBe(before);
+    const c = await app.inject({ method: 'POST', url: '/api/commitments', headers: auth(sB), payload: { name: 'X', amount_cents: 100, frequency: 'mensual', due_day: 1, account_id: ahorroA.id } });
+    expect(c.statusCode).toBe(400);
+    const g = await app.inject({ method: 'POST', url: '/api/goals', headers: auth(sB), payload: { name: 'X', target_cents: 100, account_id: ahorroA.id } });
+    expect(g.statusCode).toBe(400);
+    const p = await app.inject({ method: 'PATCH', url: '/api/transactions/' + (await app.inject({ method: 'GET', url: '/api/transactions?limit=1', headers: auth(sB) })).json().items[0].id, headers: auth(sB), payload: { to_account_id: ahorroA.id } });
+    expect(p.statusCode).toBe(400);
+  });
+  it('/api/home: libre_used_color, income_total_cents, compromisos pendientes primero y montos redondeados a soles', async () => {
+    const h = (await app.inject({ method: 'GET', url: '/api/home', headers: H })).json();
+    expect(['verde', 'amarillo', 'rojo']).toContain(h.month.libre_used_color);
+    expect(typeof h.month.income_total_cents).toBe('number');
+    expect(h.month.libre_per_day_cents % 100).toBe(0);
+    expect(h.today.goal_cents % 100).toBe(0);
+    expect(Math.abs(h.today.left_cents % 100)).toBe(0);
+    const paidIdx = h.commitments.findIndex((c: { paid: boolean }) => c.paid);
+    const pendingAfterPaid = paidIdx >= 0 && h.commitments.slice(paidIdx).some((c: { paid: boolean }) => !c.paid);
+    expect(pendingAfterPaid).toBe(false);
+  });
+  it('/health solo devuelve ok y version', async () => {
+    const r = await app.inject({ method: 'GET', url: '/health' });
+    expect(Object.keys(r.json()).sort()).toEqual(['ok', 'version']);
+  });
+  it('en producción con meta se exige WA_APP_SECRET y un verify token propio', async () => {
+    const { loadEnv } = await import('../src/env.js');
+    expect(() => loadEnv({ NODE_ENV: 'production', WA_TRANSPORT: 'meta', WA_PHONE_NUMBER_ID: '1', WA_ACCESS_TOKEN: 't', WA_APP_SECRET: '' })).toThrow(/WA_APP_SECRET/);
+    expect(() => loadEnv({ NODE_ENV: 'production', WA_TRANSPORT: 'meta', WA_PHONE_NUMBER_ID: '1', WA_ACCESS_TOKEN: 't', WA_APP_SECRET: 'x', WA_VERIFY_TOKEN: 'lucabot-verifica-2026' })).toThrow(/WA_VERIFY_TOKEN/);
+    expect(loadEnv({ NODE_ENV: 'production', WA_TRANSPORT: 'meta', WA_PHONE_NUMBER_ID: '1', WA_ACCESS_TOKEN: 't', WA_APP_SECRET: 'x', WA_VERIFY_TOKEN: 'otro' }).isProd).toBe(true);
+  });
+  it('/api/flow: income_cents real e income_total_cents', async () => {
+    const f = (await app.inject({ method: 'GET', url: '/api/flow?period=mes', headers: H })).json();
+    expect(f.totals.income_total_cents).toBeGreaterThanOrEqual(f.totals.income_cents);
   });
 });

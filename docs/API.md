@@ -174,3 +174,18 @@ Otros ajustes encontrados en la prueba:
 - `source` de un movimiento toma los valores reales del núcleo: `whatsapp_texto | whatsapp_foto | whatsapp_audio | web | importado | correo`.
 - Fastify rechaza `Content-Type: application/json` con cuerpo vacío; el proxy de la web (`/api/proxy/*`) solo reenvía el tipo cuando hay cuerpo (importa para `DELETE`).
 
+
+## Revisión de reglas v0.1.1 (26 dic 2026)
+
+Correcciones del backend tras la auditoría; donde cambia la forma está marcado con **CAMBIO:**.
+
+- **CAMBIO:** `GET /api/home` agrega `month.libre_used_color` (semáforo del anillo según `income_variable`: 70/90 o 60/80) y `month.income_total_cents`. `month.income_cents` es el **ingreso real**: excluye *Préstamo recuperado* y *Deuda contraída*, que sí entran en `income_total_cents`. Lo mismo en `GET /api/flow` (`totals.income_cents` real, `totals.income_total_cents` total); el estado del mes, "ahorras" y 50/30/20 usan el real.
+- `today.goal_cents`, `today.left_cents` y `month.libre_per_day_cents` vienen redondeados hacia abajo a soles enteros (múltiplos de 100); el color de Hoy se calcula con el porcentaje exacto.
+- `home.commitments`: primero los pendientes del mes por fecha, luego los pagados.
+- `budgets.items[].message` usa el formato de dinero (`Te quedan S/. 1,234.50`, nunca `1,234.5`).
+- Aislamiento: `to_account_id` en `POST/PATCH /api/transactions` se valida contra el usuario (400 `La cuenta de destino no existe`); `account_id`/`category_id` también en `POST/PATCH` de compromisos y metas. El saldo de una cuenta solo suma movimientos del mismo usuario.
+- Seguridad: tokens de enlace y sesiones se guardan como sha256 (el enlace sigue yendo en claro al usuario; sesiones anteriores a este cambio dejan de valer). `/health` solo devuelve `{ ok, version }`. En producción con `WA_TRANSPORT=meta` se exige `WA_APP_SECRET` y un `WA_VERIFY_TOKEN` distinto del default; CORS solo acepta `WEB_URL`.
+- Dólares: `FX_USD_PEN` (default 3.75). Un gasto en USD se guarda con `currency='USD'`, `fx_rate` y `amount_home_cents` en soles; la web ya muestra `amount_home_cents`.
+- Migración 0003: subcategoría base `Servicios › Recargas` (id `…0141`, `is_fixed=false`). `is_fixed` ahora es el de la propia categoría (una hija puede ser variable bajo un padre fijo).
+- Bot: ítems sin monto se preguntan aparte y los demás se registran; pagos a personas ("yapeé 20 a mi mamá") se proponen como gasto (Regalos/Otros) con [✅ Sí] [Era transferencia] [Cancelar]; duplicados también en lotes; "2 polos a 30" pregunta si es el total; "pagué el alquiler" propone el monto del compromiso pendiente y lo marca pagado; un gasto que calza con un compromiso pendiente (categoría o nombre y monto ±5 %) lo marca pagado solo; audio y texto no entendido se guardan *Por confirmar* con monto 0; `occurred_at` toma la hora real del mensaje si es del día en curso.
+- `ACCESS_MODE` documentado: `cerrado` | `abierto` (el modo por invitación queda en el código, sin soporte documentado).

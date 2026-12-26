@@ -16,6 +16,8 @@ export const ItemSchema = z.object({
   time_hint: z.string().nullable().optional(),             // 'HH:mm'
   installments: z.number().int().nullable().optional(),
   operation_number: z.string().nullable().optional(),
+  quantity: z.number().int().nullable().optional(),          // "2 polos a 30": cantidad detectada (el monto es el último número)
+  looks_like_person: z.boolean().nullable().optional(),      // destino de transferencia que parece una persona ("a mi mamá")
   note: z.string().nullable().optional()
 });
 export type Item = z.infer<typeof ItemSchema>;

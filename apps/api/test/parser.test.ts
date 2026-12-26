@@ -16,7 +16,7 @@ describe('parser de respaldo', () => {
     expect(u.items.map((i) => i.amount)).toEqual([12, 18, 25]);
     expect(u.items.every((i) => i.account_hint === 'tarjeta')).toBe(true);
   });
-  it('"me pagaron 3500 sueldo" → ingreso', () => expect(one('me pagaron 3500 sueldo')).toMatchObject({ type: 'ingreso', amount: 3500, category_hint: 'sueldo' }));
+  it('"me pagaron 3500 sueldo" → ingreso', () => expect(one('me pagaron 3500 sueldo')).toMatchObject({ type: 'ingreso', amount: 3500, category_hint: 'Sueldo' }));
   it('"pasé 500 a ahorro" → transferencia', () => expect(one('pasé 500 a ahorro')).toMatchObject({ type: 'transferencia', amount: 500, to_account_hint: 'ahorro' }));
   it('"pagué la tarjeta 500" → transferencia a la tarjeta', () => expect(one('pagué la tarjeta 500')).toMatchObject({ type: 'transferencia', amount: 500, to_account_hint: 'tarjeta' }));
   it('"no, eran 30" → corregir monto', () => expect(parseByRules('no, eran 30')).toMatchObject({ intent: 'corregir', correction: { field: 'amount', value: '30' } }));
@@ -62,5 +62,38 @@ describe('parser de respaldo', () => {
     const u = parseByRules('hoy almuerzo 15 y taxi 10');
     expect(u.items.length).toBe(2);
     expect(u.items.every((i) => i.date_hint === 'hoy')).toBe(true);
+  });
+
+  describe('revisión v0.1.1', () => {
+    it('decimales con coma o punto; miles con punto o coma', () => {
+      expect(one('café 12,50')).toMatchObject({ amount: 12.5, merchant: 'Café' });
+      expect(one('almuerzo 12.50')).toMatchObject({ amount: 12.5 });
+      expect(one('laptop 1.200')).toMatchObject({ amount: 1200 });
+      expect(one('tv 1,200 con la tarjeta')).toMatchObject({ amount: 1200, account_hint: 'tarjeta' });
+      expect(parseByRules('café 12, taxi 18').items.length).toBe(2);
+    });
+    it('yapeé / plineé a una persona reconocen la billetera de origen', () => {
+      expect(one('yapeé 20 a mi mamá')).toMatchObject({ type: 'transferencia', amount: 20, account_hint: 'yape', looks_like_person: true });
+      expect(one('plineé 30 a juan')).toMatchObject({ type: 'transferencia', amount: 30, account_hint: 'plin', to_account_hint: 'juan' });
+    });
+    it('reintegros, cajero, recargas, gym', () => {
+      expect(one('me devolvieron 50')).toMatchObject({ type: 'ingreso', amount: 50, category_hint: 'Reintegros' });
+      expect(one('me pagaron 200')).toMatchObject({ type: 'ingreso', category_hint: 'Reintegros' });
+      expect(one('saqué 100 del cajero')).toMatchObject({ type: 'transferencia', amount: 100, to_account_hint: 'efectivo', account_hint: 'debito' });
+      expect(one('recarga 20 claro')).toMatchObject({ amount: 20, merchant: 'Recarga Claro' });
+      expect(one('cuota del gym 90')).toMatchObject({ amount: 90, merchant: 'Cuota Gym' });
+    });
+    it('cantidad × precio y alquiler sin monto', () => {
+      expect(one('2 polos a 30')).toMatchObject({ amount: 30, quantity: 2, merchant: 'Polos' });
+      expect(one('3 menús 36')).toMatchObject({ amount: 36, quantity: 3 });
+      expect(one('pagué el alquiler')).toMatchObject({ amount: null, merchant: 'Alquiler' });
+    });
+    it('dólares y símbolos', () => {
+      expect(one('uber $5')).toMatchObject({ amount: 5, currency: 'USD', merchant: 'Uber' });
+      expect(one('20 dólares en libros')).toMatchObject({ amount: 20, currency: 'USD' });
+      expect(one('🍕 pizza 45 ✨')).toMatchObject({ merchant: 'Pizza' });
+      expect(one('casi 40 en taxi')).toMatchObject({ amount: 40, merchant: 'Taxi' });
+      expect(one('mi almuerzo 15')).toMatchObject({ merchant: 'Almuerzo' });
+    });
   });
 });

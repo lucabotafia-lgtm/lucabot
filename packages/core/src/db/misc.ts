@@ -1,5 +1,5 @@
 // goals, pending_actions, login_tokens, sessions, wa_messages, rules
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from './pool.js';
 import { many, one } from './pool.js';
 import type { Goal, PendingAction, Rule, WaMessage } from '../types.js';
@@ -82,9 +82,14 @@ export async function clearPendingActions(db: Db, userId: string): Promise<void>
 }
 
 // ---------- login_tokens / sessions ----------
+/** Los tokens y sesiones se guardan como sha256; el valor en claro solo viaja al usuario */
+export function hashSecret(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex');
+}
+
 export async function createLoginToken(db: Db, userId: string, ttlMinutes = 15): Promise<string> {
   const token = randomBytes(24).toString('base64url');
-  await db.query(`insert into login_tokens (token, user_id, expires_at) values ($1, $2, now() + ($3 || ' minutes')::interval)`, [token, userId, String(ttlMinutes)]);
+  await db.query(`insert into login_tokens (token, user_id, expires_at) values ($1, $2, now() + ($3 || ' minutes')::interval)`, [hashSecret(token), userId, String(ttlMinutes)]);
   return token;
 }
 
@@ -93,24 +98,24 @@ export async function redeemLoginToken(db: Db, token: string): Promise<string | 
   const r = await one<{ user_id: string }>(
     db,
     `update login_tokens set used_at = now() where token = $1 and used_at is null and expires_at > now() returning user_id`,
-    [token]
+    [hashSecret(token)]
   );
   return r?.user_id ?? null;
 }
 
 export async function createSession(db: Db, userId: string, days = 30): Promise<string> {
   const id = randomBytes(32).toString('base64url');
-  await db.query(`insert into sessions (id, user_id, expires_at) values ($1, $2, now() + ($3 || ' days')::interval)`, [id, userId, String(days)]);
+  await db.query(`insert into sessions (id, user_id, expires_at) values ($1, $2, now() + ($3 || ' days')::interval)`, [hashSecret(id), userId, String(days)]);
   return id;
 }
 
 export async function findSessionUser(db: Db, sessionId: string): Promise<string | null> {
-  const r = await one<{ user_id: string }>(db, `select user_id from sessions where id = $1 and expires_at > now()`, [sessionId]);
+  const r = await one<{ user_id: string }>(db, `select user_id from sessions where id = $1 and expires_at > now()`, [hashSecret(sessionId)]);
   return r?.user_id ?? null;
 }
 
 export async function deleteSession(db: Db, sessionId: string): Promise<void> {
-  await db.query('delete from sessions where id = $1', [sessionId]);
+  await db.query('delete from sessions where id = $1', [hashSecret(sessionId)]);
 }
 
 // ---------- wa_messages ----------

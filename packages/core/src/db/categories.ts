@@ -58,11 +58,17 @@ export class CategoryIndex {
     if (!c) return null;
     return c.parent_id ? this.byId.get(c.parent_id) ?? c : c;
   }
-  /** is_fixed de la categoría o, si es nula, de su padre */
+  /** is_fixed propio de la categoría (una hija puede ser variable bajo un padre fijo, como Servicios › Recargas) */
   isFixed(id: string | null | undefined): boolean {
     const c = this.get(id);
-    if (!c) return false;
-    return c.is_fixed || (this.parentOf(c)?.is_fixed ?? false);
+    return c ? c.is_fixed : false;
+  }
+  /** Entradas que no son ingreso real: Préstamo recuperado y Deuda contraída (por nombre, para cubrir también copias del usuario) */
+  isNonIncome(id: string | null | undefined): boolean {
+    const c = this.get(id);
+    if (!c || c.kind !== 'ingreso') return false;
+    const n = normalizeText((this.parentOf(c) ?? c).name);
+    return n === 'prestamo recuperado' || n === 'deuda contraida';
   }
   nature(id: string | null | undefined): Nature | null {
     const c = this.get(id);

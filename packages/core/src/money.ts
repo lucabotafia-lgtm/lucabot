@@ -19,11 +19,13 @@ export function parseAmount(raw: string): number | null {
   const lastSep = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
   if (lastSep === -1) return Number(s);
   const decimals = s.slice(lastSep + 1);
-  const intPart = s.slice(0, lastSep).replace(/[.,]/g, '');
-  if (decimals.length === 3 && !/[.,]/.test(s.slice(0, lastSep))) {
-    // "1.200" / "1,200" sin otro separador → miles
+  const intRaw = s.slice(0, lastSep);
+  const intPart = intRaw.replace(/[.,]/g, '');
+  if (decimals.length === 3 && /^[1-9]\d{0,2}$/.test(intRaw)) {
+    // "1.200" / "1,200": entero de 1 a 3 cifras sin cero inicial + 3 dígitos → miles
     return Number(intPart + decimals);
   }
+  if (decimals.length === 3) return null; // "0.125" o "12.345" no son montos válidos para el bot
   return Number(`${intPart}.${decimals}`);
 }
 

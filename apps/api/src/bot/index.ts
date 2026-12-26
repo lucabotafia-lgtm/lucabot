@@ -5,7 +5,7 @@ import {
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
-  createUser, redeemInvite
+  createUser, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding } from './onboarding.js';
 import type { Env } from '../env.js';
@@ -13,7 +13,8 @@ import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types
 import { optionsOf } from '../wa/types.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm } from './rules-parser.js';
-import { categorize, pickAccount, pickToAccount } from './categorize.js';
+import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';
+import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
 import * as F from './format.js';
@@ -24,7 +25,10 @@ export interface BotDeps { db: Db; env: Env; transport: Transport; gemini: Gemin
 
 interface Prepared {
   type: 'gasto' | 'ingreso' | 'transferencia';
-  amount_cents: number;
+  amount_cents: number;          // en la moneda del movimiento
+  currency: string;              // PEN | USD
+  fx_rate: number | null;
+  amount_home_cents: number;     // en soles
   account_id: string | null;
   to_account_id: string | null;
   category_id: string | null;
@@ -104,7 +108,10 @@ export class Bot {
 
   private async dispatch(ctx: Ctx): Promise<void> {
     const { msg } = ctx;
-    if (msg.kind === 'audio') return this.reply(ctx, { text: '🎙️ Los audios llegan pronto. Por ahora escríbeme el gasto, por ejemplo "café 12".' });
+    if (msg.kind === 'audio') {
+      await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note: 'Audio pendiente de transcribir', status: 'por_confirmar', source: 'whatsapp_audio', wa_message_id: msg.id, occurred_at: msg.timestamp });
+      return this.reply(ctx, { text: '🎙️ Los audios llegan pronto. Lo dejé *Por confirmar*; por ahora escríbeme el gasto, por ejemplo "café 12".' });
+    }
     if (msg.kind === 'other') return this.reply(ctx, { text: 'Ese tipo de mensaje aún no lo leo. Escríbeme el gasto o mándame la foto del voucher.' });
     if (msg.kind === 'interactive' && msg.button) return this.handleButton(ctx, msg.button.id);
     if (msg.kind === 'image') return this.handleImage(ctx);
@@ -112,19 +119,19 @@ export class Bot {
     const text = (msg.text ?? '').trim();
     if (!text) return this.reply(ctx, F.menuMessage());
 
-    // respuesta numerada o por título a los últimos botones ofrecidos (Twilio / sin interactivos)
-    const mapped = await this.mapTextToButton(ctx, text);
-    if (mapped) return this.handleButton(ctx, mapped.id);
-
-    // ¿estaba esperando un monto?
+    // ¿estaba esperando un monto? un número es el monto aunque el último mensaje tuviera botones
     const waitingAmount = await latestPendingAction<{ item: Item; source: Prepared['source'] }>(this.d.db, ctx.user.id, 'pregunta_monto');
     if (waitingAmount) {
-      const amount = parseAmount(text.replace(/soles?$/i, '').trim());
+      const amount = parseAmount(text.replace(/^(s\/\.?|fue|fueron|eran|era)\s*/i, '').replace(/\s*soles?$/i, '').trim());
       if (amount !== null && amount > 0) {
         await deletePendingAction(this.d.db, ctx.user.id, waitingAmount.id);
         return this.registerItems(ctx, [{ ...waitingAmount.payload.item, amount }], waitingAmount.payload.source);
       }
     }
+
+    // respuesta numerada o por título a los últimos botones ofrecidos (Twilio / sin interactivos)
+    const mapped = await this.mapTextToButton(ctx, text);
+    if (mapped) return this.handleButton(ctx, mapped.id);
 
     const u = await this.understand(ctx, { text });
     return this.act(ctx, u, text, 'whatsapp_texto');
@@ -171,75 +178,164 @@ export class Bot {
   // ---------- registro ----------
   private async prepare(ctx: Ctx, item: Item, source: Prepared['source']): Promise<Prepared> {
     const amount_cents = item.amount !== null ? toCents(item.amount) : 0;
+    const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
+    const fx_rate = currency === 'USD' ? this.d.env.FX_USD_PEN : null;
+    const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
     const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
     const cat = item.type === 'transferencia' ? { category: null, via: 'ninguna' as const } : categorize(item, ctx.idx, ctx.rules);
     const day = parseDateHint(item.date_hint, ctx.today) ?? ctx.today;
     let occurred: Date;
     if (item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint)) occurred = atTime(day, item.time_hint, ctx.tz);
-    else if (day === ctx.today) occurred = this.now();
+    else if (day === ctx.today) occurred = todayYmd(ctx.msg.timestamp, ctx.tz) === ctx.today ? ctx.msg.timestamp : this.now(); // hora real del mensaje (medianoche)
     else occurred = atTime(day, '12:00', ctx.tz);
     const status: TxStatus = item.type === 'gasto' && !cat.category ? 'por_clasificar' : 'confirmada';
     const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
     return {
-      type: item.type, amount_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ?? null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
+      type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
+      merchant: item.merchant ? stripSymbols(item.merchant) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id
     };
   }
 
   private async registerItems(ctx: Ctx, items: Item[], source: Prepared['source']): Promise<void> {
+    // 1) los que no traen monto se preguntan aparte; los demás se registran igual (nada se pierde)
+    const conMonto = items.filter((i) => i.amount !== null && i.amount > 0);
+    const sinMonto = items.filter((i) => !(i.amount !== null && i.amount > 0));
+    if (conMonto.length) await this.registerPrepared(ctx, conMonto, source);
+    for (const item of sinMonto) {
+      // "pagué el alquiler": si hay un compromiso pendiente con ese nombre, se propone su monto
+      if (item.type === 'gasto' && item.merchant && (await this.proposeCommitment(ctx, item, source))) continue;
+      await createPendingAction(this.d.db, ctx.user.id, 'pregunta_monto', { item, source });
+      const que = item.merchant ? `el ${item.merchant.toLowerCase()}` : 'ese gasto';
+      await this.reply(ctx, { text: `¿Cuánto fue ${que}? Escríbeme solo el monto, por ejemplo "12".` });
+    }
+  }
+
+  /** Compromiso pendiente del mes cuyo nombre coincide con el texto ("alquiler", "netflix") */
+  private async matchingCommitment(ctx: Ctx, name: string, amountCents?: number, categoryId?: string | null) {
+    const info = monthInfo(this.now(), ctx.tz);
+    const occ = (await commitmentOccurrences(this.d.db, ctx.user.id, info.first, info.last)).filter((o) => !o.paid);
+    const n = norm(name);
+    for (const o of occ) {
+      const amount = resolveCommitmentAmount(o, ctx.accounts);
+      const byName = norm(o.name) === n || norm(o.name).includes(n) || n.includes(norm(o.name));
+      if (amountCents === undefined) { if (byName) return { o, amount }; continue; }
+      const sameCat = categoryId && o.category_id && (ctx.idx.root(o.category_id)?.id === ctx.idx.root(categoryId)?.id);
+      const closeAmount = amount > 0 && Math.abs(amount - amountCents) <= amount * 0.05;
+      if ((byName || sameCat) && closeAmount) return { o, amount };
+    }
+    return null;
+  }
+
+  private async proposeCommitment(ctx: Ctx, item: Item, source: Prepared['source']): Promise<boolean> {
+    const hit = await this.matchingCommitment(ctx, item.merchant!);
+    if (!hit || hit.amount <= 0) return false;
+    const pa = await createPendingAction(this.d.db, ctx.user.id, 'compromiso_monto', { item, source, commitment_id: hit.o.id, period: hit.o.period, amount_cents: hit.amount });
+    await this.reply(ctx, {
+      text: `${hit.o.emoji} ${hit.o.name} está pendiente este mes por ${F.S(hit.amount)}. ¿Lo registro con ese monto?`,
+      buttons: [{ id: `pa:${pa.id}:si`, title: `Sí, ${F.N(hit.amount)}` }, { id: `pa:${pa.id}:otro`, title: 'Otro monto' }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
+    });
+    return true;
+  }
+
+  private async registerPrepared(ctx: Ctx, items: Item[], source: Prepared['source']): Promise<void> {
     const prepared: Prepared[] = [];
     for (const it of items) prepared.push(await this.prepare(ctx, it, source));
 
-    // falta monto → preguntar
-    const sinMonto = prepared.findIndex((p) => p.amount_cents <= 0);
-    if (sinMonto >= 0) {
-      const item = items[sinMonto];
-      await createPendingAction(this.d.db, ctx.user.id, 'pregunta_monto', { item, source });
-      const que = item.merchant ? `el ${item.merchant.toLowerCase()}` : 'ese gasto';
-      return this.reply(ctx, { text: `¿Cuánto fue ${que}? Escríbeme solo el monto, por ejemplo "12".` });
-    }
-
     if (prepared.length === 1) {
       const p = prepared[0];
-      if (p.type === 'transferencia' && !p.to_account_id) return this.reply(ctx, { text: 'No encontré la cuenta de destino. Dime a cuál, por ejemplo "pasé 500 a Ahorro BCP".' });
-      // duplicado
-      if (p.type === 'gasto') {
-        const dups = await findDuplicates(this.d.db, ctx.user.id, dedupeHash(p.amount_cents, p.account_id, p.merchant), new Date(p.occurred_at));
-        if (dups.length) {
-          const pa = await createPendingAction(this.d.db, ctx.user.id, 'duplicado', { prepared: p, existing_id: dups[0].id });
-          const when = todayYmd(dups[0].occurred_at, ctx.tz) === ctx.today ? `hoy a las ${timeLabel(dups[0].occurred_at, ctx.tz)}` : `el ${todayYmd(dups[0].occurred_at, ctx.tz)} a las ${timeLabel(dups[0].occurred_at, ctx.tz)}`;
+      const item = items[0];
+      // cantidad × precio: "2 polos a 30" → ¿30 en total o cada uno?
+      if (item.quantity && item.quantity > 1 && item.quantity <= 10) {
+        const pa = await createPendingAction(this.d.db, ctx.user.id, 'cantidad', { prepared: p, quantity: item.quantity });
+        return this.reply(ctx, {
+          text: `¿Fueron ${F.S(p.amount_cents)} en total por ${item.quantity} ${p.merchant?.toLowerCase() ?? 'unidades'}?`,
+          buttons: [{ id: `pa:${pa.id}:total`, title: `Sí, ${F.N(p.amount_cents)} en total` }, { id: `pa:${pa.id}:cada`, title: `No, ${F.N(p.amount_cents)} cada uno` }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
+        });
+      }
+      if (p.type === 'transferencia' && !p.to_account_id) {
+        if (looksLikePerson(item, ctx.accounts)) {
+          // "yapeé 20 a mi mamá": un pago a una persona es un gasto, salvo que diga lo contrario
+          const regalo = /regalo|cumple|detalle/.test(norm(`${item.merchant ?? ''} ${item.note ?? ''} ${ctx.msg.text ?? ''}`));
+          const cat = ctx.idx.byName(regalo ? 'Regalos' : 'Otros', 'gasto');
+          const gasto: Prepared = { ...p, type: 'gasto', to_account_id: null, category_id: cat?.id ?? null, status: cat ? 'confirmada' : 'por_clasificar', label: cat ? ctx.idx.label(cat.id) : 'Por clasificar', merchant: p.merchant ?? stripSymbols(item.to_account_hint ?? 'Pago') };
+          const pa = await createPendingAction(this.d.db, ctx.user.id, 'persona', { prepared: gasto });
           return this.reply(ctx, {
-            text: `Ya lo tenía registrado ${when}: ${dups[0].merchant ?? p.merchant ?? 'gasto'} · ${F.S(p.amount_cents)}. ¿Es otro pago igual?`,
-            buttons: [{ id: `pa:${pa.id}:mismo`, title: 'No, es el mismo' }, { id: `pa:${pa.id}:otro`, title: 'Sí, es otro' }]
+            text: `Entendí un pago a ${gasto.merchant} · ${F.S(p.amount_home_cents)} desde ${p.account_name ?? 'tu cuenta'}. Lo anoto como gasto en ${gasto.label}.`,
+            buttons: [{ id: `pa:${pa.id}:si`, title: '✅ Sí' }, { id: `pa:${pa.id}:transferencia`, title: 'Era transferencia' }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
           });
         }
+        return this.reply(ctx, { text: `No encontré la cuenta de destino. Tus cuentas: ${ctx.accounts.map((a) => a.name).join(', ')}. Dime a cuál, por ejemplo "pasé 500 a Ahorro BCP".` });
+      }
+      // duplicado
+      const dup = await this.duplicateOf(ctx, p);
+      if (dup) {
+        const pa = await createPendingAction(this.d.db, ctx.user.id, 'duplicado', { prepared: p, existing_id: dup.id }, 10);
+        return this.reply(ctx, {
+          text: `Ya lo tenía registrado ${this.whenLabel(ctx, dup.occurred_at)}: ${dup.merchant ?? p.merchant ?? 'gasto'} · ${F.S(p.amount_home_cents)}. ¿Es otro pago igual?`,
+          buttons: [{ id: `pa:${pa.id}:mismo`, title: 'No, es el mismo' }, { id: `pa:${pa.id}:otro`, title: 'Sí, es otro' }]
+        });
       }
       const tx = await this.insert(ctx, p);
       return this.replyRegistered(ctx, tx, p);
     }
 
-    // varios → confirmar en lote
-    const total = prepared.reduce((s, p) => s + p.amount_cents, 0);
+    // varios → confirmar en lote (se avisa de los que parecen duplicados)
+    const flags: string[] = [];
+    for (const p of prepared) {
+      const dup = await this.duplicateOf(ctx, p);
+      flags.push(dup ? ` ⚠️ ya registrado ${this.whenLabel(ctx, dup.occurred_at)}` : '');
+    }
+    const total = prepared.reduce((s, p) => s + p.amount_home_cents, 0);
     const pa = await createPendingAction(this.d.db, ctx.user.id, 'registrar_multi', { items: prepared });
-    const lines = prepared.map((p, i) => `${i + 1}. ${p.merchant ?? p.label} · ${F.S(p.amount_cents)} · ${p.account_name ?? ''}${p.type === 'gasto' ? ` · ${p.label}` : p.type === 'ingreso' ? ' · Ingreso' : ' · Transferencia'}`);
+    const lines = prepared.map((p, i) => `${i + 1}. ${p.merchant ?? p.label} · ${F.S(p.amount_home_cents)} · ${p.account_name ?? ''}${p.type === 'gasto' ? ` · ${p.label}` : p.type === 'ingreso' ? ' · Ingreso' : ' · Transferencia'}${flags[i]}`);
     const n = prepared.length;
+    const mixed = prepared.some((p) => p.type !== 'gasto');
+    const dupNote = flags.some(Boolean) ? '\nLos marcados con ⚠️ no se repetirán al confirmar; si eran otros pagos, escríbelos solos.' : '';
     return this.reply(ctx, {
-      text: `Entendí ${n} ${n === 1 ? 'movimiento' : 'gastos'} · ${F.S(total)}\n${lines.join('\n')}`,
+      text: `Entendí ${n} ${mixed ? 'movimientos' : 'gastos'} · ${F.S(total)}\n${lines.join('\n')}${dupNote}`,
       buttons: [{ id: `pa:${pa.id}:si`, title: `Sí, los ${n}` }, { id: `pa:${pa.id}:corregir`, title: 'Corregir uno' }, { id: `pa:${pa.id}:despues`, title: 'Después' }]
     });
   }
 
-  private async insert(ctx: Ctx, p: Prepared, statusOverride?: TxStatus): Promise<TxRow> {
+  private async duplicateOf(ctx: Ctx, p: Prepared): Promise<TxRow | null> {
+    if (p.type !== 'gasto' && p.type !== 'ingreso') return null;
+    const dups = await findDuplicates(this.d.db, ctx.user.id, dedupeHash(p.amount_home_cents, p.account_id, p.merchant), new Date(p.occurred_at), p.type);
+    return dups[0] ?? null;
+  }
+
+  private whenLabel(ctx: Ctx, at: Date): string {
+    const d = todayYmd(at, ctx.tz);
+    const hora = timeLabel(at, ctx.tz);
+    if (d === ctx.today) return `hoy a las ${hora}`;
+    if (d === addDays(ctx.today, -1)) return `ayer a las ${hora}`;
+    return `el ${dayLabel(d)} a las ${hora}`;
+  }
+
+  /** Inserta el movimiento; si es un gasto confirmado que calza con un compromiso pendiente del mes (categoría o nombre y monto ±5 %), lo marca pagado */
+  private async insert(ctx: Ctx, p: Prepared, statusOverride?: TxStatus, commitment?: { id: string; period: string }): Promise<TxRow> {
+    const status = statusOverride ?? p.status;
     const row = await createTx(this.d.db, ctx.user.id, {
-      type: p.type, amount_cents: p.amount_cents, account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id,
-      merchant: p.merchant, note: p.note, occurred_at: p.occurred_at, status: statusOverride ?? p.status, source: p.source, wa_message_id: ctx.msg.id,
+      type: p.type, amount_cents: p.amount_cents, currency: p.currency, fx_rate: p.fx_rate, amount_home_cents: p.amount_home_cents,
+      account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id,
+      merchant: p.merchant, note: p.note, occurred_at: p.occurred_at, status, source: p.source, wa_message_id: ctx.msg.id,
       installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
     });
     if (p.rule_id) await bumpRule(this.d.db, p.rule_id);
+    let paidName: string | null = null;
+    if (commitment) {
+      await payCommitment(this.d.db, ctx.user.id, commitment.id, commitment.period, row.id);
+      paidName = p.merchant;
+    } else if (p.type === 'gasto' && status === 'confirmada') {
+      const hit = await this.matchingCommitment(ctx, p.merchant ?? '', p.amount_home_cents, p.category_id);
+      if (hit) { await payCommitment(this.d.db, ctx.user.id, hit.o.id, hit.o.period, row.id); paidName = hit.o.name; }
+    }
+    this.lastPaidCommitment = paidName;
     return row;
   }
+
+  private lastPaidCommitment: string | null = null;
 
   private async replyRegistered(ctx: Ctx, row: TxRow, p: Prepared): Promise<void> {
     const tx = toTx(row);
@@ -248,6 +344,7 @@ export class Bot {
     if (tx.type === 'gasto' && tx.status === 'confirmada' && p.category_id) extra.push(...this.impactLines(s, p.category_id, p.amount_cents, ctx.user.income_variable));
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
+    if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
     return this.reply(ctx, { text: F.registeredText(tx, p.label, F.hoyLine(s), extra), buttons });
@@ -314,7 +411,8 @@ export class Bot {
       if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
       if (row.merchant) {
         const exists = ctx.rules.some((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(row.merchant!));
-        if (!exists) await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: row.merchant, category_id: cat.id });
+        const clean = stripSymbols(row.merchant);
+        if (!exists && clean) await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id });
       }
       const s = await monthSummary(db, ctx.user, this.now());
       return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} ahora es ${ctx.idx.label(cat.id)}.${row.merchant ? ` Lo recordaré para la próxima.` : ''}\n${F.hoyLine(s)}` });
@@ -334,12 +432,20 @@ export class Bot {
       if (choice === 'si') {
         await deletePendingAction(db, ctx.user.id, paId);
         const rows: TxRow[] = [];
-        for (const p of items) rows.push(await this.insert(ctx, p));
+        const skipped: string[] = [];
+        const paid: string[] = [];
+        for (const p of items) {
+          if (await this.duplicateOf(ctx, p)) { skipped.push(p.merchant ?? p.label); continue; }
+          rows.push(await this.insert(ctx, p));
+          if (this.lastPaidCommitment) { paid.push(this.lastPaidCommitment); this.lastPaidCommitment = null; }
+        }
         const s = await monthSummary(db, ctx.user, this.now());
-        const total = items.reduce((t, p) => t + p.amount_cents, 0);
+        const total = items.filter((p) => !skipped.includes(p.merchant ?? p.label)).reduce((t, p) => t + p.amount_home_cents, 0);
         const porClasificar = rows.filter((r) => r.status === 'por_clasificar').length;
         const lines = [`✅ Registré ${rows.length} movimientos · ${F.S(total)}`, F.hoyLine(s)];
-        if (porClasificar) lines.push(`${porClasificar} quedó${porClasificar > 1 ? 'aron' : ''} *Por clasificar* (los ves con /pendientes).`);
+        if (porClasificar) lines.push(`${porClasificar} ${porClasificar > 1 ? 'quedaron' : 'quedó'} *Por clasificar* (los ves con /pendientes).`);
+        if (skipped.length) lines.push(`No repetí ${skipped.join(', ')}: ya ${skipped.length > 1 ? 'estaban' : 'estaba'} registrado${skipped.length > 1 ? 's' : ''}. Si era otro pago, escríbelo solo.`);
+        for (const n of paid) lines.push(`✅ ${n} marcado como pagado`);
         return this.reply(ctx, { text: lines.join('\n'), buttons: [{ id: 'q:dia', title: 'Ver hoy' }] });
       }
       if (choice === 'despues') {
@@ -361,6 +467,40 @@ export class Bot {
       const p = payload.prepared as Prepared;
       const row = await this.insert(ctx, p);
       return this.replyRegistered(ctx, row, p);
+    }
+    if (kind === 'persona') {
+      await deletePendingAction(db, ctx.user.id, paId);
+      const p = payload.prepared as Prepared;
+      if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
+      if (choice === 'transferencia') return this.reply(ctx, { text: `¿A cuál de tus cuentas fue? Tus cuentas: ${ctx.accounts.map((a) => a.name).join(', ')}. Escríbeme por ejemplo "pasé ${F.N(p.amount_cents)} a Ahorro".` });
+      const row = await this.insert(ctx, p);
+      return this.replyRegistered(ctx, row, p);
+    }
+    if (kind === 'cantidad') {
+      await deletePendingAction(db, ctx.user.id, paId);
+      const p = payload.prepared as Prepared;
+      const q = payload.quantity as number;
+      if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
+      const final = choice === 'cada' ? { ...p, amount_cents: p.amount_cents * q, amount_home_cents: p.amount_home_cents * q, note: [p.note, `${q} × ${F.S(p.amount_cents)}`].filter(Boolean).join(' · ') } : p;
+      const row = await this.insert(ctx, final);
+      return this.replyRegistered(ctx, row, final);
+    }
+    if (kind === 'compromiso_monto') {
+      await deletePendingAction(db, ctx.user.id, paId);
+      const item = payload.item as Item;
+      const source = payload.source as Prepared['source'];
+      if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
+      if (choice === 'otro') {
+        await createPendingAction(db, ctx.user.id, 'pregunta_monto', { item, source });
+        return this.reply(ctx, { text: `¿Cuánto fue? Escríbeme solo el monto.` });
+      }
+      const amount_cents = payload.amount_cents as number;
+      const occ = (await commitmentOccurrences(db, ctx.user.id, payload.period as string, payload.period as string)).find((o) => o.id === payload.commitment_id);
+      const p = await this.prepare(ctx, { ...item, amount: amount_cents / 100 }, source);
+      const cat = occ?.category_id ?? p.category_id;
+      const final: Prepared = { ...p, category_id: cat, account_id: occ?.account_id ?? p.account_id, account_name: ctx.accounts.find((a) => a.id === (occ?.account_id ?? p.account_id))?.name ?? p.account_name, status: cat ? 'confirmada' : p.status, label: cat ? ctx.idx.label(cat) : p.label };
+      const row = await this.insert(ctx, final, undefined, { id: payload.commitment_id as string, period: payload.period as string });
+      return this.replyRegistered(ctx, row, final);
     }
     if (kind === 'confirmar_lote') {
       await deletePendingAction(db, ctx.user.id, paId);
@@ -385,9 +525,10 @@ export class Bot {
     if (pa.kind === 'duplicado') return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, confirm === 'si' ? 'otro' : 'mismo');
     if (pa.kind === 'confirmar_lote') return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, 'si');
     if (pa.kind === 'pregunta_monto') {
-      await deletePendingAction(this.d.db, ctx.user.id, pa.id);
-      return this.reply(ctx, { text: confirm === 'si' ? 'Dime el monto y lo registro.' : 'Ok, lo dejo.' });
+      if (confirm === 'no') { await deletePendingAction(this.d.db, ctx.user.id, pa.id); return this.reply(ctx, { text: 'Ok, lo dejo.' }); }
+      return this.reply(ctx, { text: 'Dime el monto y lo registro, por ejemplo "12".' });
     }
+    if (pa.kind === 'persona' || pa.kind === 'cantidad' || pa.kind === 'compromiso_monto') return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, confirm === 'si' ? (pa.kind === 'cantidad' ? 'total' : 'si') : 'cancelar');
     return this.reply(ctx, { text: '👍' });
   }
 
@@ -490,9 +631,8 @@ export class Bot {
   private async saveUnparsed(ctx: Ctx, prefix = 'No entendí del todo 🤔'): Promise<void> {
     const text = ctx.msg.text?.trim();
     if (!text || ctx.msg.kind === 'interactive') return this.reply(ctx, { text: `${prefix} Escríbeme el gasto así: "café 12 con yape", o /menu para ver opciones.` });
-    const amount = parseAmount((text.match(/\d+(?:[.,]\d{1,2})?/) ?? [''])[0]);
     await createTx(this.d.db, ctx.user.id, {
-      type: 'gasto', amount_cents: amount && amount > 0 ? toCents(amount) : 0, account_id: principalAccount(ctx.accounts)?.id ?? null,
+      type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null,
       note: text, status: 'por_confirmar', source: 'whatsapp_texto', wa_message_id: ctx.msg.id, occurred_at: this.now()
     });
     return this.reply(ctx, { text: `${prefix} Lo dejé *Por confirmar* con tu texto para que no se pierda. Si era un gasto, escríbelo así: "café 12 con yape".`, buttons: [{ id: 'q:pendientes', title: 'Ver pendientes' }, { id: 'q:menu', title: 'Menú' }] });

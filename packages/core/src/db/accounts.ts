@@ -8,8 +8,8 @@ const BALANCE_SQL = `
   + coalesce((select sum(case when t.type = 'ingreso' then t.amount_home_cents
                               when t.type = 'gasto' then -t.amount_home_cents
                               when t.type = 'transferencia' then -t.amount_home_cents end)
-              from transactions t where t.account_id = a.id and t.status in ('confirmada', 'por_clasificar')), 0)
-  + coalesce((select sum(t.amount_home_cents) from transactions t where t.to_account_id = a.id and t.type = 'transferencia' and t.status in ('confirmada', 'por_clasificar')), 0)
+              from transactions t where t.account_id = a.id and t.user_id = a.user_id and t.status in ('confirmada', 'por_clasificar')), 0)
+  + coalesce((select sum(t.amount_home_cents) from transactions t where t.to_account_id = a.id and t.user_id = a.user_id and t.type = 'transferencia' and t.status in ('confirmada', 'por_clasificar')), 0)
   as balance_cents`;
 
 const SELECT = `select a.id, a.user_id, a.name, a.bank, a.kind, a.type, a.currency, a.opening_balance_cents, a.credit_cut_day, a.credit_pay_day,

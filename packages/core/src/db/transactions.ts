@@ -243,11 +243,12 @@ export async function lastWhatsappTx(db: Db, userId: string, withinHours = 2, me
 }
 
 /** Candidatos a duplicado: mismo hash en una ventana de ±10 min alrededor de `occurredAt` */
-export async function findDuplicates(db: Db, userId: string, hash: string, occurredAt: Date): Promise<TxRow[]> {
+export async function findDuplicates(db: Db, userId: string, hash: string, occurredAt: Date, type: TxType = 'gasto'): Promise<TxRow[]> {
   return many<TxRow>(
     db,
-    `${SELECT} where t.user_id = $1 and t.dedupe_hash = $2 and t.occurred_at between $3::timestamptz - interval '10 minutes' and $3::timestamptz + interval '10 minutes' order by t.occurred_at desc`,
-    [userId, hash, occurredAt]
+    `${SELECT} where t.user_id = $1 and t.dedupe_hash = $2 and t.type = $4 and t.status <> 'por_confirmar'
+       and t.occurred_at between $3::timestamptz - interval '10 minutes' and $3::timestamptz + interval '10 minutes' order by t.occurred_at desc`,
+    [userId, hash, occurredAt, type]
   );
 }
 

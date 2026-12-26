@@ -27,10 +27,11 @@ Producción: `pnpm install && pnpm -r build && pnpm --filter @lucabot/api start`
 | `PORT` | 4000 por defecto |
 | `WEB_URL` | Origen permitido para CORS y base del enlace `/web` (`${WEB_URL}/entrar/<token>`) |
 | `DEV_LOGIN` | `1` habilita `POST /auth/dev { phone }` (nunca en producción) |
-| `ACCESS_MODE` | `cerrado` (aviso de beta privada una sola vez) · `invitacion` (pide un código de la tabla `invites`) · `abierto` (crea el usuario y arranca el onboarding) |
+| `ACCESS_MODE` | `cerrado` (aviso de beta privada una sola vez) · `abierto` (crea el usuario y arranca el onboarding de 3 pasos por WhatsApp) |
 | `WA_TRANSPORT` | `fake` (simulador, guarda en `wa_messages`) · `meta` (Cloud API, botones nativos) · `twilio` (Sandbox, botones como texto numerado) |
 | `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET` | Meta. Con `WA_APP_SECRET` se valida `X-Hub-Signature-256` |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Twilio. Con `TWILIO_AUTH_TOKEN` se valida `X-Twilio-Signature` |
+| `FX_USD_PEN` | Tipo de cambio para gastos en dólares (default 3.75): se guardan en USD con `fx_rate` y `amount_home_cents` en soles |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Entendimiento con Gemini (texto y fotos). Sin clave, todo funciona con el parser por reglas; las fotos quedan *Por confirmar* |
 | `LOG_LEVEL` | pino (`info`) |
 
@@ -49,13 +50,6 @@ curl -s localhost:4000/api/home -H "authorization: Bearer $S"
 ```
 
 `POST /sim/send` arma un webhook idéntico al de Meta y lo pasa por el mismo manejador; espera la respuesta y devuelve los últimos mensajes.
-
-## Invitaciones
-
-```sql
-insert into invites (code, max_uses, expires_at) values ('LUCA-2026', 5, now() + interval '30 days');
-```
-El código se compara sin mayúsculas ni guiones ni espacios.
 
 ## Pruebas
 

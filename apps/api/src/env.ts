@@ -18,6 +18,7 @@ const schema = z.object({
   TWILIO_WHATSAPP_FROM: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  FX_USD_PEN: z.coerce.number().positive().default(3.75),
   LOG_LEVEL: z.string().default('info')
 });
 
@@ -32,6 +33,10 @@ export function loadEnv(overrides: Partial<Record<keyof z.infer<typeof schema>, 
   }
   const e = parsed.data;
   const empty = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  if (e.NODE_ENV === 'production' && e.WA_TRANSPORT === 'meta') {
+    if (!empty(e.WA_APP_SECRET)) throw new Error('Configuración inválida: en producción con WA_TRANSPORT=meta se exige WA_APP_SECRET (firma del webhook)');
+    if (e.WA_VERIFY_TOKEN === 'lucabot-verifica-2026') throw new Error('Configuración inválida: en producción WA_VERIFY_TOKEN no puede ser el valor por defecto');
+  }
   return {
     ...e,
     WA_APP_SECRET: empty(e.WA_APP_SECRET),

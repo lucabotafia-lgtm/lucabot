@@ -22,14 +22,20 @@ const COMMANDS: [RegExp, QueryKind][] = [
 const ACCOUNT_WORDS = '(tarjeta(?: de credito)?(?: (?:black|bbva|bcp|interbank|scotiabank|platinum|oro|visa|mastercard))?|yape|plin|efectivo|cash|credito|debito|bcp|bbva|interbank|scotiabank|black|ahorro|ahorros|billetera|tunki)';
 const ACCOUNT_RE = new RegExp(`\\b(?:con|en|desde|por|de)\\s+(?:la\\s+|el\\s+|mi\\s+)?${ACCOUNT_WORDS}\\b`, 'g');
 const DATE_RE = /\b(ayer|anteayer|antier|hoy|hace \d+ dias?|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/;
-const AMOUNT_RE = /(?:s\/\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:soles|sol|lucas|pe))?/;
-const FILLER = new Set(['gaste', 'pague', 'compre', 'me', 'gasto', 'gastos', 'pago', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'en', 'de', 'del', 'por', 'para', 'a', 'al', 'soles', 'sol', 'lucas', 'pe', 's/', 'fue', 'fueron', 'hoy', 'con', 'y', 'tambien', 'mas', 'otro', 'otra', 'registra', 'anota', 'apunta', 'agrega']);
+const AMOUNT_RE = /(?:s\/\.?\s*|us\$\s*|\$\s*)?([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:soles|sol|lucas|pe|dolares|usd))?/;
+const USD_RE = /(\$\s*\d|\d\s*(?:dolares|usd|d[oó]lar)\b|\busd\b|\bdolares\b)/;
+const FILLER = new Set(['gaste', 'pague', 'compre', 'me', 'gasto', 'gastos', 'pago', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'en', 'de', 'del', 'por', 'para', 'a', 'al', 'soles', 'sol', 'lucas', 'pe', 's/', 'fue', 'fueron', 'hoy', 'con', 'y', 'tambien', 'mas', 'otro', 'otra', 'registra', 'anota', 'apunta', 'agrega', 'como', 'casi', 'mi', 'mis', 'tu', 'su', 'le', 'les', 'yapee', 'plinee', 'saque', 'retire', 'dolares', 'usd']);
 
-function cleanWords(s: string): string {
-  return s.split(' ').filter((w) => w && !FILLER.has(w)).join(' ').replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '');
+/** Quita emojis y símbolos; deja letras, números y espacios */
+export function stripSymbols(s: string): string {
+  return s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const ACCENTS: Record<string, string> = { cafe: 'café', menu: 'menú', peluqueria: 'peluquería', panaderia: 'panadería', farmacia: 'farmacia', taxi: 'taxi', desayuno: 'desayuno', telefono: 'teléfono', gasolina: 'gasolina', medico: 'médico', cine: 'cine', futbol: 'fútbol', lavanderia: 'lavandería', electricidad: 'electricidad', grifo: 'grifo', sanguche: 'sánguche', jugo: 'jugo', helado: 'helado', cancha: 'cancha', gym: 'gym' };
+function cleanWords(s: string): string {
+  return stripSymbols(s).split(' ').filter((w) => w && !FILLER.has(w)).join(' ').trim();
+}
+
+const ACCENTS: Record<string, string> = { cafe: 'café', menu: 'menú', menus: 'menús', mama: 'mamá', papa: 'papá', tia: 'tía', tio: 'tío', devolucion: 'devolución', peluqueria: 'peluquería', panaderia: 'panadería', farmacia: 'farmacia', taxi: 'taxi', desayuno: 'desayuno', telefono: 'teléfono', gasolina: 'gasolina', medico: 'médico', cine: 'cine', futbol: 'fútbol', lavanderia: 'lavandería', electricidad: 'electricidad', grifo: 'grifo', sanguche: 'sánguche', jugo: 'jugo', helado: 'helado', cancha: 'cancha', gym: 'gym' };
 
 function titleCase(s: string): string {
   if (!s) return s;
@@ -67,21 +73,31 @@ function extractInstallments(s: string): { rest: string; n: number | null } {
 
 /** Divide "café 12, taxi 18 y almuerzo 25" en segmentos, solo si más de uno trae monto */
 function splitSegments(s: string): string[] {
-  const parts = s.split(/\s*(?:,|;|\s+y\s+|\s+\+\s+|\s+mas\s+)\s*/).map((p) => p.trim()).filter(Boolean);
-  const withAmount = parts.filter((p) => AMOUNT_RE.test(p));
-  if (withAmount.length >= 2) return parts.filter((p) => AMOUNT_RE.test(p));
+  // la coma solo separa si va seguida de espacio y letra ("12,50" es decimal)
+  const parts = s.split(/\s*(?:,(?=\s+[a-z])|;|\s+y\s+|\s+\+\s+|\s+mas\s+)\s*/).map((p) => p.trim()).filter(Boolean);
+  // un segmento vale si trae monto o empieza con un verbo de gasto ("gasté en taxi" sin monto se pregunta aparte)
+  const valid = parts.filter((p) => AMOUNT_RE.test(p) || /^(gaste|pague|compre|me costo|se fue)\b/.test(p));
+  if (valid.length >= 2) return valid;
   return [s];
 }
 
-function expenseItem(segment: string, sharedAccount: string | null, sharedDate: string | null): Item {
+function expenseItem(segment: string, sharedAccount: string | null, sharedDate: string | null, usd: boolean): Item {
   let s = segment;
   const acc = extractAccount(s); s = acc.rest;
   const dt = extractDate(s); s = dt.rest;
   const inst = extractInstallments(s); s = inst.rest;
+  // cantidad × precio: "2 polos a 30", "3 menus 36" → el último número es el total y el primero (≤ 10) la cantidad
+  let quantity: number | null = null;
+  const qty = s.match(/^(\d{1,2})\s+([a-z][a-z ]*?)\s+(?:a\s+|de\s+)?(?:s\/\.?\s*)?(\d+(?:[.,]\d{1,2})?)(?:\s*(?:soles|sol|cada uno|c\/u))?$/);
+  if (qty && Number(qty[1]) >= 1) {
+    quantity = Number(qty[1]);
+    const merchant = cleanWords(qty[2]);
+    return { type: 'gasto', amount: parseAmount(qty[3]), currency: usd ? 'USD' : 'PEN', merchant: merchant ? titleCase(merchant) : null, account_hint: acc.hint ?? sharedAccount, date_hint: dt.hint ?? sharedDate, installments: inst.n, quantity };
+  }
   const am = extractAmount(s); s = am.rest;
   const merchant = cleanWords(s);
   return {
-    type: 'gasto', amount: am.amount, currency: 'PEN',
+    type: 'gasto', amount: am.amount, currency: usd ? 'USD' : 'PEN',
     merchant: merchant ? titleCase(merchant) : null,
     account_hint: acc.hint ?? sharedAccount,
     date_hint: dt.hint ?? sharedDate,
@@ -119,9 +135,18 @@ export function parseByRules(input: string): Understanding {
   m = text.match(/^(?:no[, ]+)?(?:era|fue|es)\s+(?:un\s+|una\s+)?(.+?)\s+(?:de|por)\s+(?:s\/\.?\s*)?([\d.,]+)$/);
   if (m) return u({ intent: 'corregir', correction: { field: 'amount', value: String(parseAmount(m[2]) ?? m[2]), target: cleanWords(m[1]) || null } });
 
-  // transferencia / ahorro / pago de tarjeta
-  m = text.match(/^(?:pase|transferi|movi|mande|guarde|ahorre|puse|deposite|meti)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:a|al|para|en)\s+(?:la\s+|el\s+|mi\s+)?(.+)$/);
-  if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: null, to_account_hint: m[2].trim(), account_hint: null }] });
+  // transferencia / ahorro / pago de tarjeta / cajero / yapeé a alguien
+  m = text.match(/^(?:saque|retire)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?(?:\s+(?:del|en el|en|de la|de)\s+(?:cajero|atm|banco|agente)(?:\s+(?:del?\s+)?(\w+))?)?$/);
+  if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: 'Retiro de cajero', to_account_hint: 'efectivo', account_hint: m[2] ?? 'debito' }] });
+  m = text.match(/^(?:le\s+)?(pase|transferi|movi|mande|guarde|ahorre|puse|deposite|meti|yapee|plinee|yapie|plinie|envie)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:a|al|para|en)\s+(.+)$/);
+  if (m) {
+    const verb = m[1];
+    const dest = m[3].trim();
+    const viaWallet = /^yap|^plin/.test(verb) ? (verb.startsWith('yap') ? 'yape' : 'plin') : null;
+    const person = /^(mi |la |el |los |las |un |una |don |dona |sr |sra |tio |tia )|^(mama|papa|herman[oa]|ti[oa]|amig[oa]|novi[oa]|espos[oa]|abuel[oa]|prim[oa]|suegr[oa]|cunad[oa]|sobrin[oa]|hij[oa]|jefe|jefa|vecin[oa])\b/.test(dest);
+    const cleanDest = dest.replace(/^(la |el |mi )/, '');
+    return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[2]), currency: 'PEN', merchant: person || viaWallet ? titleCase(cleanWords(dest) || dest) : null, to_account_hint: cleanDest, account_hint: viaWallet, looks_like_person: person || null }] });
+  }
   m = text.match(/^(?:pague|pago de)\s+(?:la\s+|mi\s+)?tarjeta(?:\s+(\w+))?\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/) ?? text.match(/^(?:pague|pago de)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de|a)\s+(?:la\s+|mi\s+)?tarjeta(?:\s+(\w+))?$/);
   if (m) {
     const amountStr = /^\d/.test(m[1] ?? '') ? m[1] : m[2];
@@ -130,15 +155,20 @@ export function parseByRules(input: string): Understanding {
   }
 
   // ingreso
-  m = text.match(/^(?:me pagaron|me depositaron|me cayo|me llego|me transfirieron|cobre|recibi|ingreso de|ingreso|entro|me dieron|gane|vendi)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s*(?:de|por|del|de la|de mi)?\s*(.*)$/)
+  m = text.match(/^(me pagaron|me depositaron|me devolvieron|me reembolsaron|me extornaron|me cayo|me llego|me transfirieron|cobre|recibi|ingreso de|ingreso|entro|me dieron|gane|vendi)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s*(?:de|por|del|de la|de mi)?\s*(.*)$/)
     ?? text.match(/^(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de\s+)?(sueldo|freelance|venta|ventas|quincena|gratificacion|grati|cts|bono|alquiler cobrado|renta)$/)
     ?? text.match(/^(sueldo|quincena|gratificacion|grati|cts|bono|freelance|venta)\s+(?:de\s+)?(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/);
   if (m) {
-    const amountStr = /^[\d.,]+$/.test(m[1]) ? m[1] : m[2];
-    const rest = /^[\d.,]+$/.test(m[1]) ? m[2] : m[1];
+    const groups = m.slice(1).filter((g) => g !== undefined);
+    const amountStr = groups.find((g) => /^[\d.,]+$/.test(g))!;
+    const verb = groups.length === 3 ? groups[0] : '';
+    const rest = groups.filter((g) => g !== amountStr && g !== verb).join(' ');
     const { rest: r2, hint } = extractAccount(rest ?? '');
     const desc = cleanWords(r2);
-    return u({ intent: 'registrar', items: [{ type: 'ingreso', amount: parseAmount(amountStr), currency: 'PEN', merchant: desc ? titleCase(desc) : 'Ingreso', category_hint: desc || 'Sueldo', account_hint: hint }] });
+    // sin descripción: "me devolvieron / reembolsaron / extornaron / pagaron / depositaron N" es un reintegro, no un sueldo
+    const hintCat = desc ? (/sueldo|quincena|salario|planilla/.test(desc) ? 'Sueldo' : desc) : /devolv|reembols|extorn|pagaron|depositaron/.test(verb) ? 'Reintegros' : 'Sueldo';
+    const name = desc ? titleCase(desc) : hintCat === 'Reintegros' ? 'Devolución' : 'Ingreso';
+    return u({ intent: 'registrar', items: [{ type: 'ingreso', amount: parseAmount(amountStr), currency: 'PEN', merchant: name, category_hint: hintCat, account_hint: hint }] });
   }
 
   // gastos (uno o varios)
@@ -148,10 +178,11 @@ export function parseByRules(input: string): Understanding {
     // pista de cuenta/fecha compartida al final ("... con la tarjeta", "... ayer")
     const shared = extractAccount(text);
     const sharedDate = extractDate(shared.rest);
+    const usd = USD_RE.test(text);
     const body = sharedDate.rest;
     const segments = splitSegments(body);
-    const items = segments.map((seg) => expenseItem(seg, segments.length > 1 || !shared.rest.includes(seg) ? shared.hint : shared.hint, sharedDate.hint));
-    const valid = items.filter((i) => i.amount !== null || items.length === 1);
+    const items = segments.map((seg) => expenseItem(seg, shared.hint, sharedDate.hint, usd));
+    const valid = items.filter((i) => i.amount !== null || i.merchant);
     if (valid.length) return u({ intent: 'registrar', items: valid });
   }
 

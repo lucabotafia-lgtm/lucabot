@@ -8,6 +8,7 @@ import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
 import { listGoals, goalContributions } from '../db/misc.js';
 import type { Account, Color, Goal, UserRow } from '../types.js';
 import { monthInfo, type MonthInfo, type Ymd, dayOfMonth, addDays, weekMonday, weekdayLetter, monthOf, todayYmd, dayStart, dayEnd, monthLastDay } from '../dates.js';
+import { formatMoney } from '../money.js';
 import { color, hoy, libreParaGastar, libreCurve, libreForecast, ritmoPorDia, redDays, dayColors, streak, monthStatus, type HoyResult, type CurvePoint, type MonthStatusInput } from '../calc.js';
 
 export interface MonthSummary {
@@ -18,7 +19,9 @@ export interface MonthSummary {
   budgets: Map<string, number>;          // category_id → tope efectivo del mes
   budget_total_cents: number;
   budget_variable_cents: number;
-  income_cents: number;
+  income_cents: number;                  // ingreso real (sin préstamo recuperado ni deuda contraída)
+  income_total_cents: number;            // todo lo que entró
+  income_other_cents: number;            // préstamo recuperado + deuda contraída
   expense_cents: number;
   variable_cents: number;                // gasto variable del mes
   variable_by_day: number[];             // índice d-1
@@ -92,11 +95,20 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   const spent_by_category = new Map<string, number>();
   const spent_by_account = new Map<string, number>();
   let income = 0;
+  let incomeOther = 0;
   let expense = 0;
   let variable = 0;
+  let savingTransfers = 0;
   for (const a of aggs) {
     const d = dayOfMonth(a.day);
-    if (a.type === 'ingreso') { income += a.amount_cents; income_by_day[d - 1] += a.amount_cents; continue; }
+    if (a.type === 'ingreso') {
+      if (idx.isNonIncome(a.category_id)) { incomeOther += a.amount_cents; continue; }
+      income += a.amount_cents; income_by_day[d - 1] += a.amount_cents; continue;
+    }
+    if (a.type === 'transferencia') {
+      if (accounts.find((x) => x.id === a.to_account_id)?.kind === 'guardar') savingTransfers += a.amount_cents;
+      continue;
+    }
     if (a.type !== 'gasto') continue;
     expense += a.amount_cents;
     expense_by_day[d - 1] += a.amount_cents;
@@ -110,10 +122,18 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   // compromisos y metas pendientes
   const commitments = occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts) }));
   const commitments_pending = commitments.filter((o) => !o.paid).reduce((s, o) => s + o.amount_cents, 0);
+  // metas: el aporte planeado se descuenta hasta que haya transferencias a su cuenta (o, sin cuenta, a cualquier cuenta para guardar) por ese monto
   let goals_pending = 0;
+  let unassignedSaving = savingTransfers;
   for (const g of goals) {
-    const done = g.account_id ? contrib.get(g.account_id) ?? 0 : 0;
-    goals_pending += Math.max(0, g.monthly_cents - done);
+    if (!g.is_active || g.monthly_cents <= 0 || g.saved_cents >= g.target_cents) continue;
+    if (g.account_id) {
+      goals_pending += Math.max(0, g.monthly_cents - (contrib.get(g.account_id) ?? 0));
+    } else {
+      const covered = Math.min(g.monthly_cents, unassignedSaving);
+      unassignedSaving -= covered;
+      goals_pending += Math.max(0, g.monthly_cents - covered);
+    }
   }
 
   // Libre
@@ -149,7 +169,7 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     info, accounts, idx,
     money: { disponible_cents: disponible, ahorrado_cents: ahorrado, total_cents: disponible + ahorrado },
     budgets, budget_total_cents: budget_total, budget_variable_cents: budget_variable,
-    income_cents: income, expense_cents: expense, variable_cents: variable,
+    income_cents: income, income_total_cents: income + incomeOther, income_other_cents: incomeOther, expense_cents: expense, variable_cents: variable,
     variable_by_day, expense_by_day, income_by_day, spent_by_category, spent_by_account,
     commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending,
     libre_cents, libre_per_day_cents: per_day_cents, libre_month_start_cents: libre_month_start, libre_used_pct,
@@ -157,6 +177,12 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     pending: { ...pendingCounts, total: pendingCounts.por_confirmar + pendingCounts.por_clasificar },
     card_payment
   };
+}
+
+/** Compromisos del mes para mostrar: primero los pendientes por fecha, después los pagados */
+export function orderCommitments<T extends { paid: boolean; next_due: string }>(list: T[]): T[] {
+  const byDate = (a: T, b: T) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0);
+  return [...list.filter((o) => !o.paid).sort(byDate), ...list.filter((o) => o.paid).sort(byDate)];
 }
 
 /** Semana L..D de la semana actual con el color de cada día (null para días futuros o fuera del mes resumido) */
@@ -194,9 +220,9 @@ export function budgetItems(s: MonthSummary, incomeVariable: boolean): { total_c
     // fijos: pagar lo previsto es normal (verde); solo se pone rojo si se pasó del tope
     const c = cat.is_fixed ? (used > limit ? 'rojo' : 'verde') : color(p, incomeVariable);
     const left = limit - used;
-    const variable = left >= 0 ? `Te quedan S/. ${(left / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : `Te pasaste por S/. ${(-left / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const variable = left >= 0 ? `Te quedan ${formatMoney(left, { compact: true })}` : `Te pasaste por ${formatMoney(-left, { compact: true })}`;
     // fijos: lo que importa es si ya se pagó (gasto registrado en la categoría este mes)
-    const message = cat.is_fixed ? (used >= limit && limit > 0 ? 'Pagado ✓' : used > 0 ? `Pagado ${(used / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} de ${(limit / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : 'Pendiente') : variable;
+    const message = cat.is_fixed ? (used >= limit && limit > 0 ? 'Pagado ✓' : used > 0 ? `Pagado ${formatMoney(used, { compact: true })} de ${formatMoney(limit, { compact: true })}` : 'Pendiente') : variable;
     items.push({ category: { id: cat.id, name: cat.name, emoji: cat.emoji, is_fixed: cat.is_fixed }, limit_cents: limit, used_cents: used, pct: p, color: c, message });
   }
   items.sort((a, b) => b.pct - a.pct);

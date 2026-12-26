@@ -5,6 +5,8 @@ import type { Item } from './understanding.js';
 
 // [patrón, etiqueta de categoría]
 const KEYWORDS: [RegExp, string][] = [
+  [/\brecargas?\b/, 'Servicios › Recargas'],
+  [/\b(cuota del gym|cuota del gimnasio|gym|gimnasio|smart fit|bodytech)\b/, 'Suscripciones'],
   [/\b(uber|taxi|cabify|didi|indriver|beat|bus|combi|micro|metropolitano|metro de lima|tren|corredor|pasaje|pasajes|gasolina|grifo|primax|repsol|peaje|estacionamiento|parking|cochera|peru rail|moto)\b/, 'Transporte'],
   [/\b(cafe|cafes|starbucks|juan valdez|tostado|capuchino|cappuccino|latte|espresso|americano|frappe)\b/, 'Comida › Cafés'],
   [/\b(rappi|pedidosya|pedidos ya|didi food|delivery)\b/, 'Delivery'],
@@ -36,8 +38,8 @@ const INCOME_KEYWORDS: [RegExp, string][] = [
   [/\b(alquiler|renta|arriendo|inquilino)\b/, 'Rentas'],
   [/\b(dividendo|dividendos|intereses|inversion|bolsa|cripto|fondo)\b/, 'Inversiones'],
   [/\b(me regalaron|regalo|aporte|mi mama|mi papa|mis papas|familia)\b/, 'Aportes de otros'],
+  [/\b(prestamo que (le |les )?(hice|di|preste)|me devolvi(o|eron) (el |la |mi )?(prestamo|plata)|prestamo recuperado|me pago lo que (le )?preste|lo que (le )?preste|me pago|me pagaron lo que)\b/, 'Préstamo recuperado'],
   [/\b(reintegro|devolucion|devolvieron|reembolso|me devolvieron|extorno)\b/, 'Reintegros'],
-  [/\b(me pago|me pagaron lo que|prestamo recuperado|me devolvio el prestamo|me devolvio la plata)\b/, 'Préstamo recuperado'],
   [/\b(prestamo|me prestaron|me presto|credito|desembolso)\b/, 'Deuda contraída']
 ];
 
@@ -77,6 +79,21 @@ export function pickAccount(item: Item, accounts: Account[]): Account | null {
   return matchAccount(accounts, item.account_hint) ?? principalAccount(accounts);
 }
 
+/** Cuenta destino de una transferencia: solo cae a la cuenta de Ahorro si la pista habla de ahorrar/guardar/meta/fondo */
 export function pickToAccount(item: Item, accounts: Account[]): Account | null {
-  return matchAccount(accounts, item.to_account_hint) ?? (item.type === 'transferencia' ? savingsAccount(accounts) : null);
+  const hint = item.to_account_hint ?? '';
+  const direct = matchAccount(accounts, hint);
+  if (direct) return direct;
+  if (/ahorr|guardar|meta|fondo/.test(norm(hint))) return savingsAccount(accounts);
+  return null;
+}
+
+/** El destino de "pasé/yapeé N a X" parece una persona (no es ninguna cuenta ni palabra de ahorro) */
+export function looksLikePerson(item: Item, accounts: Account[]): boolean {
+  if (item.looks_like_person) return true;
+  const hint = norm(item.to_account_hint ?? '');
+  if (!hint) return false;
+  if (matchAccount(accounts, hint)) return false;
+  if (/ahorr|guardar|meta|fondo|tarjeta|cuenta|banco|cajero|efectivo/.test(hint)) return false;
+  return true;
 }

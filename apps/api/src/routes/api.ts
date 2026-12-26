@@ -33,6 +33,13 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 export async function apiRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
+  /** Toda referencia a cuenta o categoría se valida contra el usuario de la sesión (aislamiento multiusuario) */
+  async function checkRefs(userId: string, b: { account_id?: string | null; to_account_id?: string | null; category_id?: string | null }) {
+    if (b.account_id && !(await findAccount(app.db, userId, b.account_id))) throw badRequest('La cuenta no existe');
+    if (b.to_account_id && !(await findAccount(app.db, userId, b.to_account_id))) throw badRequest('La cuenta de destino no existe');
+    if (b.category_id && !(await findCategory(app.db, userId, b.category_id))) throw badRequest('La categoría no existe');
+  }
+
   // ---------- home ----------
   app.get('/api/home', async (req) => homeView(app.db, currentUser(req)));
 
@@ -70,8 +77,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody, req.body), u.timezone);
     if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
-    if (b.account_id && !(await findAccount(app.db, u.id, b.account_id))) throw badRequest('La cuenta no existe');
-    if (b.category_id && !(await findCategory(app.db, u.id, b.category_id))) throw badRequest('La categoría no existe');
+    await checkRefs(u.id, b);
     const row = await createTx(app.db, u.id, { ...b, source: 'web' });
     reply.code(201);
     return toTx(row);
@@ -79,8 +85,7 @@ export async function apiRoutes(app: FastifyInstance) {
   app.patch<{ Params: { id: string } }>('/api/transactions/:id', async (req) => {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody.partial(), req.body), u.timezone);
-    if (b.account_id && !(await findAccount(app.db, u.id, b.account_id))) throw badRequest('La cuenta no existe');
-    if (b.category_id && !(await findCategory(app.db, u.id, b.category_id))) throw badRequest('La categoría no existe');
+    await checkRefs(u.id, b);
     const row = await updateTx(app.db, u.id, req.params.id, b);
     if (!row) throw notFound('Movimiento no encontrado');
     return toTx(row);
@@ -147,11 +152,14 @@ export async function apiRoutes(app: FastifyInstance) {
     if (b.frequency === 'mensual' && !b.due_day) throw badRequest('Un compromiso mensual necesita due_day');
     if (b.frequency === 'semanal' && b.due_weekday == null) throw badRequest('Un compromiso semanal necesita due_weekday');
     if (b.frequency === 'unico' && !b.due_date) throw badRequest('Un compromiso único necesita due_date');
+    await checkRefs(currentUser(req).id, b);
     reply.code(201);
     return createCommitment(app.db, currentUser(req).id, b);
   });
   app.patch<{ Params: { id: string } }>('/api/commitments/:id', async (req) => {
-    const c = await updateCommitment(app.db, currentUser(req).id, req.params.id, parse(comBody.partial().extend({ is_active: z.boolean().optional() }), req.body));
+    const body = parse(comBody.partial().extend({ is_active: z.boolean().optional() }), req.body);
+    await checkRefs(currentUser(req).id, body);
+    const c = await updateCommitment(app.db, currentUser(req).id, req.params.id, body);
     if (!c) throw notFound('Compromiso no encontrado');
     return c;
   });
@@ -188,10 +196,18 @@ export async function apiRoutes(app: FastifyInstance) {
     deadline: ymd.nullable().optional(), priority: z.number().int().min(1).optional(), monthly_cents: cents.min(0).optional(), account_id: uuid.nullable().optional()
   });
   app.get('/api/goals', async (req) => { const u = currentUser(req); return { items: (await listGoals(app.db, u.id)).map((g) => goalView(g, new Date(), u.timezone)) }; });
-  app.post('/api/goals', async (req, reply) => { const u = currentUser(req); reply.code(201); return goalView(await createGoal(app.db, u.id, parse(goalBody, req.body)), new Date(), u.timezone); });
+  app.post('/api/goals', async (req, reply) => {
+    const u = currentUser(req);
+    const b = parse(goalBody, req.body);
+    await checkRefs(u.id, b);
+    reply.code(201);
+    return goalView(await createGoal(app.db, u.id, b), new Date(), u.timezone);
+  });
   app.patch<{ Params: { id: string } }>('/api/goals/:id', async (req) => {
     const u = currentUser(req);
-    const g = await updateGoal(app.db, u.id, req.params.id, parse(goalBody.partial().extend({ is_active: z.boolean().optional() }), req.body));
+    const body = parse(goalBody.partial().extend({ is_active: z.boolean().optional() }), req.body);
+    await checkRefs(u.id, body);
+    const g = await updateGoal(app.db, u.id, req.params.id, body);
     if (!g) throw notFound('Meta no encontrada');
     return goalView(g, new Date(), u.timezone);
   });

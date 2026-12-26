@@ -69,7 +69,8 @@ function Hero({ h }: { h: Home }) {
 
 function LibreCard({ h }: { h: Home }) {
   const m = h.month;
-  const ringColor = ringVar(m.libre_used_pct >= 90 ? "rojo" : m.libre_used_pct >= 70 ? "amarillo" : "verde");
+  // el semáforo lo decide el API (70/90, o 60/80 si el ingreso es variable)
+  const ringColor = ringVar(m.libre_used_color ?? (m.libre_used_pct >= 90 ? "rojo" : m.libre_used_pct >= 70 ? "amarillo" : "verde"));
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>

@@ -34,8 +34,9 @@ describe('Libre para gastar', () => {
   it('con 0 días que faltan no divide por cero', () => {
     expect(libreParaGastar(100000, 0, 0, 0).per_day_cents).toBe(100000);
   });
-  it('redondea el por día hacia abajo', () => {
-    expect(libreParaGastar(100000, 0, 0, 3).per_day_cents).toBe(33333);
+  it('redondea el por día hacia abajo a soles enteros', () => {
+    expect(libreParaGastar(100000, 0, 0, 3).per_day_cents).toBe(33300);
+    expect(libreParaGastar(98765, 0, 0, 2).per_day_cents).toBe(49300);
   });
 });
 
@@ -56,6 +57,13 @@ describe('meta diaria y Hoy', () => {
     expect(h.goal_cents).toBe(7500);
     expect(h.left_cents).toBe(3000);
     expect(h.pct).toBe(60);
+  });
+  it('la meta y lo que queda vienen en soles enteros; el color usa el % exacto', () => {
+    const h = hoy(100000, 25000, 5220, 10); // meta 7500, 69.6 %
+    expect(h.left_cents).toBe(2200);
+    expect(h.pct).toBe(70);
+    expect(h.color).toBe('verde');
+    expect(metaDiaria(100000, 0, 3)).toBe(33300);
   });
   it('sin meta (0) y con gasto, es 100 % rojo', () => {
     expect(hoy(0, 0, 1000, 10).pct).toBe(100);

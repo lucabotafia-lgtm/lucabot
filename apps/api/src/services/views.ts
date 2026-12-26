@@ -1,6 +1,6 @@
 // Construye las respuestas de /api/home, /api/flow y /api/budgets a partir del resumen del núcleo
 import {
-  monthSummary, weekColors, budgetItems, greeting, monthLabel, toUser, type UserRow, type Db, type MonthSummary,
+  monthSummary, weekColors, orderCommitments, budgetItems, greeting, monthLabel, toUser, type UserRow, type Db, type MonthSummary,
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
   effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays,
   type Account, type Goal
@@ -23,10 +23,9 @@ export function goalView(g: Goal, now = new Date(), tz = 'America/Lima') {
 
 export async function homeView(db: Db, user: UserRow, now = new Date()) {
   const s = await monthSummary(db, user, now);
-  // próximos del mes: primero los pendientes o por vencer, luego los ya pagados (para que la tarjeta nunca quede vacía)
-  const pendientes = s.commitments.filter((o) => !o.paid || o.next_due >= s.info.today);
-  const pagados = s.commitments.filter((o) => o.paid && o.next_due < s.info.today).reverse();
-  const top3 = [...pendientes, ...pagados].slice(0, 3);
+  // compromisos del mes: primero los pendientes por fecha, después los pagados
+  const ordered = orderCommitments(s.commitments);
+  const top3 = ordered.slice(0, 3);
   return {
     user: toUser(user),
     greeting: greeting(user.name, now, user.timezone),
@@ -39,7 +38,9 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
       libre_per_day_cents: s.libre_per_day_cents,
       libre_month_start_cents: s.libre_month_start_cents,
       libre_used_pct: s.libre_used_pct,
+      libre_used_color: color(s.libre_used_pct, user.income_variable),
       income_cents: s.income_cents,
+      income_total_cents: s.income_total_cents,
       expense_cents: s.expense_cents,
       budget_total_cents: s.budget_total_cents,
       budget_used_cents: s.expense_cents,
@@ -94,15 +95,18 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
   const byNature: Record<Nature, number> = { necesidad: 0, gusto: 0, ahorro: 0 };
   const byIncomeType = new Map<string, number>();
   let income = 0;
+  let incomeTotal = 0;
   let expense = 0;
   let saving_transfers = 0;
   for (const a of filtered) {
     const s = byKey.get(keyOf(a.day));
     if (a.type === 'ingreso') {
-      income += a.amount_cents;
-      if (s) s.income_cents += a.amount_cents;
       const k = a.category_id ?? 'sin';
       byIncomeType.set(k, (byIncomeType.get(k) ?? 0) + a.amount_cents);
+      incomeTotal += a.amount_cents;
+      if (idx.isNonIncome(a.category_id)) continue; // préstamo recuperado / deuda contraída: entra, pero no es ingreso real
+      income += a.amount_cents;
+      if (s) s.income_cents += a.amount_cents;
       continue;
     }
     if (a.type === 'transferencia') {
@@ -151,7 +155,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
     period,
     label: p.label,
     prev_label: p.prev_label,
-    totals: { income_cents: income, expense_cents: expense, saving_cents: saving_transfers, budget_cents: period === 'anio' ? budget_total * 12 : period === 'mes' ? budget_total : budgetPerDay * p.days.length },
+    totals: { income_cents: income, income_total_cents: incomeTotal, expense_cents: expense, saving_cents: saving_transfers, budget_cents: period === 'anio' ? budget_total * 12 : period === 'mes' ? budget_total : budgetPerDay * p.days.length },
     series: series.map(({ key: _k, ...rest }) => rest),
     by_category,
     by_account,

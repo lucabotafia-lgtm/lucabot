@@ -24,6 +24,8 @@ declare module 'fastify' {
   }
 }
 
+export const VERSION = '0.1.1';
+
 export interface BuildOptions {
   env?: Partial<Record<string, string>>;
   transport?: Transport;
@@ -48,7 +50,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   const gemini = createGeminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL, app.log);
   app.decorate('bot', new Bot({ db: app.db, env, transport: app.transport, gemini, log: app.log, now: opts.now }));
 
-  await app.register(cors, { origin: [env.WEB_URL, /^http:\/\/localhost(:\d+)?$/], credentials: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] });
+  await app.register(cors, { origin: env.isProd ? [env.WEB_URL] : [env.WEB_URL, /^http:\/\/localhost(:\d+)?$/], credentials: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } });
@@ -62,7 +64,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   registerAuth(app);
   app.get('/health', async () => {
     await app.db.query('select 1');
-    return { ok: true, service: 'lucabot-api', transport: app.transport.name, gemini: env.hasGemini, access_mode: env.ACCESS_MODE, time: new Date().toISOString() };
+    return { ok: true, version: VERSION };
   });
   await app.register(authRoutes);
   await app.register(apiRoutes);

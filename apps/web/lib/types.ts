@@ -31,6 +31,8 @@ export type Home = {
     libre_per_day_cents: number;
     libre_month_start_cents: number;
     libre_used_pct: number;
+    libre_used_color?: Color;         // semáforo del anillo según income_variable (lo calcula el API)
+    income_total_cents?: number;      // todo lo que entró; income_cents es el ingreso real
     income_cents: number;
     expense_cents: number;
     budget_total_cents: number;
