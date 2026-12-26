@@ -67,6 +67,7 @@ export function banksInText(text: string): BankDef[] {
 }
 
 const INGRESO_BTNS = [{ id: 'ob:ingreso:fijo', title: 'Fijo' }, { id: 'ob:ingreso:varia', title: 'Varía' }];
+const GREETING = /^(h+o+l+a+\w*|holi+s?|buen[ao]s?( d[ií]as| tardes| noches)?|hey+|hi+|hello|ok+|oka?y|si+|s[ií]|no+|web|enlace|link|gracias|listo|ya|dale|hola que tal|que tal|alo+)$/;
 const DESPUES = /^(despues|después|luego|no se|no sé|skip|saltar|paso|omitir|mas tarde|más tarde)$/;
 
 export function ingresoMessage(name: string, prefix?: string): OutMessage {
@@ -181,7 +182,7 @@ async function advance(a: Advance): Promise<OutMessage> {
 
   if (st.step === 'inicio') {
     const quiereChat = isBtn('modo') || /^(por aqui|por aquí|aqui|aquí|chat|por chat|por el chat|whatsapp|por whatsapp)$/.test(t);
-    const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !/^(hola|buenas|hey|hi|ok|si|sí|no|web|enlace|link)$/i.test(t);
+    const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !GREETING.test(t);
     if (!quiereChat && !nameLike) return { text: 'Abre el enlace de arriba para configurar tu cuenta en la web, o toca *Por aquí* y lo hacemos por chat.', buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
     if (st.known) { await save({ step: 'ingreso' }); return ingresoMessage(user.name, 'Dale, por aquí entonces.'); }
     if (nameLike && !quiereChat) {
@@ -198,7 +199,7 @@ async function advance(a: Advance): Promise<OutMessage> {
   if (st.step === 'nombre') {
     if (!text || input.buttonId) return { text: '¿Cómo te llamas? Escríbeme tu nombre 🙂' };
     const name = text.replace(/^(hola[,!]?\s*)?(me llamo|soy|mi nombre es)\s+/i, '').replace(/[^\p{L}\p{M} '-]/gu, '').trim().slice(0, 40);
-    if (name.length < 2 || /^(hola|buenas|hey|hi|ok)$/i.test(name)) return { text: 'Jaja, hola 👋 ¿Y cómo te llamas? Escríbeme tu nombre.' };
+    if (name.length < 2 || GREETING.test(norm(name))) return { text: 'Jaja, hola 👋 ¿Y cómo te llamas? Escríbeme tu nombre.' };
     const pretty = name.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
     await updateUser(db, user.id, { name: pretty });
     user.name = pretty;

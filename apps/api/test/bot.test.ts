@@ -429,6 +429,8 @@ describe('acceso y webhooks', () => {
       const r = await say(open, '51900000667', { button_id: 'ob:modo:chat', button_title: 'Por aquí' });
       expect(r.text).toMatch(/¿Cómo te llamas\?/);
       await say(open, '51900000668', { text: 'hola' });
+      const saludo = await say(open, '51900000668', { text: 'Holaaa' });
+      expect(saludo.text).toMatch(/Abre el enlace/); // un saludo no es un nombre
       const r2 = await say(open, '51900000668', { text: 'Rosa' });
       expect(r2.text).toMatch(/Mucho gusto, Rosa/);
       await open.close();
