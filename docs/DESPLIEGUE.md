@@ -65,3 +65,5 @@ Todo se hace desde el Chrome de LucaBot (Gmail lucabot.afia@gmail). Lo que dice 
 - Meta app "Lucabot" ID 2092284148843308 · número de prueba +1 555 659 5265 · Phone Number ID 1513550915175944 · WABA 2347715862464498 · destinatarios verificados: Brandon y Brenda.
 - WA_VERIFY_TOKEN (Render y webhook de Meta): 84963128c8401af1476218fddb83644e
 - Render: Blueprint "lucabot" → servicio lucabot-api. Pendiente que Brandon pegue DATABASE_URL, GEMINI_API_KEY, WA_ACCESS_TOKEN, WA_APP_SECRET (hoy tienen "-").
+- 26/12 10:10: Render lucabot-api desplegado OK (health 200 con Supabase). Web: https://lucabot-web.vercel.app. Webhook Meta verificado y suscrito (messages). Usuarios reales creados en Supabase (Brandon 51946101031, Brenda 51902314198) con onboarding pendiente.
+- PENDIENTE: WA_ACCESS_TOKEN es temporal (24 h). Crear token permanente con usuario del sistema en business.facebook.com › Configuración › Usuarios del sistema, y reemplazarlo en Render.
