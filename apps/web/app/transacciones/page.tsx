@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, hoy } from "@/lib/api";
 import { isoLocal, rangoPeriodo } from "@/lib/demo";
-import { etiquetaDia, fechaNum, hora, soles } from "@/lib/format";
+import { etiquetaDia, fechaNum, hora, plural, soles } from "@/lib/format";
 import type { Tx, TxType } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
@@ -63,7 +63,7 @@ function Transacciones() {
   async function confirmarTodos() {
     try {
       const r = await api.confirmAll();
-      show(`Listo: ${r.count} movimientos confirmados.`);
+      show(r.count === 1 ? "Listo: 1 movimiento confirmado." : `Listo: ${r.count} movimientos confirmados.`);
       refrescar();
     } catch (e) { show(e instanceof Error ? e.message : "No se pudo confirmar"); }
   }
@@ -87,7 +87,7 @@ function Transacciones() {
           <div className="row" style={{ border: 0, padding: 0 }}><b>🎙️ Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
           <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace("S/. ", "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-            {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return <button className="btn sm" onClick={confirmarTodos} disabled={n === 0}>Confirmar los {n}</button>; })()}
+            {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return <button className="btn sm" onClick={confirmarTodos} disabled={n === 0}>{n === 1 ? "Confirmar 1" : `Confirmar los ${n}`}</button>; })()}
             <button className="btn sm ghost" onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>{verPend === "por_confirmar" ? "Ocultar" : "Revisar"}</button>
           </div>
           {verPend === "por_confirmar" && (
@@ -127,9 +127,9 @@ function Transacciones() {
         </div>
       </div>
 
-      <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: "8px 12px", borderLeft: "4px solid var(--teal)" }}>
+      <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: pc ? "8px 12px" : "8px 60px 8px 12px", borderLeft: "4px solid var(--teal)" }}>
         <div className="row" style={{ border: 0, padding: 0 }}>
-          <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : ""} · {list.data ? `${list.data.count} movimiento${list.data.count === 1 ? "" : "s"}` : "…"}</b><br />
+          <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : ""} · {list.data ? plural(list.data.count, "movimiento") : "…"}</b><br />
             <small className="muted">{period === "hoy" ? rango.label === "Hoy" ? etiquetaDia(hoy()) : rango.label : rango.label}{cuentaObj ? "" : " · todos los medios"}</small></span>
           <span style={{ textAlign: "right" }}><b style={{ fontSize: 18 }} className="tnum">{list.data ? soles(list.data.total_cents) : "…"}</b><br /><span className="link">¿voy bien? › Flujo</span></span>
         </div>

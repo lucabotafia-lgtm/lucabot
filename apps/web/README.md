@@ -8,6 +8,7 @@ Next.js 15 (App Router) + React 19 + TypeScript estricto + Tailwind CSS 4. Panta
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | URL del API (`apps/api`). El navegador nunca la llama directo: la web pasa por `/api/proxy/*`, que agrega `Authorization: Bearer <sesión>` desde la cookie httpOnly `lb_session`. | `http://localhost:4000` · en Vercel, la URL de Render |
 | `NEXT_PUBLIC_DEMO` | `1` = modo demo: datos de ejemplo de `lib/demo.ts` (Brandon, 15 de abril), sin API ni sesión. Vacío o `0` = modo real. | `1` |
+| `NEXT_PUBLIC_WA_NUMBER` (opcional) | Número de WhatsApp de LucaBot (solo dígitos, con código de país). Muestra el botón "Escríbele a LucaBot por WhatsApp" en Más › Configuración; vacío = oculto. | `51999000001` |
 | `API_URL` (opcional) | Si el servidor de Next debe llamar al API por otra URL interna. Si falta, usa `NEXT_PUBLIC_API_URL`. | |
 
 Copia `.env.example` a `.env.local` para empezar (queda en **modo real** contra `http://localhost:4000`). Qué variable manda: `NEXT_PUBLIC_DEMO` decide el modo (`1` demo, cualquier otra cosa real) y `NEXT_PUBLIC_API_URL` (o `API_URL` en el servidor) la URL del API. Las `NEXT_PUBLIC_*` se fijan al compilar: si cambias el modo, reinicia `next dev` o vuelve a hacer `build`. Para ver la demo: `NEXT_PUBLIC_DEMO=1 pnpm --filter @lucabot/web dev`.

@@ -59,13 +59,37 @@ const d = async <T,>(v: T, ms = 220): Promise<T> => { await wait(ms); return v; 
 
 const ymd = (x: Date) => isoLocal(x).slice(0, 10);
 
+/** Soles enteros: redondea hacia abajo a múltiplos de 100 céntimos (metas y "al día" se muestran sin céntimos). */
+const enteros = (c: number) => Math.floor(c / 100) * 100;
+
+/** Pendientes primero (por fecha), pagados después, aunque el API los mande en otro orden. */
+export function ordenarCompromisos<T extends { paid: boolean; due_date: string }>(xs: T[]): T[] {
+  return [...xs].sort((a, b) => (a.paid === b.paid ? (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : 0) : a.paid ? 1 : -1));
+}
+
+/** Ajustes de presentación sobre la respuesta de /api/home: enteros donde el Preview los muestra enteros y compromisos ordenados. */
+function normalizarHome(h: Home): Home {
+  return {
+    ...h,
+    month: { ...h.month, libre_per_day_cents: enteros(h.month.libre_per_day_cents) },
+    today: { ...h.today, goal_cents: enteros(h.today.goal_cents), left_cents: Math.trunc(h.today.left_cents / 100) * 100 },
+    commitments: ordenarCompromisos(h.commitments),
+  };
+}
+
+function normalizarFlow(f: Flow): Flow {
+  if (f.period !== "hoy" && f.period !== "7dias") return f;
+  return { ...f, totals: { ...f.totals, budget_cents: enteros(f.totals.budget_cents) }, series: f.series.map((x) => ({ ...x, budget_cents: enteros(x.budget_cents) })) };
+}
+
 export const api = {
   me(): Promise<User> {
     return IS_DEMO ? d(demo.demoUser) : call("GET", "/auth/me");
   },
 
-  home(): Promise<Home> {
-    return IS_DEMO ? d(demo.demoHome(), 350) : call("GET", "/api/home");
+  async home(): Promise<Home> {
+    const h = IS_DEMO ? await d(demo.demoHome(), 350) : await call<Home>("GET", "/api/home");
+    return normalizarHome(h);
   },
 
   /** `offset` mueve el periodo (0 = actual, −1 = anterior). En modo real se traduce a period=custom&from&to. */
@@ -108,9 +132,9 @@ export const api = {
 
   /** CAMBIO del backend: cada item trae `next_due` (la ocurrencia próxima); la web lo expone como `due_date`. */
   async commitments(): Promise<{ items: Commitment[] }> {
-    if (IS_DEMO) return d({ items: demo.demoCommitments });
+    if (IS_DEMO) return d({ items: ordenarCompromisos(demo.demoCommitments) });
     const r = await call<{ items: CommitmentView[] }>("GET", "/api/commitments");
-    return { items: r.items.map(({ next_due, due_date: _d, ...k }) => ({ ...k, due_date: next_due })) };
+    return { items: ordenarCompromisos(r.items.map(({ next_due, due_date: _d, ...k }) => ({ ...k, due_date: next_due }))) };
   },
 
   /** CAMBIO del backend: sin transaction_id el API crea el gasto y responde { ok, transaction_id, period }. */
@@ -123,10 +147,10 @@ export const api = {
     return IS_DEMO ? d({ items: demo.demoGoals }) : call("GET", "/api/goals");
   },
 
-  flow(period: Period, offset = 0, account?: string): Promise<Flow> {
-    if (IS_DEMO) return d(demo.demoFlow(period, offset, account), 300);
+  async flow(period: Period, offset = 0, account?: string): Promise<Flow> {
+    if (IS_DEMO) return normalizarFlow(await d(demo.demoFlow(period, offset, account), 300));
     const r = demo.rangoPeriodo(period, offset, new Date());
-    return call("GET", `/api/flow${qs({ period, ref: offset === 0 ? undefined : ymd(r.to), account })}`);
+    return normalizarFlow(await call<Flow>("GET", `/api/flow${qs({ period, ref: offset === 0 ? undefined : ymd(r.to), account })}`));
   },
 
   budgets(month: string): Promise<Budgets> {

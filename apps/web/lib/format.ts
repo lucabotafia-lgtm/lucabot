@@ -122,3 +122,8 @@ export function mensajePresupuesto(pct: number, used: number, limit: number): st
   if (pct >= 70) return "Baja el ritmo";
   return "Vas bien";
 }
+
+/** "1 movimiento" / "3 movimientos". Pasa el plural solo si no es sumar "s". */
+export function plural(n: number, singular: string, pluralForm?: string): string {
+  return `${n} ${n === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
+}

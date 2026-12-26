@@ -63,12 +63,11 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
         })}
         {todayPt && <circle cx={X(todayPt.day)} cy={Y(todayPt.libre_cents)} r="4.5" fill="var(--teal)" stroke="var(--panel)" strokeWidth="2" />}
         {todayPt && <text x={Math.min(X(todayPt.day) + 6, w - 90)} y={Math.max(12, Y(todayPt.libre_cents) - 9)} fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(libre)}</text>}
-        {note && <text x={w} y="12" textAnchor="end" fontSize="11" fill="var(--muted)">{note}</text>}
         <text x={X(0)} y={h} fontSize="11" fill="var(--muted)">1</text>
         <text x={X(days)} y={h} textAnchor="end" fontSize="11" fill="var(--muted)">{days}</text>
       </svg>
       <small className="muted" style={{ display: "block", marginTop: 2, fontSize: 12 }}>
-        Libre que te queda · ┄ a tu ritmo · gris: ritmo ideal · <span style={{ color: "var(--bad)" }}>●</span> días en rojo
+        Libre que te queda · ┄ a tu ritmo · gris: ritmo ideal · <span style={{ color: "var(--bad)" }}>●</span> días en rojo{note ? ` · ${note}` : ""}
       </small>
     </div>
   );

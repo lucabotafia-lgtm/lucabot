@@ -28,11 +28,16 @@ const CAPTURAS = [
   ["real-presupuestos-celular-claro", "/presupuestos", CEL],
 ];
 
+const TEMAS = ["claro", "oscuro"]; // cada captura sale en los dos temas: *-claro.png y *-oscuro.png
+
 const browser = await chromium.launch();
-for (const [nombre, ruta, vp] of CAPTURAS) {
-  const ctx = await browser.newContext({ ...vp, locale: "es-PE", timezoneId: "America/Lima", colorScheme: "light" });
+for (const [nombreBase, ruta, vp] of CAPTURAS) for (const tema of TEMAS) {
+  const nombre = nombreBase.replace(/-claro$/, `-${tema}`);
+  const ctx = await browser.newContext({ ...vp, locale: "es-PE", timezoneId: "America/Lima", colorScheme: tema === "oscuro" ? "dark" : "light" });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/entrar/dev?phone=${PHONE}`, { waitUntil: "networkidle" });
+  // El tema se fija como lo haría el usuario en Más › Configuración (data-theme vía localStorage).
+  await page.evaluate((t) => localStorage.setItem("lb_theme", t), tema);
   await page.goto(`${BASE}${ruta}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1500); // animaciones de entrada (curvas, anillos)
   if (vp.isMobile) {

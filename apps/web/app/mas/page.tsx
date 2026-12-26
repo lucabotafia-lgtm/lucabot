@@ -10,6 +10,8 @@ import { useTheme, type Theme } from "@/components/Theme";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 
+const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, "");
+
 const PRONTO: [string, string, string][] = [
   ["📋", "Reportes", "Resumen mensual y anual: en qué se fue la plata, comparado con meses anteriores."],
   ["💳", "Préstamos y tarjetas", "Cuotas, fechas de pago, cuánto te deben y cuánto debes, con aviso antes de vencer."],
@@ -189,7 +191,11 @@ function Config() {
         <div className="row"><span>WhatsApp</span><b>{data?.phone ?? "…"}</b></div>
         <div className="row"><span>Plan</span><span className="chip c-teal">{data?.plan ? data.plan[0]?.toUpperCase() + data.plan.slice(1) : "…"}</span></div>
         <div className="row"><span>Moneda · zona horaria</span><b>{data ? `${data.currency} · ${data.timezone}` : "…"}</b></div>
+        <div className="row"><span>Versión</span><b>beta 0.1 · 26 dic 2026</b></div>
         <p className="hint">Para cambiar tu nombre o número, escríbele a LucaBot por WhatsApp.</p>
+        {WA_NUMBER && (
+          <a className="btn sm ghost" style={{ marginTop: 10 }} href={`https://wa.me/${WA_NUMBER}`} target="_blank" rel="noopener noreferrer">💬 Escríbele a LucaBot por WhatsApp</a>
+        )}
       </div>
       <div className="card">
         <div className="lbl" style={{ marginBottom: 8 }}>Tema</div>
