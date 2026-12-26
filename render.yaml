@@ -16,8 +16,6 @@ services:
         value: production
       - key: NODE_VERSION
         value: 22.12.0
-      - key: PORT
-        value: 4000
       - key: DATABASE_URL
         sync: false
       - key: WEB_URL
