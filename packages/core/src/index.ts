@@ -7,3 +7,8 @@ export * from './services/summary.js';
 export * from './services/metas.js';
 export { seed, type SeedUser } from './seed.js';
 export * from './services/presupuesto.js';
+export * from './services/reportes.js';
+export * from './services/simulacion.js';
+export * from './services/patrimonio.js';
+export * from './services/asesor.js';
+export * from './services/diagnostico.js';

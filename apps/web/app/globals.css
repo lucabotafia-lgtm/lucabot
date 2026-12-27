@@ -310,3 +310,25 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .mt-sub { color: var(--muted); font-size: 12px; margin: 0 0 6px; }
 .mt-copy { white-space: pre-wrap; font-size: 13px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+/* ---------- Módulo reportes (Reportes, Patrimonio, Asesor IA, Diagnóstico) ---------- */
+.rp-tabs > button[aria-selected="true"] { background: var(--purple); color: #fff; border-color: var(--purple); }
+.rp-table th:first-child, .rp-table td:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.rp-table tbody tr.rp-sub td { color: var(--muted); font-size: 11px; background: var(--panel-2); }
+.rp-table tbody tr.rp-sub td:first-child { background: var(--panel-2); }
+.rp-table tbody tr.rp-total td { font-weight: 700; border-top: 2px solid var(--line); cursor: default; }
+.rp-table tbody tr.rp-total:hover { background: transparent; }
+.rp-heat-bad { background: var(--bad-s); color: var(--bad-t); border-radius: 6px; }
+.rp-heat-ok { background: var(--ok-s); color: var(--ok-t); border-radius: 6px; }
+.rp-grid3 { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rp-grid3-m { grid-template-columns: 1fr; }
+.rp-calc { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px dashed var(--line); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rp-path { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.rp-path.on { border-color: var(--teal); background: var(--teal-s); }
+.rp-chat { display: flex; flex-direction: column; gap: 8px; max-height: 52dvh; overflow: auto; padding: 2px; }
+.rp-bub { max-width: 86%; padding: 9px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.rp-bub.ai { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.rp-bub.me { align-self: flex-end; background: var(--teal); color: #fff; border-bottom-right-radius: 4px; }
+.rp-steps { display: flex; gap: 4px; margin: 8px 0 4px; }
+.rp-steps i { flex: 1; height: 4px; border-radius: 99px; background: var(--line); }
+.rp-steps i.on { background: var(--teal); }
+.rp-steps i.cur { background: var(--purple); }

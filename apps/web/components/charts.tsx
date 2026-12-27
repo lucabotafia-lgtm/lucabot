@@ -79,7 +79,7 @@ export type Bar = { label: string; value: number; value2?: number; goal?: number
 
 export function Bars({ bars, h = 180, fmt = (v: number) => num(v), legend, goalLabel, overlay, unit = "S/." }: {
   bars: Bar[]; h?: number; fmt?: (v: number) => string; legend?: { color: string; text: string }[]; goalLabel?: string;
-  overlay?: { pts: number[]; color: string; label: string }; unit?: string;
+  overlay?: { pts: number[]; color: string; label: string; dashedFrom?: number }; unit?: string;
 }) {
   const [ref, w] = useWidth();
   const padL = 40, padB = 24, padT = 16;
@@ -116,12 +116,18 @@ export function Bars({ bars, h = 180, fmt = (v: number) => num(v), legend, goalL
             </g>
           );
         })}
-        {overlay && overlay.pts.length > 1 && (
-          <path
-            d={overlay.pts.map((v, i) => `${i ? "L" : "M"}${padL + slot * i + slot / 2},${Y(v)}`).join(" ")}
-            stroke={overlay.color} strokeWidth="2.5" fill="none" strokeLinecap="round" opacity={drawn ? 1 : 0} style={{ transition: "opacity .5s .5s" }}
-          />
-        )}
+        {overlay && overlay.pts.length > 1 && (() => {
+          // desde `dashedFrom` la línea va punteada (forecast); el índice se incluye en ambos tramos para que no haya salto
+          const cut = overlay.dashedFrom ?? overlay.pts.length;
+          const d = (pts: number[], off: number) => pts.map((v, i) => `${i ? "L" : "M"}${padL + slot * (i + off) + slot / 2},${Y(v)}`).join(" ");
+          return (
+            <>
+              <path d={d(overlay.pts.slice(0, cut + 1), 0)} stroke={overlay.color} strokeWidth="2.5" fill="none" strokeLinecap="round" opacity={drawn ? 1 : 0} style={{ transition: "opacity .5s .5s" }} />
+              {cut < overlay.pts.length - 1 && <path d={d(overlay.pts.slice(cut), cut)} stroke={overlay.color} strokeWidth="2.5" strokeDasharray="5 4" fill="none" strokeLinecap="round" opacity={drawn ? 0.8 : 0} style={{ transition: "opacity .5s .7s" }} />}
+              {overlay.pts.map((v, i) => <circle key={i} cx={padL + slot * i + slot / 2} cy={Y(v)} r="3" fill={i >= cut && i > 0 ? "var(--panel)" : overlay.color} stroke={overlay.color} strokeWidth="1.5" opacity={drawn ? 1 : 0} />)}
+            </>
+          );
+        })()}
       </svg>
       {(legend || goalLabel || overlay) && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
@@ -187,5 +193,35 @@ export function DayTimeline({ items, goal }: { items: { time: string; label: str
         );
       })}
     </svg></div>
+  );
+}
+
+/* ---------- Rueda (radar) de 8 áreas: diagnóstico "Tu salud financiera" ---------- */
+
+export function Radar({ axes, values, previous, size = 240, max = 100 }: {
+  axes: { key: string; name: string; emoji: string }[]; values: Record<string, number>; previous?: Record<string, number> | null; size?: number; max?: number;
+}) {
+  const cx = 150, cy = 125, R = 80;
+  const n = axes.length || 1;
+  const pt = (i: number, r: number): [number, number] => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const poly = (vals: Record<string, number>) => axes.map((ax, i) => pt(i, (Math.max(0, Math.min(max, vals[ax.key] ?? 0)) / max) * R).join(",")).join(" ");
+  const drawn = useDrawn();
+  return (
+    <svg viewBox="0 0 300 250" width={size} height={(size * 250) / 300} role="img" aria-label="Rueda financiera de 8 áreas" style={{ maxWidth: "100%", height: "auto" }}>
+      {[0.25, 0.5, 0.75, 1].map((f) => <polygon key={f} points={axes.map((_, i) => pt(i, R * f).join(",")).join(" ")} fill="none" stroke="var(--line)" strokeWidth="1" />)}
+      {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--line)" />; })}
+      {previous && <polygon points={poly(previous)} fill="none" stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="4 3" opacity={drawn ? 0.8 : 0} style={{ transition: "opacity .6s" }} />}
+      <polygon points={drawn ? poly(values) : axes.map((_, i) => pt(i, 0).join(",")).join(" ")} fill="var(--teal)" fillOpacity="0.22" stroke="var(--teal)" strokeWidth="2.5" style={{ transition: "all .8s cubic-bezier(.2,.8,.2,1)" }} />
+      {axes.map((ax, i) => { const [x, y] = pt(i, (Math.max(0, Math.min(max, values[ax.key] ?? 0)) / max) * R); return <circle key={ax.key} cx={x} cy={y} r="3.5" fill="var(--teal-d)" opacity={drawn ? 1 : 0} />; })}
+      {axes.map((ax, i) => {
+        const [x, y] = pt(i, R + 20);
+        const anchor = Math.abs(x - cx) < 6 ? "middle" : x > cx ? "start" : "end";
+        return (
+          <text key={ax.key} x={x} y={y} textAnchor={anchor} fontSize="10" fill="var(--muted)" dominantBaseline="middle">
+            <tspan>{ax.emoji} </tspan><tspan fontWeight="600" fill="var(--fg)">{values[ax.key] ?? 0}</tspan>
+          </text>
+        );
+      })}
+    </svg>
   );
 }
