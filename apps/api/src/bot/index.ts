@@ -62,6 +62,16 @@ export class Bot {
 
   // ---------- entrada ----------
   async handle(msg: IncomingMessage): Promise<void> {
+    try {
+      await this.handleInner(msg);
+    } catch (e) {
+      // Falla antes de tener contexto (BD caída, usuario no cargado): se avisa al usuario sin depender de la BD y no se tumba el webhook.
+      this.d.log.error({ err: (e as Error).message, stack: (e as Error).stack?.split('\n').slice(0, 3), wa_id: msg.id }, 'error antes de procesar el mensaje');
+      try { await this.d.transport.send(msg.phone, { text: 'Tuve un problema por un momento. Vuelve a mandarme tu mensaje en un ratito 🙏' }); } catch { /* sin salida posible */ }
+    }
+  }
+
+  private async handleInner(msg: IncomingMessage): Promise<void> {
     const { db, log } = this.d;
     if (await wasWaMessageProcessed(db, msg.id)) {
       log.info({ wa_id: msg.id }, 'mensaje repetido, se ignora');

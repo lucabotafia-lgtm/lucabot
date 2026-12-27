@@ -57,6 +57,10 @@ export class MetaTransport implements Transport {
       await new Promise((res) => setTimeout(res, 1500));
       r = await fetchJson(`${GRAPH}/${this.env.WA_PHONE_NUMBER_ID}/messages`, { method: 'POST', headers: this.headers(), body: payload });
     }
+    if (r.status === 401) {
+      // Token vencido o revocado: sin él LucaBot queda mudo. Log destacado para que se vea de frente en Render.
+      console.error('[ALERTA] Meta respondió 401: el WA_ACCESS_TOKEN venció o fue revocado. Genera uno nuevo (usuario del sistema) y reemplázalo en Render.');
+    }
     if (!r.ok) throw new Error(`Meta respondió ${r.status}: ${JSON.stringify(r.json).slice(0, 300)}`);
     const id = (r.json as { messages?: { id: string }[] })?.messages?.[0]?.id;
     return { provider_id: id };

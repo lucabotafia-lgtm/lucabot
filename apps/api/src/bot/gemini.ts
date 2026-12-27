@@ -55,7 +55,11 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
         let res: { text?: string };
         try { res = await call(); }
         catch (e1) {
-          log.warn({ err: (e1 as Error).message, ms: Date.now() - t0, image: !!input.image }, 'gemini: primer intento falló, reintento');
+          // Reintento solo cuando vale la pena: timeout, 5xx o 429. Un 400/404 (modelo retirado, clave mala) falla igual la segunda vez.
+          const m = (e1 as Error).message ?? '';
+          const retriable = /timeout|429|5\d\d|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|fetch failed|ECONNRESET/i.test(m);
+          if (!retriable) throw e1;
+          log.warn({ err: m, ms: Date.now() - t0, image: !!input.image }, 'gemini: primer intento falló, reintento');
           res = await call();
         }
         (log.info ?? log.warn).call(log, { ms: Date.now() - t0, image: !!input.image, model }, 'gemini: respondió');
