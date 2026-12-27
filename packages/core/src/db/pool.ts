@@ -20,6 +20,8 @@ export function getPool(connectionString = process.env.DATABASE_URL): pg.Pool {
     max: 10,
     ssl: connectionString.includes('supabase.co') || connectionString.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined
   });
+  // Un cliente ocioso que se cae (Supabase cierra conexiones) emite 'error'; sin este guardián Node mata el proceso
+  pool.on('error', (e) => console.error('[pg pool] conexión ociosa falló:', e.message));
   return pool;
 }
 

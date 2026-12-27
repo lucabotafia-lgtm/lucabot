@@ -12,6 +12,7 @@ interface MetaMessage {
   text?: { body: string };
   image?: { id: string; mime_type?: string; caption?: string; _data?: string };
   audio?: { id: string; mime_type?: string };
+  document?: { id: string; mime_type?: string; caption?: string; filename?: string };
   interactive?: { type: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string; description?: string } };
   button?: { payload: string; text: string };
 }
@@ -30,12 +31,14 @@ export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'
       };
       for (const m of v.messages) {
         if (!m || typeof m !== 'object' || !m.id || (!m.from && !m.from_user_id)) continue; // eventos sin remitente: se ignoran
+        if (m.type === 'reaction' || m.type === 'system' || m.type === 'request_welcome') continue; // reacciones y avisos: no se responden
         // Con nombre de usuario de WhatsApp, Meta no manda el número: la dirección es el BSUID y se responde con `recipient`
         const phone = m.from ? normalizePhone(m.from) : m.from_user_id!;
         const base = { id: m.id, phone, waUserId: m.from_user_id, profileName: nameOf(m), timestamp: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), channel, raw: m } as const;
         if (m.type === 'text' && m.text) out.push({ ...base, kind: 'text', text: m.text.body });
         else if (m.type === 'image' && m.image) out.push({ ...base, kind: 'image', text: m.image.caption, image: { id: m.image.id, mime: m.image.mime_type ?? 'image/jpeg', caption: m.image.caption, data: m.image._data } });
         else if (m.type === 'audio') out.push({ ...base, kind: 'audio' });
+        else if (m.type === 'document' && m.document && /^image\//.test(m.document.mime_type ?? '')) out.push({ ...base, kind: 'image', text: m.document.caption, image: { id: m.document.id, mime: m.document.mime_type ?? 'image/jpeg', caption: m.document.caption } });
         else if (m.type === 'interactive' && m.interactive) {
           const r = m.interactive.button_reply ?? m.interactive.list_reply;
           if (r) out.push({ ...base, kind: 'interactive', button: { id: r.id, title: r.title }, text: r.title });

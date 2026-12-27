@@ -14,6 +14,7 @@ export interface OnboardingState {
   step: OnboardingStep;
   known?: boolean;                   // ya sabemos su nombre (pre-registrado)
   picked?: string[];                 // claves de BANKS elegidas en "cuentas"
+  extra?: string[];                  // cuentas escritas a mano fuera del catálogo (Banco de la Nación, cajas…)
   saldos?: { id: string; name: string }[]; // cuentas pendientes de saldo (en orden)
   i?: number;                        // índice de la cuenta que se está preguntando
 }
@@ -80,11 +81,14 @@ export function montoMessage(variable: boolean, prefix?: string): OutMessage {
 }
 
 /** Lista de cuentas: las que faltan por elegir + "Listo". Se repite hasta que diga Listo. */
-export function cuentasMessage(picked: string[] = [], prefix?: string): OutMessage {
+export function cuentasMessage(picked: string[] = [], prefix?: string, extra: string[] = []): OutMessage {
   const rows: ListRow[] = BANKS.filter((b) => !picked.includes(b.key)).map((b) => ({ id: `ob:cuentas:${b.key}`, title: b.make().name, description: b.key === 'ahorro' ? 'Cuenta para guardar (no cuenta como Disponible)' : undefined }));
-  if (picked.length) rows.push({ id: 'ob:cuentas:listo', title: '✅ Listo, ya están todas' });
-  const tienes = picked.length ? `Tienes: ${picked.map((k) => bankByKey(k)?.make().name).filter(Boolean).join(', ')}.\n` : '';
-  const text = picked.length
+  rows.push({ id: 'ob:cuentas:otra', title: '➕ Otra (escribir)', description: 'Banco de la Nación, Mibanco, cajas, otra billetera' });
+  const has = picked.length + extra.length > 0;
+  if (has) rows.push({ id: 'ob:cuentas:listo', title: '✅ Listo, ya están todas' });
+  const names = [...picked.map((k) => bankByKey(k)?.make().name).filter(Boolean), ...extra];
+  const tienes = has ? `Tienes: ${names.join(', ')}.\n` : '';
+  const text = has
     ? `${prefix ? prefix + '\n' : ''}${tienes}¿Alguna más? Elige otra de la lista o toca *Listo*.`
     : `${prefix ? prefix + '\n' : ''}¿Dónde guardas tu plata? Elige una por una de la lista (puedes poner varias) o escríbelas juntas: "Yape, BCP y efectivo".`;
   return { text, list: { button: 'Elegir cuenta', rows: rows.slice(0, 10) } };
@@ -238,13 +242,22 @@ async function advance(a: Advance): Promise<OutMessage> {
     const picked = [...(st.picked ?? [])];
     const done = (isBtn('cuentas') && btn[2] === 'listo') || /^(listo|ya|ya esta|ya están|ya estan|nada mas|nada más|eso es todo|esas|solo esas)$/.test(t);
     if (!done) {
+      if (isBtn('cuentas') && btn[2] === 'otra') return { text: 'Escríbeme el nombre de esa cuenta tal como la conoces, por ejemplo "Banco de la Nación", "Mibanco" o "Caja Arequipa".' };
+      if (DESPUES.test(t) && !picked.length) { picked.push('efectivo'); }
       const add = isBtn('cuentas') ? [bankByKey(btn[2])].filter(Boolean) as BankDef[] : banksInText(text);
-      if (!add.length) return cuentasMessage(picked, 'No reconocí ninguna cuenta. Elige de la lista o escribe por ejemplo "Yape y BCP".');
+      if (!add.length && !DESPUES.test(t)) {
+        // texto libre con nombre de banco/caja que no está en la lista: se crea como débito con ese nombre
+        const custom = text.trim().replace(/^(en |el |la |mi |tengo |uso )+/i, '').slice(0, 40);
+        if (!custom || custom.length < 3 || /\d{3,}/.test(custom) || GREETING.test(t)) return cuentasMessage(picked, 'No reconocí ninguna cuenta. Elige de la lista, toca *Otra* o escribe por ejemplo "Yape y BCP".');
+        const extra = [...(st.extra ?? []), custom];
+        await save({ step: 'cuentas', picked, extra });
+        return cuentasMessage(picked, `✅ Anoté ${custom}.`, extra);
+      }
       for (const b of add) if (!picked.includes(b.key)) picked.push(b.key);
       const all = BANKS.every((b) => picked.includes(b.key));
       if (!all) { await save({ step: 'cuentas', picked }); return cuentasMessage(picked); }
     }
-    if (!picked.length) return cuentasMessage(picked, 'Necesito al menos una cuenta para empezar.');
+    if (!picked.length && !(st.extra ?? []).length) return cuentasMessage(picked, 'Necesito al menos una cuenta para empezar. Si no usas bancos, elige *Efectivo*.');
     // crear cuentas y pasar a saldos
     const existing = await listAccounts(db, user.id);
     const created: Account[] = [];
@@ -254,6 +267,10 @@ async function advance(a: Advance): Promise<OutMessage> {
       const def = b.make();
       const prev = existing.find((x) => norm(x.name) === norm(def.name));
       created.push(prev ?? (await createAccount(db, user.id, { ...def, sort_order: order++ })));
+    }
+    for (const name of st.extra ?? []) {
+      const prev = existing.find((x) => norm(x.name) === norm(name));
+      created.push(prev ?? (await createAccount(db, user.id, { name, bank: name, type: 'debito', kind: 'gastar', sort_order: order++ })));
     }
     const saldos = created.map((c) => ({ id: c.id, name: c.name }));
     await save({ step: 'saldos', saldos, i: 0 });
@@ -281,7 +298,7 @@ async function advance(a: Advance): Promise<OutMessage> {
   }
 
   // compromisos
-  if (isBtn('comp') || /^(ninguno|ninguna|no|no tengo|nada)$/.test(t) || DESPUES.test(t)) {
+  if (isBtn('comp') || /^(no|nop|nel|ninguno|ninguna|nada|no tengo|todav[ií]a no|aun no|aún no)\b/.test(t) || DESPUES.test(t)) {
     await finish();
     const r = await resumenInicial(db, user, a.now);
     const nota = btn[2] === 'despues' || DESPUES.test(t) ? 'Ok. Cuando quieras, agrégalos desde la web (Más › Compromisos) o escríbeme "alquiler 1400 el 21".\n' : '';
