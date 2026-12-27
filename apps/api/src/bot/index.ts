@@ -12,6 +12,7 @@ import { NOVEDADES } from './novedades.js';
 import type { Env } from '../env.js';
 import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types.js';
 import { optionsOf } from '../wa/types.js';
+import { isBsuid } from '../wa/inbound.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm } from './rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';

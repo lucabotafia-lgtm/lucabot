@@ -109,7 +109,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
             {cats && catsF.length === 0 && <small className="muted">Ninguna coincide con "{q}".</small>}
           </div>
           {!q && selectedRoot && (selectedRoot.children?.length ?? 0) > 0 && (
-            <><div className="lbl" style={{ marginTop: 10, marginBottom: 4 }}>Subcategoría de {selectedRoot.name}</div>
+            <><div className="lbl" style={{ marginTop: 10, marginBottom: 4 }}>Subcategoría</div>
             <div className="chips sub" style={{ marginTop: 0 }}>
               <button aria-pressed={catId === selectedRoot.id} onClick={() => setCatId(selectedRoot.id)}>{selectedRoot.emoji} {selectedRoot.name} en general</button>
               {selectedRoot.children!.map((k) => <button key={k.id} aria-pressed={catId === k.id} onClick={() => setCatId(k.id)}>{k.emoji} {k.name}</button>)}

@@ -290,7 +290,7 @@ describe('acceso y webhooks', () => {
     expect(second.statusCode).toBe(200);
     await settle(signed);
     const last = tr.sent.at(-1)!;
-    expect(last.phone).toBe(BSUID);
+    expect(last.phone).toBe(BRENDA); // conocemos su número: se responde al número (la lista de permitidos de Meta es por teléfono)
     expect(last.msg.text).toMatch(/Soy \*LucaBot\*/);
     await signed.close();
   });
