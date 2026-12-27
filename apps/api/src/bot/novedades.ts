@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.5 · 27 dic 2026*',
+  '· Categorías tuyas: en la web (Más › Categorías) creas, editas, ocultas y ordenas; por chat: "nueva categoría Gym" o "nueva categoría Croquetas bajo Mascotas". /categorias las lista.',
+  '· Reglas aprendidas: ves y cambias qué comercio va a qué categoría.',
+  '· Cuentas: pantalla propia con inicial de color por banco, varias cuentas del mismo banco ("bcp sueldo", "bcp ahorro") y Yape o Plin ligados a tu débito para no ver el saldo dos veces.',
+  '',
   '*v0.4 · 27 dic 2026*',
   '· Registro nuevo: perfil para arrancar (Estudiante, Familia, Profesional), presupuesto 50/30/20 propuesto con tus números y meta principal.',
   '· Si aún no tienes presupuesto, el Home te lo ofrece en 1 minuto.',

@@ -26,7 +26,8 @@ export default function Mas() {
   const [tab, setTab] = useState<"compromisos" | "cuentas" | "metas" | "config">("compromisos");
   useEffect(() => {
     const h = (window.location.hash.replace("#", "") || "compromisos") as typeof tab;
-    if (["compromisos", "cuentas", "metas", "config"].includes(h)) setTab(h);
+    if (h === "cuentas") { window.location.replace("/cuentas"); return; } // la pestaña vieja vive ahora en /cuentas (módulo cuentas)
+    if (["compromisos", "metas", "config"].includes(h)) setTab(h);
   }, []);
   const go = (t: typeof tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
 
@@ -34,14 +35,14 @@ export default function Mas() {
     <div className="fade-up">
       <PageTitle>Más</PageTitle>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
-        {([["compromisos", "📅 Compromisos"], ["cuentas", "🏦 Cuentas"], ["metas", "🏁 Metas"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
+        {([["compromisos", "📅 Compromisos"], ["metas", "🏁 Metas"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{t}</button>
         ))}
+        <Link href="/cuentas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏦 Cuentas ›</Link>
         <Link href="/presupuestos" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🎯 Presupuestos ›</Link>
       </div>
 
       {tab === "compromisos" && <Compromisos />}
-      {tab === "cuentas" && <Cuentas />}
       {tab === "metas" && <Metas />}
       {tab === "config" && <Config />}
 
@@ -134,97 +135,6 @@ function Compromisos() {
             <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => setSel(null)}>Todavía no</button>
           </>
         )}
-      </Sheet>
-      <Toast msg={toast} />
-    </div>
-  );
-}
-
-function Cuentas() {
-  const { data, loading, error, refetch } = useQuery(() => api.accounts(), []);
-  const [sel, setSel] = useState<Account | null>(null);
-  const [nuevo, setNuevo] = useState(false);
-  const [monto, setMonto] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [tipo, setTipo] = useState<Account["type"]>("billetera");
-  const [busy, setBusy] = useState(false);
-  const [toast, show] = useToast();
-  if (error) return <ErrorCard msg={error} retry={refetch} />;
-  if (loading || !data) return <SkCard lines={4} />;
-  const gastar = data.items.filter((a) => a.purpose === "gastar" && a.type !== "credito");
-  const guardar = data.items.filter((a) => a.purpose === "guardar");
-  const credito = data.items.filter((a) => a.type === "credito");
-  const sum = (xs: typeof data.items) => xs.reduce((s, a) => s + a.balance_cents, 0);
-  const abrir = (a: Account) => { setSel(a); setMonto((a.balance_cents / 100).toFixed(2).replace(/\.00$/, "")); };
-  const guardarSaldo = async () => {
-    if (!sel) return;
-    const n = Number(monto.replace(",", "."));
-    if (!Number.isFinite(n)) { show("Escribe un monto válido"); return; }
-    setBusy(true);
-    try { await api.setAccountBalance(sel, Math.round(n * 100)); show(`✅ ${sel.name}: ${soles(Math.round(n * 100))}`); setSel(null); refetch(); }
-    catch (e) { show((e as Error).message || "No se pudo guardar"); }
-    finally { setBusy(false); }
-  };
-  const crear = async () => {
-    const name = nombre.trim();
-    if (name.length < 2) { show("Ponle un nombre a la cuenta"); return; }
-    const n = Number(monto.replace(",", ".")) || 0;
-    setBusy(true);
-    try {
-      await api.createAccount({ name, purpose: tipo === "ahorro" || tipo === "inversion" ? "guardar" : "gastar", type: tipo, opening_balance_cents: Math.round(n * 100) });
-      show(`✅ Creé ${name}`); setNuevo(false); setNombre(""); setMonto(""); refetch();
-    } catch (e) { show((e as Error).message || "No se pudo crear"); } finally { setBusy(false); }
-  };
-  const Bloque = ({ t, xs, chip }: { t: string; xs: typeof data.items; chip: string }) => xs.length ? (
-    <div className="card" style={{ marginBottom: 10 }}>
-      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{t}</span><b className="tnum">{soles(sum(xs))}</b></div>
-      {xs.map((a) => (
-        <div className="row" key={a.id} style={{ cursor: "pointer" }} onClick={() => abrir(a)} role="button" aria-label={`Ajustar saldo de ${a.name}`}>
-          <span>{a.emoji} {a.name}{a.bank && a.bank !== a.name ? <small className="muted"> · {a.bank}</small> : null} <span className={`chip ${chip}`} style={{ marginLeft: 4 }}>{a.type === "credito" ? "crédito" : a.purpose}</span></span>
-          <span className={`amt ${a.balance_cents < 0 ? "neg" : ""}`}>{a.balance_cents < 0 ? `debes ${soles(-a.balance_cents)}` : soles(a.balance_cents)} <small className="muted">✎</small></span>
-        </div>
-      ))}
-    </div>
-  ) : null;
-  return (
-    <div id="cuentas">
-      {data.items.length === 0 ? <Empty emoji="🏦" title="Aún no tienes cuentas" example="Ej.: Yape, Débito BCP, Efectivo. Dile a LucaBot “tengo 230 en yape” o agrégala aquí." /> : (
-        <>
-          <Bloque t="Para gastar · Disponible" xs={gastar} chip="c-teal" />
-          <Bloque t="Para guardar · Ahorrado" xs={guardar} chip="c-pur" />
-          <Bloque t="Tarjetas de crédito" xs={credito} chip="c-warn" />
-          <p className="hint">Toca una cuenta para corregir su saldo de hoy. Disponible + Ahorrado = tu Total; la tarjeta de crédito no suma.</p>
-        </>
-      )}
-      <button className="btn block ghost" onClick={() => { setNuevo(true); setMonto(""); }}>+ Agregar cuenta</button>
-      <Sheet open={!!sel} onClose={() => setSel(null)} title="Saldo de hoy">
-        {sel && (
-          <>
-            <div className="card" style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 30 }}>{sel.emoji}</div>
-              <b>{sel.name}</b>
-              <div className="hint">¿Cuánto tienes ahí ahora mismo? LucaBot ajusta el saldo sin tocar tus movimientos.</div>
-            </div>
-            <label className="lbl" style={{ display: "block", marginTop: 12 }}>Saldo (S/.)</label>
-            <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
-            <button className="btn block" style={{ marginTop: 12 }} onClick={guardarSaldo} disabled={busy}>{busy ? "Guardando…" : "Guardar saldo"}</button>
-          </>
-        )}
-      </Sheet>
-      <Sheet open={nuevo} onClose={() => setNuevo(false)} title="Nueva cuenta">
-        <label className="lbl" style={{ display: "block" }}>Nombre</label>
-        <input className="field" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Yape, Débito BCP, Ahorro Interbank" autoFocus />
-        <label className="lbl" style={{ display: "block", marginTop: 10 }}>Tipo</label>
-        <select className="field" value={tipo} onChange={(e) => setTipo(e.target.value as Account["type"])}>
-          <option value="billetera">Billetera (Yape, Plin)</option>
-          <option value="debito">Débito</option>
-          <option value="efectivo">Efectivo</option>
-          <option value="ahorro">Ahorro (para guardar)</option>
-          <option value="credito">Tarjeta de crédito</option>
-        </select>
-        <label className="lbl" style={{ display: "block", marginTop: 10 }}>Saldo de hoy (S/.)</label>
-        <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" />
-        <button className="btn block" style={{ marginTop: 12 }} onClick={crear} disabled={busy}>{busy ? "Creando…" : "Crear cuenta"}</button>
       </Sheet>
       <Toast msg={toast} />
     </div>

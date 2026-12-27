@@ -185,9 +185,9 @@ function PlataCard({ h }: { h: Home }) {
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-        <Link href="/mas#cuentas" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
+        <Link href="/cuentas" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
         <Link href="/mas#metas" className="tile"><small>💎 Ahorrado</small><b className="tnum"><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>en metas</small></Link>
-        <Link href="/mas#cuentas" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>disponible + ahorrado</small></Link>
+        <Link href="/cuentas" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>disponible + ahorrado</small></Link>
       </div>
     </div>
   );
