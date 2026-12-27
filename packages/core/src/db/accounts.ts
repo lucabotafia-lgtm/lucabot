@@ -2,25 +2,49 @@ import type { Db } from './pool.js';
 import { one, many } from './pool.js';
 import type { Account, AccountKind, AccountType } from '../types.js';
 
-// balance = apertura + ingresos − gastos − transferencias salientes + transferencias entrantes (confirmadas y por clasificar; las por confirmar no mueven saldo)
-const BALANCE_SQL = `
+// saldo propio = apertura + ingresos − gastos − transferencias salientes + transferencias entrantes (confirmadas y por clasificar; las por confirmar no mueven saldo)
+const OWN_BALANCE_SQL = `
   a.opening_balance_cents
   + coalesce((select sum(case when t.type = 'ingreso' then t.amount_home_cents
                               when t.type = 'gasto' then -t.amount_home_cents
                               when t.type = 'transferencia' then -t.amount_home_cents end)
               from transactions t where t.account_id = a.id and t.user_id = a.user_id and t.status in ('confirmada', 'por_clasificar')), 0)
   + coalesce((select sum(t.amount_home_cents) from transactions t where t.to_account_id = a.id and t.user_id = a.user_id and t.type = 'transferencia' and t.status in ('confirmada', 'por_clasificar')), 0)
-  as balance_cents`;
+  as own_balance_cents`;
 
 const SELECT = `select a.id, a.user_id, a.name, a.bank, a.kind, a.type, a.currency, a.opening_balance_cents, a.credit_cut_day, a.credit_pay_day,
-  a.credit_limit_cents, a.last4, a.is_active, a.sort_order, ${BALANCE_SQL} from accounts a`;
+  a.credit_limit_cents, a.last4, a.is_active, a.sort_order, a.linked_to, ${OWN_BALANCE_SQL} from accounts a`;
+
+type AccountRow = Omit<Account, 'balance_cents'> & { own_balance_cents: number };
+
+/**
+ * Cuentas ligadas (Yape → Débito BCP): la madre suma los movimientos de sus hijas (la apertura de la hija no cuenta:
+ * es la misma plata) y cada hija muestra el saldo de la madre. Una cuenta sin ligar conserva su saldo propio.
+ */
+export function resolveLinkedBalances(rows: AccountRow[]): Account[] {
+  const own = new Map(rows.map((r) => [r.id, Number(r.own_balance_cents)]));
+  const motherOf = (r: { linked_to: string | null }) => (r.linked_to && own.has(r.linked_to) ? r.linked_to : null);
+  const group = new Map<string, number>();
+  for (const r of rows) {
+    const m = motherOf(r);
+    if (!m) { group.set(r.id, (group.get(r.id) ?? 0) + own.get(r.id)!); continue; }
+    group.set(m, (group.get(m) ?? 0) + own.get(r.id)! - Number(r.opening_balance_cents));
+  }
+  return rows.map(({ own_balance_cents: _o, ...r }) => ({ ...r, linked_to: motherOf(r), balance_cents: group.get(motherOf(r) ?? r.id) ?? 0 }));
+}
+
+async function allAccounts(db: Db, userId: string): Promise<Account[]> {
+  const rows = await many<AccountRow>(db, `${SELECT} where a.user_id = $1 order by a.sort_order, a.created_at`, [userId]);
+  return resolveLinkedBalances(rows);
+}
 
 export async function listAccounts(db: Db, userId: string, includeInactive = false): Promise<Account[]> {
-  return many<Account>(db, `${SELECT} where a.user_id = $1 ${includeInactive ? '' : 'and a.is_active'} order by a.sort_order, a.created_at`, [userId]);
+  const all = await allAccounts(db, userId);
+  return includeInactive ? all : all.filter((a) => a.is_active);
 }
 
 export async function findAccount(db: Db, userId: string, id: string): Promise<Account | null> {
-  return one<Account>(db, `${SELECT} where a.user_id = $1 and a.id = $2`, [userId, id]);
+  return (await allAccounts(db, userId)).find((a) => a.id === id) ?? null;
 }
 
 export interface NewAccount {
@@ -35,14 +59,15 @@ export interface NewAccount {
   credit_limit_cents?: number | null;
   last4?: string | null;
   sort_order?: number;
+  linked_to?: string | null;
 }
 
 export async function createAccount(db: Db, userId: string, a: NewAccount): Promise<Account> {
   const r = await one<{ id: string }>(
     db,
-    `insert into accounts (user_id, name, bank, kind, type, currency, opening_balance_cents, credit_cut_day, credit_pay_day, credit_limit_cents, last4, sort_order)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
-    [userId, a.name, a.bank ?? null, a.kind, a.type, a.currency ?? 'PEN', a.opening_balance_cents ?? 0, a.credit_cut_day ?? null, a.credit_pay_day ?? null, a.credit_limit_cents ?? null, a.last4 ?? null, a.sort_order ?? 0]
+    `insert into accounts (user_id, name, bank, kind, type, currency, opening_balance_cents, credit_cut_day, credit_pay_day, credit_limit_cents, last4, sort_order, linked_to)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+    [userId, a.name, a.bank ?? null, a.kind, a.type, a.currency ?? 'PEN', a.opening_balance_cents ?? 0, a.credit_cut_day ?? null, a.credit_pay_day ?? null, a.credit_limit_cents ?? null, a.last4 ?? null, a.sort_order ?? 0, a.linked_to ?? null]
   );
   return (await findAccount(db, userId, r!.id))!;
 }
@@ -52,7 +77,7 @@ export type AccountPatch = Partial<NewAccount> & { is_active?: boolean };
 export async function updateAccount(db: Db, userId: string, id: string, p: AccountPatch): Promise<Account | null> {
   const fields: string[] = [];
   const vals: unknown[] = [];
-  const allowed: (keyof AccountPatch)[] = ['name', 'bank', 'kind', 'type', 'currency', 'opening_balance_cents', 'credit_cut_day', 'credit_pay_day', 'credit_limit_cents', 'last4', 'sort_order', 'is_active'];
+  const allowed: (keyof AccountPatch)[] = ['name', 'bank', 'kind', 'type', 'currency', 'opening_balance_cents', 'credit_cut_day', 'credit_pay_day', 'credit_limit_cents', 'last4', 'sort_order', 'is_active', 'linked_to'];
   for (const k of allowed) {
     if (p[k] !== undefined) {
       vals.push(p[k]);
@@ -89,6 +114,9 @@ export function matchAccount(accounts: Account[], hint: string | null | undefine
   if (byName) return byName;
   const byBank = active.find((a) => a.bank && normalizeText(a.bank) === h);
   if (byBank) return byBank;
+  // varias cuentas del mismo banco con nombres distintos ("BCP sueldo", "BCP ahorro"): gana la que más palabras de la pista comparte
+  const scored = scoreByWords(active, h);
+  if (scored) return scored;
   if (/tarjeta|credito|tc\b/.test(h)) return active.find((a) => a.type === 'credito') ?? null;
   if (/efectivo|cash|plata/.test(h)) return active.find((a) => a.type === 'efectivo') ?? null;
   if (/debito/.test(h)) return active.find((a) => a.type === 'debito') ?? null;
@@ -101,4 +129,23 @@ export function matchAccount(accounts: Account[], hint: string | null | undefine
     if (hit) return hit;
   }
   return null;
+}
+
+const STOP = new Set(['con', 'la', 'el', 'los', 'las', 'mi', 'de', 'del', 'en', 'desde', 'por', 'cuenta', 'tarjeta']);
+
+/** Mejor cuenta por palabras compartidas entre la pista y el nombre o banco; null si hay empate o ninguna coincide */
+function scoreByWords(accounts: Account[], h: string): Account | null {
+  const words = h.split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w));
+  if (!words.length) return null;
+  let best: Account | null = null;
+  let bestScore = 0;
+  let tie = false;
+  for (const a of accounts) {
+    const nameWords = normalizeText(a.name).split(/\s+/);
+    const bank = a.bank ? normalizeText(a.bank) : '';
+    const score = words.filter((w) => nameWords.includes(w) || (bank && bank === w)).length;
+    if (score > bestScore) { best = a; bestScore = score; tie = false; }
+    else if (score === bestScore && score > 0) tie = true;
+  }
+  return bestScore > 0 && !tie ? best : null;
 }

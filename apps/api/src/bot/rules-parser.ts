@@ -44,9 +44,19 @@ function titleCase(s: string): string {
   return words.join(' ');
 }
 
+// Módulo cuentas: nombres de cuentas del usuario ("BCP sueldo", "BCP ahorro") para que "con bcp sueldo" se entienda entero.
+// parseByRules los recibe por llamada; se guardan aquí mientras dura esa llamada (el parser es síncrono).
+let userAccountRe: RegExp | null = null;
+function accountNamesRe(names: string[]): RegExp | null {
+  const alts = [...new Set(names.map((n) => norm(stripSymbols(n))).filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return alts.length ? new RegExp(`\\b(?:con|en|desde|por|de)\\s+(?:la\\s+|el\\s+|mi\\s+)?(${alts.join('|')})\\b`, 'g') : null;
+}
+
 function extractAccount(s: string): { rest: string; hint: string | null } {
   let hint: string | null = null;
-  const rest = s.replace(ACCOUNT_RE, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
+  let rest = s;
+  if (userAccountRe) rest = rest.replace(userAccountRe, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
+  rest = rest.replace(ACCOUNT_RE, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
   // "tarjeta 50" o "yape 20" al inicio sin preposición no se toca (podría ser comercio)
   return { rest: rest.replace(/\s+/g, ' ').trim(), hint };
 }
@@ -105,7 +115,12 @@ function expenseItem(segment: string, sharedAccount: string | null, sharedDate: 
   };
 }
 
-export function parseByRules(input: string): Understanding {
+export function parseByRules(input: string, accountNames: string[] = []): Understanding {
+  userAccountRe = accountNamesRe(accountNames);
+  try { return parseByRulesInner(input); } finally { userAccountRe = null; }
+}
+
+function parseByRulesInner(input: string): Understanding {
   const text = norm(input).replace(/[¿?¡!]/g, '').replace(/\.$/, '').trim();
   const u = (partial: Partial<Understanding>): Understanding => ({ intent: 'otro', items: [], source: 'reglas', ...partial });
   if (!text) return u({ intent: 'otro' });

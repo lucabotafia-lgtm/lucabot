@@ -3,15 +3,24 @@ import { many, one } from './pool.js';
 import type { Category, CategoryKind, Nature } from '../types.js';
 import { normalizeText } from './accounts.js';
 
-const COLS = 'id, user_id, parent_id, kind, name, emoji, nature, is_fixed, sort_order, is_active';
+const COLS = 'c.id, c.user_id, c.parent_id, c.kind, c.name, c.emoji, c.nature, c.is_fixed, coalesce(p.sort_order, c.sort_order) as sort_order, c.is_active, coalesce(p.hidden, false) as hidden';
+const FROM = 'from categories c left join category_prefs p on p.category_id = c.id and p.user_id = $1';
 
-/** Categorías base (user_id null) + las del usuario, planas */
-export async function listCategories(db: Db, userId: string, kind?: CategoryKind): Promise<Category[]> {
+export interface ListCategoriesOpts { includeHidden?: boolean }
+
+/**
+ * Categorías base (user_id null) + las del usuario, planas, con el orden propio del usuario (category_prefs).
+ * Por defecto NO trae las ocultas (listas para elegir); `includeHidden` las trae con `hidden: true`
+ * (el índice del bot las necesita para etiquetar movimientos viejos).
+ */
+export async function listCategories(db: Db, userId: string, kind?: CategoryKind, opts: ListCategoriesOpts = {}): Promise<Category[]> {
+  const params: unknown[] = [userId];
+  if (kind) params.push(kind);
   return many<Category>(
     db,
-    `select ${COLS} from categories where (user_id is null or user_id = $1) and is_active ${kind ? 'and kind = $2' : ''}
-     order by (parent_id is not null), sort_order, name`,
-    kind ? [userId, kind] : [userId]
+    `select ${COLS} ${FROM} where (c.user_id is null or c.user_id = $1) and c.is_active ${kind ? 'and c.kind = $2' : ''} ${opts.includeHidden ? '' : 'and coalesce(p.hidden, false) = false and not exists (select 1 from category_prefs pp where pp.user_id = $1 and pp.category_id = c.parent_id and pp.hidden)'}
+     order by (c.parent_id is not null), coalesce(p.sort_order, c.sort_order), c.name`,
+    params
   );
 }
 
@@ -27,18 +36,18 @@ export function buildTree(flat: Category[]): Category[] {
 }
 
 export async function findCategory(db: Db, userId: string, id: string): Promise<Category | null> {
-  return one<Category>(db, `select ${COLS} from categories where id = $1 and (user_id is null or user_id = $2)`, [id, userId]);
+  return one<Category>(db, `select ${COLS} ${FROM} where c.id = $2 and (c.user_id is null or c.user_id = $1)`, [userId, id]);
 }
 
 export interface NewCategory { kind: CategoryKind; name: string; emoji?: string; nature?: Nature | null; is_fixed?: boolean; parent_id?: string | null; sort_order?: number }
 
 export async function createCategory(db: Db, userId: string, c: NewCategory): Promise<Category> {
-  const r = await one<Category>(
+  const r = await one<{ id: string }>(
     db,
-    `insert into categories (user_id, parent_id, kind, name, emoji, nature, is_fixed, sort_order) values ($1,$2,$3,$4,$5,$6,$7,$8) returning ${COLS}`,
+    `insert into categories (user_id, parent_id, kind, name, emoji, nature, is_fixed, sort_order) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
     [userId, c.parent_id ?? null, c.kind, c.name, c.emoji ?? '📦', c.nature ?? null, c.is_fixed ?? false, c.sort_order ?? 99]
   );
-  return r!;
+  return (await findCategory(db, userId, r!.id))!;
 }
 
 export class CategoryIndex {
@@ -94,9 +103,10 @@ export class CategoryIndex {
     const parts = name.split(/›|>|\//).map((s) => normalizeText(s)).filter(Boolean);
     const target = parts[parts.length - 1];
     const parentName = parts.length > 1 ? parts[0] : null;
-    const cands = this.all.filter((c) => c.kind === kind && normalizeText(c.name) === target);
+    const visible = this.all.filter((c) => !this.isHidden(c));
+    const cands = visible.filter((c) => c.kind === kind && normalizeText(c.name) === target);
     if (!cands.length) {
-      const loose = this.all.filter((c) => c.kind === kind && (normalizeText(c.name).startsWith(target) || target.startsWith(normalizeText(c.name))));
+      const loose = visible.filter((c) => c.kind === kind && (normalizeText(c.name).startsWith(target) || target.startsWith(normalizeText(c.name))));
       return loose[0] ?? null;
     }
     if (parentName) {
@@ -106,14 +116,21 @@ export class CategoryIndex {
     // prefiere la del usuario, luego la de primer nivel
     return cands.find((c) => c.user_id) ?? cands.find((c) => !c.parent_id) ?? cands[0];
   }
-  roots(kind: CategoryKind = 'gasto'): Category[] {
-    return this.all.filter((c) => c.kind === kind && !c.parent_id);
+  /** Oculta por el usuario (ella o su padre) */
+  isHidden(c: Category): boolean {
+    return !!c.hidden || !!this.parentOf(c)?.hidden;
   }
-  children(parentId: string): Category[] {
-    return this.all.filter((c) => c.parent_id === parentId);
+  /** Padres visibles (sin las ocultas por el usuario); incluye las propias */
+  roots(kind: CategoryKind = 'gasto', includeHidden = false): Category[] {
+    return this.all.filter((c) => c.kind === kind && !c.parent_id && (includeHidden || !c.hidden));
+  }
+  /** Hijas visibles de un padre; incluye las propias */
+  children(parentId: string, includeHidden = false): Category[] {
+    return this.all.filter((c) => c.parent_id === parentId && (includeHidden || !this.isHidden(c)));
   }
 }
 
+/** Índice con TODAS las categorías (también las ocultas, marcadas con `hidden`): las ocultas siguen etiquetando movimientos viejos */
 export async function categoryIndex(db: Db, userId: string): Promise<CategoryIndex> {
-  return new CategoryIndex(await listCategories(db, userId));
+  return new CategoryIndex(await listCategories(db, userId, undefined, { includeHidden: true }));
 }

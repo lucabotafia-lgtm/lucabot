@@ -190,7 +190,7 @@ export class Bot {
       const g = await this.d.gemini.understand(input, context);
       if (g) return g;
     }
-    if (input.text) return parseByRules(input.text);
+    if (input.text) return parseByRules(input.text, ctx.accounts.map((a) => a.name));
     return { intent: 'otro', items: [], source: 'reglas' };
   }
 
