@@ -232,3 +232,38 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sheet input, .sheet select, .sheet textarea { min-width: 0; max-width: 100%; }
 .sheet .field { width: 100%; }
 .chips.sub { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--teal-s, #D9F3EC); }
+
+/* ---- Módulo notificaciones (Notificaciones · Configuración · Gamificación · Mi plan) · prefijo .nt- ---- */
+.nt-bdg { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; text-align: center; padding: 0 5px; margin-left: 6px; vertical-align: middle; }
+.nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); display: inline-block; }
+.nt-aviso { margin: 0 0 6px; padding: 10px 12px; cursor: pointer; transition: background .12s; }
+.nt-aviso:hover { background: var(--panel-2, var(--panel)); }
+.nt-aviso.nt-noleido { background: var(--teal-s); }
+:root[data-theme="dark"] .nt-aviso.nt-noleido { background: #143c33; }
+.nt-aviso-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); cursor: default; }
+.nt-menu-row { cursor: pointer; }
+.nt-menu-row[aria-current="page"] { color: var(--teal-d); font-weight: 600; }
+.nt-cfg-grid { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+.nt-grid2 { display: grid; gap: 10px; }
+@media (min-width: 900px) { .nt-grid2 { grid-template-columns: 1fr 1fr; } }
+.nt-tabs > button { font-weight: 600; }
+.nt-day { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.nt-medal { text-align: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-width: 62px; }
+.nt-table td { padding: 7px 4px; }
+.nt-planes { display: grid; gap: 10px; }
+@media (min-width: 900px) { .nt-planes { grid-template-columns: repeat(3, 1fr); align-items: start; } }
+.nt-plan[aria-current="true"] { box-shadow: 0 0 0 2px var(--teal-s); }
+.nt-franja { display: flex; gap: 10px; align-items: center; background: var(--purple-s); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+.nt-franja-bad { background: #fde8e8; }
+:root[data-theme="dark"] .nt-franja-bad { background: #3a1f22; }
+.nt-candado { position: relative; }
+.nt-lock { opacity: .45; pointer-events: none; user-select: none; filter: grayscale(.3); }
+.nt-candado-cap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; padding: 16px 18px; min-width: 220px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+.nt-candado-inline { display: inline-flex; align-items: center; gap: 6px; }
+/* R7.1 · ocultar importes con un toque: borrosos en toda la web, se ven al tocarlos */
+:root[data-ocultar="1"] .amt, :root[data-ocultar="1"] .kpi, :root[data-ocultar="1"] .tnum { filter: blur(7px); transition: filter .15s; cursor: pointer; }
+:root[data-ocultar="1"] .amt:hover, :root[data-ocultar="1"] .amt:active, :root[data-ocultar="1"] .kpi:hover, :root[data-ocultar="1"] .kpi:active, :root[data-ocultar="1"] .tnum:hover, :root[data-ocultar="1"] .tnum:active { filter: none; }
+/* tamaño de letra grande (Configuración › Apariencia) */
+:root[data-letra="grande"] body { zoom: 1.12; }
+:root[data-letra="grande"] .sheet, :root[data-letra="grande"] .toast { zoom: 1.12; }
+.nt-plan ul, .nt-planes ul { list-style: disc; }
