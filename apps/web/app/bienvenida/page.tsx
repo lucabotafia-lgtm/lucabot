@@ -104,6 +104,7 @@ function Bienvenida() {
   useEffect(() => {
     if (paso !== "presupuesto") return;
     if (ingresoEfectivo <= 0) { setProp(null); return; }
+    if (prop) return; // ya hay propuesta (el usuario puede estar editando montos)
     let vivo = true;
     setPropBusy(true); setPropErr(null);
     apiOnboarding.propuesta(reabrir ? {} : { profile: perfil, income_cents: ingresoCents, fixed_cents: fijosCents })
@@ -111,7 +112,10 @@ function Bienvenida() {
       .catch((e: Error) => { if (vivo) setPropErr(e.message || "No se pudo calcular la propuesta."); })
       .finally(() => { if (vivo) setPropBusy(false); });
     return () => { vivo = false; };
-  }, [paso]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paso, ingresoEfectivo]);
+
+  useEffect(() => { if (paso !== "presupuesto" && paso !== "meta" && paso !== "correo" && paso !== "listo") setProp(null); }, [paso]);
 
   const itemsPresupuesto = useMemo(() => (prop?.items ?? []).map((it) => ({ ...it, limit_cents: toCents(montos[it.category_id] ?? "") })), [prop, montos]);
   const totNec = itemsPresupuesto.filter((x) => x.nature === "necesidad").reduce((t, x) => t + x.limit_cents, 0);

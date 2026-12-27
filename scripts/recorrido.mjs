@@ -7,7 +7,7 @@ try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const PHONE = process.env.PHONE ?? "51999000001";
-const RUTAS = ["/", "/transacciones", "/nuevo", "/flujo?p=hoy", "/flujo?p=7dias", "/flujo?p=mes", "/flujo?p=anio", "/presupuestos", "/mas", "/mas#compromisos", "/mas#cuentas", "/mas#metas", "/mas#config"];
+const RUTAS = ["/bienvenida?paso=presupuesto", "/bienvenida?paso=meta", "/", "/transacciones", "/nuevo", "/flujo?p=hoy", "/flujo?p=7dias", "/flujo?p=mes", "/flujo?p=anio", "/presupuestos", "/mas", "/mas#compromisos", "/mas#cuentas", "/mas#metas", "/mas#config"];
 const VISTAS = [["celular", { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }], ["pc", { width: 1366, height: 800 }]];
 
 const browser = await chromium.launch();

@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.4 · 27 dic 2026*',
+  '· Registro nuevo: perfil para arrancar (Estudiante, Familia, Profesional), presupuesto 50/30/20 propuesto con tus números y meta principal.',
+  '· Si aún no tienes presupuesto, el Home te lo ofrece en 1 minuto.',
+  '· Por chat, al terminar el registro te ofrezco armar el presupuesto.',
+  '',
   '*v0.3.2 · 27 dic 2026*',
   '· Si tu WhatsApp usa nombre de usuario (sin mostrar tu número), LucaBot ya te reconoce y te responde igual.',
   '· En la web, las subcategorías tienen su propio título y la lista de categorías se ve completa.',
