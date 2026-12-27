@@ -5,7 +5,8 @@ import { categoryIndex, type CategoryIndex } from '../db/categories.js';
 import { aggregateByDay, countByStatus, type DayAgg } from '../db/transactions.js';
 import { effectiveBudgets } from '../db/budgets.js';
 import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
-import { listGoals, goalContributions } from '../db/misc.js';
+import { listGoals } from '../db/misc.js';
+import { goalCommitments, type GoalCommitmentItem } from './metas.js';
 import type { Account, Color, Goal, UserRow } from '../types.js';
 import { monthInfo, type MonthInfo, type Ymd, dayOfMonth, addDays, weekMonday, weekdayLetter, monthOf, todayYmd, dayStart, dayEnd, monthLastDay } from '../dates.js';
 import { formatMoney } from '../money.js';
@@ -33,6 +34,7 @@ export interface MonthSummary {
   commitments_pending_cents: number;
   goals: Goal[];
   goals_pending_cents: number;
+  goal_commitments: GoalCommitmentItem[]; // aportes de metas del mes como compromisos (módulo metas, P9)
   libre_cents: number;
   libre_per_day_cents: number;
   libre_month_start_cents: number;
@@ -64,14 +66,14 @@ export function classifyAgg(a: DayAgg, idx: CategoryIndex): { root: string | nul
 export async function monthSummary(db: Db, user: UserRow, now = new Date(), month?: string): Promise<MonthSummary> {
   const tz = user.timezone;
   const info = monthInfo(now, tz, month);
-  const [accounts, idx, budgets, aggs, occ, goals, contrib, pendingCounts] = await Promise.all([
+  const [accounts, idx, budgets, aggs, occ, goals, goalComm, pendingCounts] = await Promise.all([
     listAccounts(db, user.id),
     categoryIndex(db, user.id),
     effectiveBudgets(db, user.id, info.month),
     aggregateByDay(db, user.id, tz, info.start, info.end),
     commitmentOccurrences(db, user.id, info.first, info.last),
     listGoals(db, user.id),
-    goalContributions(db, user.id, info.start, info.end),
+    goalCommitments(db, user, info.month, now),
     countByStatus(db, user.id)
   ]);
 
@@ -99,16 +101,11 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   let incomeOther = 0;
   let expense = 0;
   let variable = 0;
-  let savingTransfers = 0;
   for (const a of aggs) {
     const d = dayOfMonth(a.day);
     if (a.type === 'ingreso') {
       if (idx.isNonIncome(a.category_id)) { incomeOther += a.amount_cents; continue; }
       income += a.amount_cents; income_by_day[d - 1] += a.amount_cents; continue;
-    }
-    if (a.type === 'transferencia') {
-      if (accounts.find((x) => x.id === a.to_account_id)?.kind === 'guardar') savingTransfers += a.amount_cents;
-      continue;
     }
     if (a.type !== 'gasto') continue;
     expense += a.amount_cents;
@@ -123,19 +120,9 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   // compromisos y metas pendientes
   const commitments = occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts) }));
   const commitments_pending = commitments.filter((o) => !o.paid).reduce((s, o) => s + o.amount_cents, 0);
-  // metas: el aporte planeado se descuenta hasta que haya transferencias a su cuenta (o, sin cuenta, a cualquier cuenta para guardar) por ese monto
-  let goals_pending = 0;
-  let unassignedSaving = savingTransfers;
-  for (const g of goals) {
-    if (!g.is_active || g.monthly_cents <= 0 || g.saved_cents >= g.target_cents) continue;
-    if (g.account_id) {
-      goals_pending += Math.max(0, g.monthly_cents - (contrib.get(g.account_id) ?? 0));
-    } else {
-      const covered = Math.min(g.monthly_cents, unassignedSaving);
-      unassignedSaving -= covered;
-      goals_pending += Math.max(0, g.monthly_cents - covered);
-    }
-  }
+  // metas (módulo metas, decisión P9): el aporte de cada periodo del ritmo (diario / semanal / mensual) entra como un compromiso más;
+  // lo cubren los aportes registrados en goal_contributions (o un salto). Cálculo en services/metas.ts → goalCommitments.
+  const goals_pending = goalComm.pending_cents;
 
   // Libre
   const dayIdx = Math.max(1, Math.min(info.day || 1, dim));
@@ -172,7 +159,7 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     budgets, budget_total_cents: budget_total, budget_variable_cents: budget_variable,
     income_cents: income, income_total_cents: income + incomeOther, income_other_cents: incomeOther, expense_cents: expense, variable_cents: variable,
     variable_by_day, expense_by_day, income_by_day, spent_by_category, spent_by_account,
-    commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending,
+    commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending, goal_commitments: goalComm.items,
     libre_cents, libre_per_day_cents: per_day_cents, libre_month_start_cents: libre_month_start, libre_used_pct,
     curve, curve_forecast, red_days: reds, day_colors: colors, streak_days: streak(colors), today, status,
     pending: { ...pendingCounts, total: pendingCounts.por_confirmar + pendingCounts.por_clasificar },
