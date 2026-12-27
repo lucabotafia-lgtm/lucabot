@@ -273,6 +273,8 @@ describe('acceso y webhooks', () => {
     const tr = new MemoryTransport(true);
     const signed = await makeApp({ env: { WA_APP_SECRET: 'secreto', WEB_ONBOARDING: '0' }, transport: tr });
     const BSUID = 'PE.1653657059841050';
+    await db().query('delete from wa_messages where phone = $1', [BSUID]);
+    await db().query('update users set wa_user_id = null where phone = $1', [BRENDA]);
     // Brenda existe por teléfono pero su WhatsApp usa nombre de usuario: Meta no manda `from`, solo `from_user_id`
     const mk = (id: string, text: string) => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: {
       contacts: [{ profile: { name: 'Brenda', username: 'alizonvera' }, user_id: BSUID, country_code: 'PE' }],
