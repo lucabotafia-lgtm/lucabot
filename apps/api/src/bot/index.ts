@@ -69,6 +69,8 @@ export class Bot {
     if (!user && msg.waUserId) user = await findUserByWaUserId(db, msg.waUserId);
     // enlaza el BSUID la primera vez que lo vemos (usuarios con nombre de usuario de WhatsApp no mandan su número)
     if (user && msg.waUserId && user.wa_user_id !== msg.waUserId) user = (await updateUser(db, user.id, { wa_user_id: msg.waUserId })) ?? user;
+    // Si llegó por BSUID pero conocemos su número, respondemos al número: el número de prueba de Meta solo permite destinatarios por teléfono
+    if (user && isBsuid(msg.phone) && /^\d{8,15}$/.test(user.phone)) msg = { ...msg, phone: user.phone };
     await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
     if (this.d.transport.markRead && msg.channel === 'meta') await this.d.transport.markRead(msg.id).catch(() => undefined);
     if (!user) {

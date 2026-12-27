@@ -47,7 +47,7 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
           ai.models.generateContent({
             model,
             contents: [{ role: 'user', parts }],
-            config: { systemInstruction: SYSTEM(ctx), responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } }
+            config: { systemInstruction: SYSTEM(ctx), responseMimeType: 'application/json', temperature: 0.1, ...(/2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }
           }),
           new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`gemini timeout ${limitMs} ms`)), limitMs))
         ]);

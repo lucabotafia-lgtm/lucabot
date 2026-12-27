@@ -41,7 +41,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: FX_USD_PEN
         value: "3.75"
       - key: SESSION_SECRET
