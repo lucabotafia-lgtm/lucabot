@@ -46,6 +46,7 @@ export interface Account {
   last4: string | null;
   is_active: boolean;
   sort_order: number;
+  linked_to: string | null;   // cuenta madre (Yape → Débito BCP): sin saldo propio, su saldo es el de la madre
   balance_cents: number;
 }
 
@@ -60,6 +61,7 @@ export interface Category {
   is_fixed: boolean;
   sort_order: number;
   is_active: boolean;
+  hidden?: boolean;           // oculta por el usuario (category_prefs); se conserva para etiquetar movimientos viejos
   children?: Category[];
 }
 

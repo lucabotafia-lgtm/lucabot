@@ -19,6 +19,24 @@ export async function setOnboardingExtras(db: Db, userId: string, p: { profile?:
   if (!fields.length) return;
   vals.push(userId);
   await db.query(`update users set ${fields.join(', ')} where id = $${vals.length}`, vals);
+  if (p.hidden_category_ids !== undefined) await syncHiddenPrefs(db, userId, p.hidden_category_ids);
+}
+
+/**
+ * Las categorías ocultas por perfil viven, como todas, en category_prefs (módulo cuentas): una sola fuente para las listas,
+ * el bot y la pantalla Categorías. Quita el "oculto por perfil" anterior y pone el nuevo; lo que el usuario ocultó a mano
+ * en Categorías no se toca porque no estaba en la lista anterior.
+ */
+async function syncHiddenPrefs(db: Db, userId: string, ids: string[]): Promise<void> {
+  await db.query(`update category_prefs set hidden = false, updated_at = now() where user_id = $1 and hidden and profile_hidden`, [userId]);
+  await db.query(`update category_prefs set profile_hidden = false where user_id = $1`, [userId]);
+  if (!ids.length) return;
+  await db.query(
+    `insert into category_prefs (user_id, category_id, hidden, profile_hidden)
+     select $1, x::uuid, true, true from jsonb_array_elements_text($2::jsonb) as x
+     on conflict (user_id, category_id) do update set hidden = true, profile_hidden = true, updated_at = now()`,
+    [userId, JSON.stringify(ids)]
+  );
 }
 
 /** Guarda varios topes de una vez para un mes ('YYYY-MM' o 'base'). Devuelve cuántos quedaron. */

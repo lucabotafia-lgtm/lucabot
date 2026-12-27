@@ -10,6 +10,7 @@ import type { Tx, TxType } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
 import { TxEditor } from "@/components/TxEditor";
+import { BankBadge } from "@/components/BankBadge";
 
 const PER_MAP: Record<string, Per> = { hoy: "hoy", "7dias": "7dias", mes: "mes", anio: "anio" };
 type Tipo = "todo" | TxType;
@@ -154,7 +155,7 @@ function Transacciones() {
                   <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
                   <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? t.category?.name ?? "Movimiento"}</b>{t.note && <small className="muted"> · {t.note}</small>}</td>
                   <td>{t.type === "transferencia" ? <span className="chip c-pur">Transferencia</span> : t.status === "por_clasificar" ? <span className="chip c-warn">Por clasificar</span> : <span className="chip c-line">{t.category?.name ?? "—"}</span>}</td>
-                  <td className="muted">{t.type === "transferencia" ? `${t.account?.name} → ${t.to_account?.name}` : t.account?.name ?? "—"}</td>
+                  <td className="muted"><Medio t={t} /></td>
                   <td className={`amt ${clase(t)}`} style={{ textAlign: "right" }}>{montoTx(t)}</td>
                 </tr>
               ))}
@@ -194,15 +195,22 @@ function montoTx(t: Tx) {
   return t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : `↔ ${s}`;
 }
 
+/** Medio de pago con la inicial del banco en vez de emoji (módulo cuentas) */
+function Medio({ t }: { t: Tx }) {
+  if (t.type === "transferencia") return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{t.account && <BankBadge account={t.account} size={14} />}{t.account?.name} → {t.to_account && <BankBadge account={t.to_account} size={14} />}{t.to_account?.name}</span>;
+  if (!t.account) return <>—</>;
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><BankBadge account={t.account} size={14} />{t.account.name}</span>;
+}
+
 function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {
-  const sub = t.type === "transferencia" ? `${t.account?.name} → ${t.to_account?.name}` : [t.category?.name ?? (t.status === "por_clasificar" ? "Por clasificar" : null), t.account?.name].filter(Boolean).join(" · ");
+  const cat = t.type === "transferencia" ? null : t.category?.name ?? (t.status === "por_clasificar" ? "Por clasificar" : null);
   return (
     <button onClick={onClick} className="row" style={{ width: "100%", textAlign: "left", background: "none", border: 0, borderBottom: "1px solid var(--line)", minHeight: 48, padding: "8px 0" }}>
       <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
         <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
         <span style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreTx(t)}{t.status === "por_confirmar" && <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }}>por confirmar</span>}</span>
-          <small className="muted">{sub} · {hora(t.occurred_at)}</small>
+          <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{cat && <>{cat} ·</>} <Medio t={t} /> · {hora(t.occurred_at)}</small>
         </span>
       </span>
       <span className={`amt ${clase(t)}`}>{montoTx(t)}</span>

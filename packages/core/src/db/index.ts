@@ -7,3 +7,4 @@ export * from './budgets.js';
 export * from './commitments.js';
 export * from './misc.js';
 export * from './onboarding.js';
+export * from './cuentas.js';

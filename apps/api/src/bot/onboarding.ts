@@ -361,7 +361,7 @@ export async function setBalanceByText(db: Db, user: UserRow, accounts: Account[
 export function cuentasListMessage(accounts: Account[]): OutMessage {
   const have = new Set(accounts.map((x) => norm(x.name)));
   const rows: ListRow[] = BANKS.filter((b) => !have.has(norm(b.make().name))).map((b) => ({ id: `acc:add:${b.key}`, title: `+ ${b.make().name}` }));
-  const lines = accounts.length ? accounts.map((x) => `· ${x.name}: ${S(x.balance_cents)}`) : ['Aún no tienes cuentas.'];
+  const lines = accounts.length ? accounts.map((x) => `· ${x.name}: ${S(x.balance_cents)}${x.linked_to ? ` (mismo saldo que ${accounts.find((m) => m.id === x.linked_to)?.name ?? 'su cuenta madre'})` : ''}`) : ['Aún no tienes cuentas.'];
   const text = [`🏦 *Tus cuentas*`, ...lines, '', 'Para corregir un saldo: "saldo yape 350". Para agregar una, elige de la lista.'].join('\n');
   return rows.length ? { text, list: { button: 'Agregar cuenta', rows: rows.slice(0, 10) } } : { text };
 }
