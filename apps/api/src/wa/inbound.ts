@@ -2,8 +2,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from './types.js';
 
-export function normalizePhone(raw: string): string {
-  return raw.replace(/^whatsapp:/i, '').replace(/^\+/, '').replace(/\D/g, '');
+export function normalizePhone(raw: string | undefined | null): string {
+  return String(raw ?? '').replace(/^whatsapp:/i, '').replace(/^\+/, '').replace(/\D/g, '');
 }
 
 // ---------- Meta ----------
@@ -25,6 +25,7 @@ export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'
       if (!v?.messages?.length) continue; // statuses y otros eventos se ignoran
       const names = new Map((v.contacts ?? []).map((c) => [c.wa_id, c.profile?.name]));
       for (const m of v.messages) {
+        if (!m || typeof m !== 'object' || !m.from || !m.id) continue; // eventos sin remitente (errores, ecos): se ignoran
         const base = { id: m.id, phone: normalizePhone(m.from), profileName: names.get(m.from), timestamp: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), channel, raw: m } as const;
         if (m.type === 'text' && m.text) out.push({ ...base, kind: 'text', text: m.text.body });
         else if (m.type === 'image' && m.image) out.push({ ...base, kind: 'image', text: m.image.caption, image: { id: m.image.id, mime: m.image.mime_type ?? 'image/jpeg', caption: m.image.caption, data: m.image._data } });

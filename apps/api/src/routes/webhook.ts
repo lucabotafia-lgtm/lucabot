@@ -52,7 +52,10 @@ export async function webhookRoutes(app: FastifyInstance) {
       const ok = verifyMetaSignature(req.rawBody ?? '', req.headers['x-hub-signature-256'] as string | undefined, app.env.WA_APP_SECRET);
       if (!ok) return reply.code(401).send({ error: { code: 'bad_signature', message: 'Firma inválida' } });
     }
-    const messages = parseMetaWebhook(req.body);
+    let messages: IncomingMessage[] = [];
+    try { messages = parseMetaWebhook(req.body); }
+    catch (e) { app.log.error({ err: (e as Error).message, body: JSON.stringify(req.body).slice(0, 2000) }, 'webhook de Meta con forma inesperada'); }
+    if (!messages.length) app.log.info({ body: JSON.stringify(req.body).slice(0, 1500) }, 'webhook de Meta sin mensajes');
     reply.code(200).send({ ok: true });
     if (messages.length) void processInBackground(app, messages);
   });
