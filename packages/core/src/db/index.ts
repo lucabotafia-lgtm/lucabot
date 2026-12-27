@@ -12,3 +12,4 @@ export * from './compartidos.js';
 export * from './importar.js';
 export * from './metas.js';
 export * from './reportes.js';
+export * from './notificaciones.js';

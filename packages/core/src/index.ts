@@ -12,3 +12,6 @@ export * from './services/simulacion.js';
 export * from './services/patrimonio.js';
 export * from './services/asesor.js';
 export * from './services/diagnostico.js';
+export * from './services/planes.js';
+export * from './services/gamificacion.js';
+export * from './services/modulos.js';
