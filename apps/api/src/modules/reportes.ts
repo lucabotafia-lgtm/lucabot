@@ -1,4 +1,178 @@
 import type { FastifyInstance } from 'fastify';
-// Módulo "reportes": rutas HTTP del módulo (prefijo /api/...). Solo este módulo edita este archivo.
+import { z } from 'zod';
+import {
+  resumenReportes, reporteHormiga, exportarCsv, repRange, patrimonio, createNetWorthItem, updateNetWorthItem, deleteNetWorthItem, emojiPorTipo,
+  listAdvisorMessages, addAdvisorMessage, contextoAsesor, asesorSystemPrompt, generarSugerencias, setSuggestionStatus, listSuggestions,
+  simularCompra, simulacionTexto, contextoSimulacion, createDecision, listDecisions, setDecisionStatus, findDecision, ENFRIAMIENTO_HORAS,
+  vistaDiagnostico, guardarDiagnostico, todayYmd, type Simulation
+} from '@lucabot/core';
+import { badRequest, notFound } from '../errors.js';
+import { currentUser, requireAuth } from '../plugins/auth.js';
+
+// Módulo "reportes": Reportes (/api/reportes), Patrimonio (/api/patrimonio), Asesor IA (/api/asesor) y Diagnóstico (/api/diagnostico).
 // Los comandos de WhatsApp del módulo van en src/bot/modules/reportes.ts (ver docs/RONDA_FINAL.md).
-export async function register(_app: FastifyInstance): Promise<void> {}
+
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'id inválido');
+const cents = z.coerce.number().int();
+
+function parse<T>(schema: z.ZodType<T>, data: unknown): T {
+  const r = schema.safeParse(data);
+  if (!r.success) throw badRequest(r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), 'validation');
+  return r.data;
+}
+
+/** Cliente de texto para el Asesor. Reutiliza el SDK y el modelo del entendimiento (GEMINI_MODEL) con otro system prompt. */
+export interface AsesorLlm { chat(system: string, history: { role: 'user' | 'assistant'; content: string }[], message: string): Promise<string | null> }
+
+export function createAsesorLlm(apiKey: string | undefined, model: string, log: { warn: (o: unknown, m?: string) => void }): AsesorLlm | null {
+  if (!apiKey) return null;
+  let sdk: Promise<{ GoogleGenAI: new (o: { apiKey: string }) => { models: { generateContent: (r: unknown) => Promise<{ text?: string }> } } }> | null = null;
+  const load = () => (sdk ??= import('@google/genai') as unknown as typeof sdk);
+  return {
+    async chat(system, history, message) {
+      try {
+        const { GoogleGenAI } = await load()!;
+        const ai = new GoogleGenAI({ apiKey });
+        const contents = [...history.slice(-10).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })), { role: 'user', parts: [{ text: message }] }];
+        const res = await Promise.race([
+          ai.models.generateContent({ model, contents, config: { systemInstruction: system, temperature: 0.4, ...(/2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) } }),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('gemini timeout 20000 ms')), 20000))
+        ]);
+        const t = (res.text ?? '').trim();
+        return t || null;
+      } catch (e) {
+        log.warn({ err: (e as Error).message }, 'asesor: gemini falló; se responde con el texto determinista');
+        return null;
+      }
+    }
+  };
+}
+
+let llmOverride: AsesorLlm | null | undefined;
+/** Solo pruebas: inyecta un cliente falso (o null para simular "sin Gemini") antes de construir la app */
+export function setAsesorLlmForTests(llm: AsesorLlm | null | undefined): void { llmOverride = llm; }
+
+const SIN_LLM = 'El Asesor con IA no está activo en este servidor. Igual puedes usar "¿Me alcanza?" y las Sugerencias: salen de tus números, sin modelo.';
+
+export async function register(app: FastifyInstance): Promise<void> {
+  const llm = llmOverride !== undefined ? llmOverride : createAsesorLlm(app.env.GEMINI_API_KEY, app.env.GEMINI_MODEL, app.log);
+
+  await app.register(async (r) => {
+    r.addHook('preHandler', requireAuth);
+
+    // ---------- Reportes ----------
+    const repQ = z.object({ period: z.enum(['mes', 'anio']).default('mes'), ref: z.string().regex(/^\d{4}(-\d{2})?$/).optional(), account: uuid.optional() });
+    r.get('/api/reportes/resumen', async (req) => {
+      const u = currentUser(req); const q = parse(repQ, req.query);
+      return resumenReportes(app.db, u, q.period, q.ref, new Date(), q.account ?? null);
+    });
+    r.get('/api/reportes/hormiga', async (req) => {
+      const u = currentUser(req);
+      const q = parse(z.object({ period: z.enum(['hoy', '7dias', 'mes', 'anio']).default('7dias'), ref: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), account: uuid.optional() }), req.query);
+      return reporteHormiga(app.db, u, q.period, new Date(), q.account ?? null, q.ref);
+    });
+    r.get('/api/reportes/export.csv', async (req, reply) => {
+      const u = currentUser(req);
+      const q = parse(repQ.extend({ type: z.enum(['gasto', 'ingreso', 'transferencia', 'todo']).default('todo') }), req.query);
+      const range = repRange(q.period, q.ref, new Date(), u.timezone);
+      const csv = await exportarCsv(app.db, u, range, q.type === 'todo' ? null : q.type, q.account ?? null);
+      reply.header('Content-Type', 'text/csv; charset=utf-8');
+      reply.header('Content-Disposition', `attachment; filename="lucabot_${q.type}_${range.ref}.csv"`);
+      return reply.send(csv);
+    });
+
+    // ---------- Patrimonio ----------
+    r.get('/api/patrimonio', async (req) => patrimonio(app.db, currentUser(req), new Date()));
+    const nwBody = z.object({
+      side: z.enum(['activo', 'pasivo']), type: z.enum(['inmueble', 'vehiculo', 'inversion', 'deposito', 'otro_activo', 'prestamo', 'deuda', 'otro_pasivo']),
+      name: z.string().min(1).max(60), emoji: z.string().max(8).optional(), amount_cents: cents.min(0), note: z.string().max(200).nullable().optional()
+    });
+    r.post('/api/patrimonio/items', async (req, reply) => {
+      const b = parse(nwBody, req.body);
+      const item = await createNetWorthItem(app.db, currentUser(req).id, { ...b, emoji: b.emoji ?? emojiPorTipo(b.type) });
+      reply.code(201); return item;
+    });
+    r.patch<{ Params: { id: string } }>('/api/patrimonio/items/:id', async (req) => {
+      const b = parse(nwBody.partial().extend({ is_active: z.boolean().optional() }), req.body);
+      const item = await updateNetWorthItem(app.db, currentUser(req).id, req.params.id, b);
+      if (!item) throw notFound('No encontré ese activo o pasivo');
+      return item;
+    });
+    r.delete<{ Params: { id: string } }>('/api/patrimonio/items/:id', async (req) => {
+      if (!(await deleteNetWorthItem(app.db, currentUser(req).id, req.params.id))) throw notFound('No encontré ese activo o pasivo');
+      return { ok: true };
+    });
+
+    // ---------- Asesor IA ----------
+    r.get('/api/asesor', async (req) => {
+      const u = currentUser(req);
+      const [messages, decisions, suggestions] = await Promise.all([listAdvisorMessages(app.db, u.id), listDecisions(app.db, u.id), listSuggestions(app.db, u.id)]);
+      return { has_llm: !!llm, messages, decisions, suggestions_new: suggestions.filter((s) => s.status === 'nueva').length, cooling_hours: ENFRIAMIENTO_HORAS };
+    });
+    r.post('/api/asesor/mensajes', async (req) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ text: z.string().min(1).max(1000) }), req.body);
+      const history = await listAdvisorMessages(app.db, u.id, 10);
+      const userMsg = await addAdvisorMessage(app.db, u.id, 'user', b.text, { source: 'web' });
+      let answer: string | null = null;
+      if (llm) {
+        const ctx = await contextoAsesor(app.db, u, new Date());
+        answer = await llm.chat(asesorSystemPrompt(ctx.texto, todayYmd(new Date(), u.timezone)), history.map((m) => ({ role: m.role, content: m.content })), b.text);
+      }
+      const reply = await addAdvisorMessage(app.db, u.id, 'assistant', answer ?? SIN_LLM, { model: answer ? app.env.GEMINI_MODEL : null });
+      return { user: userMsg, assistant: reply, has_llm: !!llm };
+    });
+
+    const simBody = z.object({ what: z.string().min(1).max(80), amount_cents: cents.positive(), mode: z.enum(['contado', 'cuotas']).default('contado'), installments: z.number().int().min(2).max(60).nullable().optional(), tea_pct: z.number().min(0).max(200).nullable().optional() });
+    r.post('/api/asesor/simular', async (req) => {
+      const u = currentUser(req);
+      const b = parse(simBody, req.body);
+      const ctx = await contextoSimulacion(app.db, u, new Date());
+      const sim = simularCompra(b, ctx);
+      const plain = simulacionTexto(sim);
+      let text: string | null = null;
+      if (llm) {
+        const system = asesorSystemPrompt(`Simulación determinista de "¿Me alcanza?" (usa SOLO estos números, no cambies ninguno):\n${plain}`, todayYmd(new Date(), u.timezone));
+        text = await llm.chat(system, [], `Redacta en 3 frases, de tú y sin inventar cifras, qué pasa si compro ${b.what} por S/. ${Math.round(b.amount_cents / 100)} y cuál de los tres caminos conviene y por qué.`);
+      }
+      await addAdvisorMessage(app.db, u.id, 'user', `¿Me alcanza ${b.what} de S/. ${Math.round(b.amount_cents / 100)}${b.mode === 'cuotas' ? ` en ${sim.installments} cuotas` : ''}?`, { source: 'web', kind: 'simulacion' });
+      await addAdvisorMessage(app.db, u.id, 'assistant', text ?? plain.replace(/\*/g, ''), { kind: 'simulacion', simulation: sim });
+      return { simulation: sim, text: text ?? plain.replace(/\*/g, ''), plain };
+    });
+
+    r.get('/api/asesor/decisiones', async (req) => ({ items: await listDecisions(app.db, currentUser(req).id) }));
+    r.post('/api/asesor/decisiones', async (req, reply) => {
+      const u = currentUser(req);
+      const b = parse(simBody.extend({ simulation: z.unknown().optional() }), req.body);
+      const sim = (b.simulation as Simulation | undefined) ?? simularCompra(b, await contextoSimulacion(app.db, u, new Date()));
+      const remind_at = new Date(Date.now() + ENFRIAMIENTO_HORAS * 3600 * 1000);
+      const d = await createDecision(app.db, u.id, { what: b.what, amount_cents: b.amount_cents, mode: b.mode, installments: b.installments ?? null, simulation: sim, remind_at });
+      reply.code(201); return d;
+    });
+    r.patch<{ Params: { id: string } }>('/api/asesor/decisiones/:id', async (req) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ status: z.enum(['esperando', 'comprar', 'esperar_meta', 'descartada']) }), req.body);
+      if (!(await findDecision(app.db, u.id, req.params.id))) throw notFound('No encontré esa decisión');
+      return setDecisionStatus(app.db, u.id, req.params.id, b.status);
+    });
+
+    r.get('/api/asesor/sugerencias', async (req) => ({ items: await generarSugerencias(app.db, currentUser(req), new Date()) }));
+    r.patch<{ Params: { id: string } }>('/api/asesor/sugerencias/:id', async (req) => {
+      const b = parse(z.object({ status: z.enum(['nueva', 'vista', 'aplicada', 'descartada']) }), req.body);
+      const s = await setSuggestionStatus(app.db, currentUser(req).id, req.params.id, b.status);
+      if (!s) throw notFound('No encontré esa sugerencia');
+      return s;
+    });
+
+    // ---------- Diagnóstico ----------
+    r.get('/api/diagnostico', async (req) => vistaDiagnostico(app.db, currentUser(req), new Date()));
+    r.post('/api/diagnostico', async (req, reply) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ answers: z.record(z.string(), z.number().int().min(0).max(3)) }), req.body);
+      const faltan = ['ingresos', 'gastos', 'ahorro', 'deudas', 'emergencia', 'metas', 'seguros', 'habitos'].filter((k) => b.answers[k] === undefined);
+      if (faltan.length) throw badRequest(`Faltan respuestas: ${faltan.join(', ')}`);
+      const row = await guardarDiagnostico(app.db, u, b.answers, new Date());
+      reply.code(201); return row;
+    });
+  });
+}

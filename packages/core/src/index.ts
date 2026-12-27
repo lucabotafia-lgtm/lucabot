@@ -5,3 +5,8 @@ export * from './calc.js';
 export * from './db/index.js';
 export * from './services/summary.js';
 export { seed, type SeedUser } from './seed.js';
+export * from './services/reportes.js';
+export * from './services/simulacion.js';
+export * from './services/patrimonio.js';
+export * from './services/asesor.js';
+export * from './services/diagnostico.js';
