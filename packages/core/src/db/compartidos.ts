@@ -328,8 +328,17 @@ export async function cardAverage3Months(db: Db, cardId: string): Promise<number
 }
 
 export async function createSpaceLoan(db: Db, l: { space_id: string; card_id?: string | null; lender_id: string; borrower_name: string; borrower_user_id?: string | null; transaction_id?: string | null; amount_cents: number }): Promise<SpaceLoan> {
-  return (await one<SpaceLoan>(db, `insert into space_loans (space_id, card_id, lender_id, borrower_name, borrower_user_id, transaction_id, amount_cents) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+  const sl = (await one<SpaceLoan>(db, `insert into space_loans (space_id, card_id, lender_id, borrower_name, borrower_user_id, transaction_id, amount_cents) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
     [l.space_id, l.card_id ?? null, l.lender_id, l.borrower_name, l.borrower_user_id ?? null, l.transaction_id ?? null, l.amount_cents]))!;
+  // espejo en loans (me_deben) para que /prestamos, loansSummary y la web lo vean junto a los demás préstamos (migración 0033)
+  await db.query(
+    `insert into loans (user_id, person, direction, amount_cents, loan_date, note, account_id, transaction_id, space_loan_id)
+     select $1, $2, 'me_deben', $3, current_date, 'Tarjeta adicional · ' || s.name, t.account_id, $4, $5
+     from spaces s left join transactions t on t.id = $4::uuid where s.id = $6
+     on conflict do nothing`,
+    [l.lender_id, l.borrower_name, l.amount_cents, l.transaction_id ?? null, sl.id, l.space_id]
+  );
+  return sl;
 }
 
 export async function listSpaceLoans(db: Db, spaceId: string, onlyPending = true): Promise<SpaceLoan[]> {
@@ -337,6 +346,16 @@ export async function listSpaceLoans(db: Db, spaceId: string, onlyPending = true
 }
 
 export async function payLoan(db: Db, lenderId: string, loanId: string, amountCents: number): Promise<SpaceLoan | null> {
-  return one(db, `update space_loans set paid_cents = least(amount_cents, paid_cents + $3), status = case when paid_cents + $3 >= amount_cents then 'pagado' else 'pendiente' end
+  const sl = await one<SpaceLoan>(db, `update space_loans set paid_cents = least(amount_cents, paid_cents + $3), status = case when paid_cents + $3 >= amount_cents then 'pagado' else 'pendiente' end
     where id = $1 and lender_id = $2 returning *`, [loanId, lenderId, amountCents]);
+  if (sl) await syncLoanFromSpaceLoan(db, sl);
+  return sl;
+}
+
+/** Copia el estado del space_loan a su espejo en loans (pagos hechos desde Compartidos) */
+export async function syncLoanFromSpaceLoan(db: Db, sl: SpaceLoan): Promise<void> {
+  await db.query(
+    `update loans set paid_cents = $2, status = $3, settled_at = case when $3 = 'saldado' then coalesce(settled_at, now()) else null end where space_loan_id = $1`,
+    [sl.id, sl.paid_cents, sl.status === 'pagado' ? 'saldado' : 'activo']
+  );
 }

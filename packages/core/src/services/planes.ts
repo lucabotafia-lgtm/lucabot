@@ -7,6 +7,9 @@ export const FREE_TX_LIMIT = 50;          // transacciones al mes en Free
 export const PRO_ASESOR_LIMIT = 10;       // consultas al Asesor IA al mes en Pro
 export const ULTRA_COMPARTIDOS_MAX = 5;   // personas en Compartidos (Ultra)
 export const TRIAL_DAYS = 7;
+/** Beta abierta: nada se bloquea por plan; /plan y la web lo dicen. Cuando lleguen los cobros, pasa a false. */
+export const BETA_ABIERTA = true;
+export const BETA_TEXT = 'En la beta todo está incluido';
 
 export type Feature =
   | 'whatsapp'            // bot completo

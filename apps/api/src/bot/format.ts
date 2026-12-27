@@ -83,6 +83,7 @@ export function mesText(s: MonthSummary): string {
     `Gastos: ${S(s.expense_cents)}`,
     `Ahorro: ${S(s.income_cents - s.expense_cents)}`,
     ...(s.income_other_cents > 0 ? [`Entró además ${S(s.income_other_cents)} que no es ingreso (préstamo recuperado / deuda)`] : []),
+    ...(s.expense_other_cents > 0 ? [`Además prestaste o devolviste ${S(s.expense_other_cents)} (no cuenta como gasto)`] : []),
     `Libre que te queda: *${S(s.libre_cents)}* (${S(s.libre_per_day_cents)} por día)`,
     ``,
     `${colorEmoji(s.status.color)} *${s.status.title}*`,

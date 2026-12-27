@@ -46,6 +46,7 @@ export type Calendar = {
 export type LoanView = {
   id: string; person: string; direction: "me_deben" | "debo"; amount_cents: number; paid_cents: number; loan_date: string; due_date: string | null; note: string | null;
   installments: number | null; status: "activo" | "saldado"; balance_cents: number; pct: number; days_to_due: number | null; overdue: boolean;
+  space_loan_id?: string | null; space_name?: string | null; space_emoji?: string | null; // viene de una tarjeta adicional "me lo devuelve" (Compartidos)
 };
 export type LoanPayment = { id: string; amount_cents: number; paid_at: string; note: string | null };
 export type LoansSummary = { me_deben_cents: number; debo_cents: number; people: { person: string; me_deben_cents: number; debo_cents: number; active: number }[] };

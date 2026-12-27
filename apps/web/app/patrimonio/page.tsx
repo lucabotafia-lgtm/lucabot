@@ -78,7 +78,7 @@ function Grafico({ p }: { p: Patrimonio }) {
 }
 
 function Lista({ titulo, total, lines, side, onEdit, onAdd, vacio }: { titulo: string; total: number; lines: NetWorthLine[]; side: "activo" | "pasivo"; onEdit: (l: NetWorthLine) => void; onAdd: () => void; vacio: string }) {
-  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito" };
+  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito", prestamo: "préstamos pendientes" };
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{titulo}</span><b>{soles(total)}</b></div>

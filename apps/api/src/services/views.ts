@@ -97,6 +97,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
   let income = 0;
   let incomeTotal = 0;
   let expense = 0;
+  let expenseOther = 0; // préstamo otorgado / deuda devuelta: salió, pero no es gasto (mismo criterio que monthSummary)
   let saving_transfers = 0;
   for (const a of filtered) {
     const s = byKey.get(keyOf(a.day));
@@ -115,6 +116,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
       if (to?.kind === 'guardar') { saving_transfers += a.amount_cents; if (s) s.saving_cents += a.amount_cents; }
       continue;
     }
+    if (idx.isNonExpense(a.category_id)) { expenseOther += a.amount_cents; continue; }
     expense += a.amount_cents;
     if (s) s.expense_cents += a.amount_cents;
     const { root } = classifyAgg(a, idx);
@@ -155,7 +157,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
     period,
     label: p.label,
     prev_label: p.prev_label,
-    totals: { income_cents: income, income_total_cents: incomeTotal, expense_cents: expense, saving_cents: saving_transfers, budget_cents: period === 'anio' ? budget_total * 12 : period === 'mes' ? budget_total : budgetPerDay * p.days.length },
+    totals: { income_cents: income, income_total_cents: incomeTotal, expense_cents: expense, expense_other_cents: expenseOther, saving_cents: saving_transfers, budget_cents: period === 'anio' ? budget_total * 12 : period === 'mes' ? budget_total : budgetPerDay * p.days.length },
     series: series.map(({ key: _k, ...rest }) => rest),
     by_category,
     by_account,

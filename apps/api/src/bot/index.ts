@@ -5,7 +5,8 @@ import {
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
-  createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo
+  createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo,
+  getUserSettings, isModuleOn, MODULE_DEFS
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
 import { NOVEDADES } from './novedades.js';
@@ -23,6 +24,7 @@ import { type Item, type Understanding, type QueryKind } from './understanding.j
 import { upcomingCommitments } from '../services/views.js';
 import * as F from './format.js';
 import { BOT_MODULES, type BotApi } from './modules/index.js';
+import { z } from 'zod';
 
 export interface Logger { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void }
 
@@ -50,12 +52,33 @@ interface Prepared {
 
 interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string }
 
+// ---- payloads de pending_actions (validación mínima con zod: el kind y los campos que de verdad se usan; el resto pasa tal cual) ----
+const PendingKind = z.enum(['registrar_multi', 'duplicado', 'persona', 'cantidad', 'compromiso_monto', 'confirmar_lote', 'pregunta_monto', 'foto_pendiente']);
+/** Lo que resolvePending lee de un Prepared guardado; los demás campos se conservan sin validar (sin reescribir Prepared) */
+const PreparedSchema = z.looseObject({
+  type: z.enum(['gasto', 'ingreso', 'transferencia']), amount_cents: z.number(), amount_home_cents: z.number(), status: z.string(),
+  merchant: z.string().nullable().optional(), note: z.string().nullable().optional(), label: z.string(), account_id: z.string().nullable().optional(), category_id: z.string().nullable().optional()
+});
+const SourceSchema = z.enum(['whatsapp_texto', 'whatsapp_foto']);
+const PendingPayload = {
+  registrar_multi: z.object({ items: z.array(PreparedSchema).min(1) }),
+  duplicado: z.object({ prepared: PreparedSchema, existing_id: z.string().optional() }),
+  persona: z.object({ prepared: PreparedSchema }),
+  cantidad: z.object({ prepared: PreparedSchema, quantity: z.number().int().min(1) }),
+  compromiso_monto: z.object({ item: z.looseObject({ type: z.enum(['gasto', 'ingreso', 'transferencia']) }), source: SourceSchema, commitment_id: z.string(), period: z.string(), amount_cents: z.number().int().positive() }),
+  confirmar_lote: z.object({ tx_ids: z.array(z.string()) }),
+  pregunta_monto: z.object({ item: z.looseObject({ type: z.enum(['gasto', 'ingreso', 'transferencia']) }), source: SourceSchema }),
+  foto_pendiente: z.object({ tx_id: z.string().uuid() })
+} as const;
+const FotoPendientePayload = PendingPayload.foto_pendiente;
+
 const UNKNOWN_TEXT = 'Hola 👋 Soy LucaBot. Esta es una beta privada; pídele acceso a Brandon';
 const INVITE_TEXT = 'Hola 👋 Soy LucaBot. Para entrar necesitas un código de invitación. Escríbelo aquí.';
 const INVITE_BAD = 'Ese código no es válido o ya venció. Revisa y escríbelo de nuevo.';
 const MAX_BUTTONS = 3;
 const MAX_BODY_TEXT = 4096;         // Meta: cuerpo de un mensaje de texto
 const MAX_BODY_INTERACTIVE = 1024;  // Meta: cuerpo de botones y listas
+const FOTO_PENDIENTE_MIN = 120;     // una foto sin monto espera 2 h a que llegue el gasto que la completa
 
 /** Parte un texto en trozos de hasta `max` puntos de código, cortando por párrafo o línea cuando se puede */
 export function splitText(text: string, max: number): string[] {
@@ -106,9 +129,20 @@ export class Bot {
     if (user && isBsuid(msg.phone) && /^\d{8,15}$/.test(user.phone)) msg = { ...msg, phone: user.phone };
     const logged = await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
     if (!logged) { log.info({ wa_id: msg.id }, 'mensaje repetido (llegó dos veces a la vez), se ignora'); return; }
-    // Módulo notificaciones: el usuario acaba de escribir, se abre la ventana de 24 h; se sueltan los avisos que esperaban
-    if (user) void flushPending(user.id, this.now()).catch(() => undefined);
     if (this.d.transport.markRead && msg.channel === 'meta') await this.d.transport.markRead(msg.id).catch(() => undefined);
+    const knownUserId = user?.id ?? null;
+    try {
+      await this.handleTurn(msg, user);
+    } finally {
+      // Módulo notificaciones: el usuario acaba de escribir, se abre la ventana de 24 h; se sueltan los avisos que esperaban.
+      // Va DESPUÉS de responder (y se espera) para que un aviso con botones no se cuele en medio del turno y pise "las últimas
+      // opciones" del mapeo 1/2/3 antes de que salga la respuesta del bot (antes corría en paralelo, sin orden garantizado).
+      if (knownUserId) await flushPending(knownUserId, this.now()).catch((e) => log.warn({ err: (e as Error).message }, 'flushPending falló'));
+    }
+  }
+
+  private async handleTurn(msg: IncomingMessage, user: UserRow | null): Promise<void> {
+    const { db, log } = this.d;
     if (!user) {
       user = await this.admit(msg);
       if (!user) return;
@@ -175,6 +209,10 @@ export class Bot {
     const text = (msg.text ?? '').trim();
     if (!text) return this.reply(ctx, F.menuMessage());
 
+    // módulos apagados (Configuración › Módulos): el comando no se atiende, se dice cómo prenderlo. Las rutas API no se bloquean.
+    const offKey = await this.moduleOffFor(ctx, norm(text));
+    if (offKey) return this.reply(ctx, { text: moduleOffText(offKey) });
+
     // módulos (metas, cuentas, reportes, notificaciones, compartidos…): primero ellos
     for (const m of BOT_MODULES) if (m.handleText && (await m.handleText(ctx, text, this.moduleApi()))) return;
 
@@ -188,12 +226,14 @@ export class Bot {
     if (saldoSet) return this.reply(ctx, saldoSet);
 
     // ¿estaba esperando un monto? un número es el monto aunque el último mensaje tuviera botones
-    const waitingAmount = await latestPendingAction<{ item: Item; source: Prepared['source'] }>(this.d.db, ctx.user.id, 'pregunta_monto');
+    const waitingAmount = await latestPendingAction<Record<string, unknown>>(this.d.db, ctx.user.id, 'pregunta_monto');
     if (waitingAmount) {
+      const v = PendingPayload.pregunta_monto.safeParse(waitingAmount.payload);
+      if (!v.success) await deletePendingAction(this.d.db, ctx.user.id, waitingAmount.id); // payload viejo o corrupto: se descarta
       const amount = parseAmount(text.replace(/^(s\/\.?|fue|fueron|eran|era)\s*/i, '').replace(/\s*soles?$/i, '').trim());
-      if (amount !== null && amount > 0) {
+      if (v.success && amount !== null && amount > 0) {
         await deletePendingAction(this.d.db, ctx.user.id, waitingAmount.id);
-        return this.registerItems(ctx, [{ ...waitingAmount.payload.item, amount }], waitingAmount.payload.source);
+        return this.registerItems(ctx, [{ ...(v.data.item as unknown as Item), amount }], v.data.source);
       }
     }
 
@@ -237,13 +277,42 @@ export class Bot {
     let media: { data: string; mime: string } | null = null;
     if (this.d.transport.downloadMedia) media = await this.d.transport.downloadMedia(img).catch(() => null);
     if (!media || !this.d.gemini) {
-      await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note: img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (pendiente de leer)', status: 'por_confirmar', source: 'whatsapp_foto', wa_message_id: ctx.msg.id, occurred_at: this.now() });
-      return this.reply(ctx, { text: '📸 Recibí la foto y la dejé *Por confirmar*. Escríbeme el monto y el comercio (ej. "Plaza Vea 85 con la tarjeta") y lo registro.' });
+      await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (pendiente de leer)');
+      return this.reply(ctx, { text: '📸 Recibí la foto y la dejé *Por confirmar*. Escríbeme el monto y el comercio (ej. "Plaza Vea 85 con la tarjeta") y lo completo.' });
     }
     const u = await this.understand(ctx, { text: img.caption, image: media });
     if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, u.items, 'whatsapp_foto');
-    await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note: img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)', status: 'por_confirmar', source: 'whatsapp_foto', wa_message_id: ctx.msg.id, occurred_at: this.now() });
-    return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo registro.' });
+    await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
+    return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
+  }
+
+  /** Foto sin monto: movimiento de S/ 0 por confirmar + acción pendiente "foto_pendiente" (2 h) para que el siguiente gasto con monto lo complete en vez de crear otro */
+  private async photoPlaceholder(ctx: Ctx, note: string): Promise<TxRow> {
+    const row = await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note, status: 'por_confirmar', source: 'whatsapp_foto', wa_message_id: ctx.msg.id, occurred_at: this.now() });
+    await createPendingAction(this.d.db, ctx.user.id, 'foto_pendiente', { tx_id: row.id }, FOTO_PENDIENTE_MIN);
+    return row;
+  }
+
+  /** Si hay una foto sin monto reciente (≤ 2 h) y llega un gasto con monto, se completa ese movimiento. Devuelve true si respondió. */
+  private async completePhoto(ctx: Ctx, p: Prepared): Promise<boolean> {
+    if (p.type !== 'gasto') return false;
+    const pa = await latestPendingAction<{ tx_id?: unknown }>(this.d.db, ctx.user.id, 'foto_pendiente');
+    if (!pa) return false;
+    const parsed = FotoPendientePayload.safeParse(pa.payload);
+    await deletePendingAction(this.d.db, ctx.user.id, pa.id);
+    if (!parsed.success) return false;
+    const cur = await findTx(this.d.db, ctx.user.id, parsed.data.tx_id);
+    if (!cur || cur.amount_cents !== 0 || cur.status !== 'por_confirmar' || cur.source !== 'whatsapp_foto') return false;
+    const note = [cur.note, p.note].filter(Boolean).join(' · ') || null;
+    const row = await updateTx(this.d.db, ctx.user.id, cur.id, {
+      amount_cents: p.amount_cents, currency: p.currency, fx_rate: p.fx_rate, amount_home_cents: p.amount_home_cents, account_id: p.account_id,
+      category_id: p.category_id, merchant: p.merchant, note, status: p.status, occurred_at: p.occurred_at
+    });
+    if (!row) return false;
+    if (p.rule_id) await bumpRule(this.d.db, p.rule_id);
+    void onExpenseRegistered(this.d.db, ctx.user, row, this.now()).catch(() => undefined);
+    await this.replyRegistered(ctx, row, p, '✅ Completé la foto: ');
+    return true;
   }
 
   // ---------- registro ----------
@@ -339,6 +408,8 @@ export class Bot {
         }
         return this.reply(ctx, { text: `No encontré la cuenta de destino. Tus cuentas: ${ctx.accounts.map((a) => a.name).join(', ')}. Dime a cuál, por ejemplo "pasé 500 a Ahorro BCP".` });
       }
+      // foto sin monto hace menos de 2 h: este gasto la completa en vez de crear otro movimiento
+      if (await this.completePhoto(ctx, p)) return;
       // duplicado
       const dup = await this.duplicateOf(ctx, p);
       if (dup) {
@@ -409,7 +480,7 @@ export class Bot {
 
   private lastPaidCommitment: string | null = null;
 
-  private async replyRegistered(ctx: Ctx, row: TxRow, p: Prepared): Promise<void> {
+  private async replyRegistered(ctx: Ctx, row: TxRow, p: Prepared, prefix = ''): Promise<void> {
     const tx = toTx(row);
     const s = await monthSummary(this.d.db, ctx.user, this.now());
     const extra: string[] = [];
@@ -417,7 +488,7 @@ export class Bot {
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
     if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
-    const text = F.registeredText(tx, p.label, F.hoyLine(s), extra);
+    const text = prefix ? F.registeredText(tx, p.label, F.hoyLine(s), extra).replace(/^✅ /, prefix) : F.registeredText(tx, p.label, F.hoyLine(s), extra);
     if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
@@ -519,6 +590,14 @@ export class Bot {
     return true;
   }
 
+  /** Clave del módulo apagado que pide este texto, o null si no aplica o está prendido */
+  private async moduleOffFor(ctx: Ctx, t: string): Promise<string | null> {
+    const hits = BOT_MODULES.flatMap((m) => m.commands ?? []).filter((c) => c.match.test(t));
+    if (!hits.length) return null;
+    const settings = await getUserSettings(this.d.db, ctx.user.id);
+    return hits.find((c) => !isModuleOn(settings, c.moduleKey))?.moduleKey ?? null;
+  }
+
   private moduleApi(): BotApi {
     return {
       db: this.d.db,
@@ -586,8 +665,22 @@ export class Bot {
 
   private async resolvePending(ctx: Ctx, paId: string, kind: string, payload: Record<string, unknown>, choice: string): Promise<void> {
     const db = this.d.db;
+    const k = PendingKind.safeParse(kind);
+    if (!k.success) {
+      this.d.log.warn({ kind, paId }, 'pending_action con kind desconocido');
+      await deletePendingAction(db, ctx.user.id, paId);
+      return this.reply(ctx, { text: 'Esa acción ya no está vigente. Escríbeme el gasto de nuevo.' });
+    }
+    // payload corrupto o de una versión vieja: se descarta sin romper
+    const bad = async () => {
+      this.d.log.warn({ kind, paId }, 'pending_action con payload inválido');
+      await deletePendingAction(db, ctx.user.id, paId);
+      return this.reply(ctx, { text: 'No pude recuperar esa acción pendiente. Escríbeme el gasto de nuevo.' });
+    };
     if (kind === 'registrar_multi') {
-      const items = payload.items as Prepared[];
+      const v = PendingPayload.registrar_multi.safeParse(payload);
+      if (!v.success) return bad();
+      const items = v.data.items as unknown as Prepared[];
       if (choice === 'si') {
         await deletePendingAction(db, ctx.user.id, paId);
         const rows: TxRow[] = [];
@@ -621,51 +714,60 @@ export class Bot {
       }
     }
     if (kind === 'duplicado') {
+      const v = PendingPayload.duplicado.safeParse(payload);
+      if (!v.success) return bad();
       await deletePendingAction(db, ctx.user.id, paId);
       if (choice === 'mismo') return this.reply(ctx, { text: 'Perfecto, no lo repito 👍' });
-      const p = payload.prepared as Prepared;
+      const p = v.data.prepared as unknown as Prepared;
       const row = await this.insert(ctx, p);
       return this.replyRegistered(ctx, row, p);
     }
     if (kind === 'persona') {
+      const v = PendingPayload.persona.safeParse(payload);
+      if (!v.success) return bad();
       await deletePendingAction(db, ctx.user.id, paId);
-      const p = payload.prepared as Prepared;
+      const p = v.data.prepared as unknown as Prepared;
       if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
       if (choice === 'transferencia') return this.reply(ctx, { text: `¿A cuál de tus cuentas fue? Tus cuentas: ${ctx.accounts.map((a) => a.name).join(', ')}. Escríbeme por ejemplo "pasé ${F.N(p.amount_cents)} a Ahorro".` });
       const row = await this.insert(ctx, p);
       return this.replyRegistered(ctx, row, p);
     }
     if (kind === 'cantidad') {
+      const v = PendingPayload.cantidad.safeParse(payload);
+      if (!v.success) return bad();
       await deletePendingAction(db, ctx.user.id, paId);
-      const p = payload.prepared as Prepared;
-      const q = payload.quantity as number;
+      const p = v.data.prepared as unknown as Prepared;
+      const q = v.data.quantity;
       if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
       const final = choice === 'cada' ? { ...p, amount_cents: p.amount_cents * q, amount_home_cents: p.amount_home_cents * q, note: [p.note, `${q} × ${F.S(p.amount_cents)}`].filter(Boolean).join(' · ') } : p;
       const row = await this.insert(ctx, final);
       return this.replyRegistered(ctx, row, final);
     }
     if (kind === 'compromiso_monto') {
+      const v = PendingPayload.compromiso_monto.safeParse(payload);
+      if (!v.success) return bad();
       await deletePendingAction(db, ctx.user.id, paId);
-      const item = payload.item as Item;
-      const source = payload.source as Prepared['source'];
+      const item = v.data.item as unknown as Item;
+      const source = v.data.source;
       if (choice === 'cancelar') return this.reply(ctx, { text: 'Ok, no lo anoto.' });
       if (choice === 'otro') {
         await createPendingAction(db, ctx.user.id, 'pregunta_monto', { item, source });
         return this.reply(ctx, { text: `¿Cuánto fue? Escríbeme solo el monto.` });
       }
-      const amount_cents = payload.amount_cents as number;
-      const occ = (await commitmentOccurrences(db, ctx.user.id, payload.period as string, payload.period as string)).find((o) => o.id === payload.commitment_id);
+      const amount_cents = v.data.amount_cents;
+      const occ = (await commitmentOccurrences(db, ctx.user.id, v.data.period, v.data.period)).find((o) => o.id === v.data.commitment_id);
       const p = await this.prepare(ctx, { ...item, amount: amount_cents / 100 }, source);
       const cat = occ?.category_id ?? p.category_id;
       const final: Prepared = { ...p, category_id: cat, account_id: occ?.account_id ?? p.account_id, account_name: ctx.accounts.find((a) => a.id === (occ?.account_id ?? p.account_id))?.name ?? p.account_name, status: cat ? 'confirmada' : p.status, label: cat ? ctx.idx.label(cat) : p.label };
-      const row = await this.insert(ctx, final, undefined, { id: payload.commitment_id as string, period: payload.period as string });
+      const row = await this.insert(ctx, final, undefined, { id: v.data.commitment_id, period: v.data.period });
       return this.replyRegistered(ctx, row, final);
     }
     if (kind === 'confirmar_lote') {
+      const v = PendingPayload.confirmar_lote.safeParse(payload);
+      if (!v.success) return bad();
       await deletePendingAction(db, ctx.user.id, paId);
-      const ids = payload.tx_ids as string[];
       let n = 0;
-      for (const id of ids) {
+      for (const id of v.data.tx_ids) {
         const row = await findTx(db, ctx.user.id, id);
         if (row && row.status === 'por_confirmar') { await updateTx(db, ctx.user.id, id, { status: row.category_id || row.type !== 'gasto' ? 'confirmada' : 'por_clasificar' }); n++; }
       }
@@ -743,7 +845,14 @@ export class Bot {
     const db = this.d.db;
     const now = this.now();
     switch (kind) {
-      case 'menu': { const m = F.menuMessage(); const extra = BOT_MODULES.flatMap((x) => x.menuLines?.() ?? []); if (extra.length) m.text = m.text.replace('/novedades · Qué cambió', extra.join('\n') + '\n/novedades · Qué cambió'); return this.reply(ctx, m); }
+      case 'menu': {
+        const m = F.menuMessage();
+        const settings = await getUserSettings(db, ctx.user.id);
+        // líneas de los módulos; las de módulos apagados no aparecen
+        const extra = BOT_MODULES.flatMap((x) => x.menuLines?.() ?? []).filter((l) => typeof l === 'string' || !l.moduleKey || isModuleOn(settings, l.moduleKey)).map((l) => (typeof l === 'string' ? l : l.text));
+        if (extra.length) m.text = m.text.replace('/novedades · Qué cambió', extra.join('\n') + '\n/novedades · Qué cambió');
+        return this.reply(ctx, m);
+      }
       case 'ayuda': return this.reply(ctx, F.ayudaMessage(ctx.user.name));
       case 'web': {
         const token = await createLoginToken(db, ctx.user.id, 15);
@@ -856,6 +965,12 @@ export class Bot {
       payload: { text: msg.text, buttons: msg.buttons ?? null, list: msg.list ?? null, options: error ? null : optionsOf(msg), transport: this.d.transport.name, error: error ?? null }
     });
   }
+}
+
+function moduleOffText(key: string): string {
+  const def = MODULE_DEFS.find((d) => d.key === key);
+  const label = def ? `${def.emoji} ${def.label}` : key;
+  return `Tienes apagado ${label}. Lo prendes con "prende ${(def?.label ?? key).toLowerCase()}" o en Configuración › Módulos.`;
 }
 
 function stripImageData(raw: unknown): unknown {

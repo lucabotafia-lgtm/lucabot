@@ -59,7 +59,7 @@ export default function Prestamos() {
               <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{tab === "me_deben" ? "Te deben" : "Debes"} · {plural(items.filter((l) => l.status === "activo").length, "préstamo")}</span><b className="tnum">{soles(persona ? items.reduce((s, l) => s + (l.status === "activo" ? l.balance_cents : 0), 0) : total)}</b></div>
               {items.map((l) => (
                 <div className="row" key={l.id} style={{ cursor: "pointer" }} onClick={() => setFicha(l)}>
-                  <span>👤 {l.person}{l.status === "saldado" ? " ✓" : ""}<br />
+                  <span>👤 {l.person}{l.status === "saldado" ? " ✓" : ""}{l.space_name ? <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>{l.space_emoji ?? "👥"} {l.space_name}</span> : null}<br />
                     <small className="muted">{tab === "me_deben" ? "le prestaste" : "te prestó"} {soles(l.amount_cents)} el {fechaCorta(l.loan_date)}{l.paid_cents ? ` · ${tab === "me_deben" ? "devolvió" : "pagaste"} ${soles(l.paid_cents)}` : ""}{l.installments ? ` · ${l.installments} cuotas` : ""}</small>
                     {l.due_date && l.status === "activo" && <><br /><small style={{ color: l.overdue ? "var(--bad)" : "var(--muted)" }}>{l.overdue ? `venció el ${fechaCorta(l.due_date)}` : l.days_to_due === 0 ? "vence hoy" : `vence el ${fechaCorta(l.due_date)} (${plural(l.days_to_due!, "día")})`}</small></>}
                   </span>
@@ -120,7 +120,7 @@ function NuevoSheet({ open, tab, onClose, onDone }: { open: boolean; tab: Tab; o
       </div>
       <label className="lbl" style={{ marginTop: 10 }}>Nota</label>
       <input className="field" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Para su matrícula" maxLength={200} />
-      <p className="hint">{dir === "me_deben" ? "Se registra como “Préstamo otorgado” desde tu cuenta principal: baja tu disponible, no tu presupuesto. Cuando te devuelvan entra como “Préstamo recuperado”, que no es ingreso real." : "Entra como “Deuda contraída” (no suma a tu ingreso). Cada pago que hagas sale como “Cuotas y deudas”."}</p>
+      <p className="hint">{dir === "me_deben" ? "Se registra como “Préstamo otorgado” desde tu cuenta principal: baja tu disponible, no tu presupuesto. Cuando te devuelvan entra como “Préstamo recuperado”, que no es ingreso real." : "Entra como “Deuda contraída” (no suma a tu ingreso). Cada pago que hagas sale como “Deuda devuelta”, que no cuenta como gasto."}</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
     </Sheet>

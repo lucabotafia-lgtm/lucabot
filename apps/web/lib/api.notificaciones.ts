@@ -32,6 +32,7 @@ export type PlanInfo = { key: PlanKey; name: string; price_cents: number; price_
 export type PlanView = {
   plan: PlanKey; effective: PlanKey; name: string; trial_until: string | null; trial_active: boolean; trial_used: boolean;
   plans: PlanInfo[]; free_limit: number; used_tx: number; remaining_tx: number | null; features: Record<string, boolean>;
+  beta?: boolean; beta_text?: string; // beta abierta: nada se bloquea por plan
 };
 export type Config = { user: Perfil; settings: { modules_off: string[]; streak_record: number; plan: PlanKey; plan_trial_until: string | null }; modules: Modules; plan: PlanView };
 export type League = { key: string; name: string; emoji: string; min: number; max: number | null };

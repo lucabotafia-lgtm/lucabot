@@ -3,7 +3,7 @@ import type { BotModule, BotCtx, BotApi } from './index.js';
 // y prender/apagar módulos ("apaga inversiones"). Solo este módulo edita este archivo.
 import {
   listNotifications, markRead, getPrefs, setPrefs, type NotificationPrefs, totalPoints, leagueFor, listMedals, listChallenges, MEDALS, PL_ACTIONS,
-  getUserSettings, setModulesOff, MODULE_DEFS, PLAN_NAME, PLANS, effectivePlan, trialActive, FREE_TX_LIMIT, txCountBetween, monthSummary, monthInfo, payCommitment, findCommitment,
+  getUserSettings, setModulesOff, MODULE_DEFS, PLAN_NAME, PLANS, effectivePlan, trialActive, FREE_TX_LIMIT, BETA_ABIERTA, BETA_TEXT, txCountBetween, monthSummary, monthInfo, payCommitment, findCommitment,
   createChallenge, enqueueNotification, findTx, formatMoney, todayYmd, addDays, dayLabel, timeLabel, monthLabel
 } from '@lucabot/core';
 import { norm } from '../rules-parser.js';
@@ -25,7 +25,8 @@ const PREF_WORDS: { re: RegExp; key: keyof NotificationPrefs; label: string }[] 
 
 export const module: BotModule = {
   name: 'notificaciones',
-  menuLines: () => ['🔔 /avisos · tus últimos avisos', '🏆 /retos · puntos, liga y retos'],
+  menuLines: () => ['🔔 /avisos · tus últimos avisos', { text: '🏆 /retos · puntos, liga y retos', moduleKey: 'gamificacion' }],
+  commands: [{ match: /^\/?(retos|racha|puntos|pl|liga|medallas|gamificacion)$/, moduleKey: 'gamificacion' }],
 
   async handleText(ctx, text, api) {
     const t = norm(text);
@@ -171,7 +172,8 @@ async function plan(ctx: BotCtx, api: BotApi) {
   const used = await txCountBetween(api.db, ctx.user.id, info.start, info.end);
   const p = PLANS.find((x) => x.key === eff)!;
   const lines = [`💎 *Mi plan: ${PLAN_NAME[eff]}*${trialActive(pu) ? ` (prueba hasta el ${dayLabel(todayYmd(new Date(s.plan_trial_until!), ctx.tz))})` : ''} · ${p.price_label}`, ...p.features.map((f) => `· ${f}`)];
-  if (eff === 'free') lines.push('', `Transacciones este mes: ${used} de ${FREE_TX_LIMIT}.`);
+  if (BETA_ABIERTA) lines.push('', `🧪 ${BETA_TEXT}: sin topes ni candados mientras dure la beta.`);
+  else if (eff === 'free') lines.push('', `Transacciones este mes: ${used} de ${FREE_TX_LIMIT}.`);
   lines.push('', `Planes y detalles: ${await api.loginLink(ctx.user.id, '/plan')}`);
   await api.reply(ctx, { text: lines.join('\n') });
 }

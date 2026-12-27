@@ -30,13 +30,14 @@ export default function PlanPage() {
   return (
     <div className="fade-up">
       <PageTitle>💎 Mi plan</PageTitle>
+      {p.beta && <div className="card" style={{ marginBottom: 12, borderColor: "var(--teal)" }}><b>🧪 {p.beta_text ?? "En la beta todo está incluido"}</b><br /><small className="muted">Mientras dure la beta no hay topes ni candados: usa todo lo de Pro y Ultra sin pagar.</small></div>}
       <FranjaFree plan={p} />
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="row" style={{ border: 0, padding: 0 }}>
           <span>Plan actual: <b>{p.name}</b>{p.trial_active && p.trial_until ? <><br /><small className="muted">Prueba gratis hasta el {fechaCorta(p.trial_until)}. Después vuelves a Free sin cobros.</small></> : null}</span>
           <span className="chip c-teal">{p.trial_active ? "prueba" : "activo"}</span>
         </div>
-        {p.remaining_tx !== null && <div className="row" style={{ border: 0, padding: "8px 0 0" }}><span>Transacciones este mes</span><b>{p.used_tx} de {p.free_limit}</b></div>}
+        {p.remaining_tx !== null && !p.beta && <div className="row" style={{ border: 0, padding: "8px 0 0" }}><span>Transacciones este mes</span><b>{p.used_tx} de {p.free_limit}</b></div>}
       </div>
 
       <div className="nt-planes">

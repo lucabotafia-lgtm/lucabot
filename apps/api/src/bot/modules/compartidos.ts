@@ -2,7 +2,7 @@ import type { BotModule, BotApi, BotCtx } from './index.js';
 import type { OutMessage } from '../../wa/types.js';
 import {
   listSpaces, findSpace, listMembers, createSpace, joinSpaceByCode, shareExpense, findSpaceExpenseByTx, isSharedAccount, cardsForAccount, findAdditionalCard, findTx,
-  createPendingAction, getPendingAction, deletePendingAction, many, normalizeMerchant, partCents, type Db, type TxRow
+  createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, many, normalizeMerchant, partCents, type Db, type TxRow
 } from '@lucabot/core';
 import { norm } from '../rules-parser.js';
 import { spacesOverview, spaceDetail, inviteText, ensureInvite, registerCardConsumo, currentMonth, S } from '../../services/compartidos.js';
@@ -52,6 +52,12 @@ async function inviteMessage(ctx: BotCtx, api: BotApi, name: string | null): Pro
   }
   const code = await ensureInvite(api.db, space.id, ctx.user.id, name ? cap(name) : null);
   return { text: `Código del espacio *${space.name}*: *${code}*\n\nReenvía esto:\n\n${inviteText(space.name, code, api.webUrl(), ctx.user.name)}` };
+}
+
+/** Pide el código y deja la acción pendiente "esperando_codigo" para aceptar las 6 letras sueltas en el siguiente mensaje */
+async function askCodeMessage(ctx: BotCtx, api: BotApi): Promise<OutMessage> {
+  await createPendingAction(api.db, ctx.user.id, 'esperando_codigo', {}, 120);
+  return { text: 'Escríbeme el código de 6 letras que te pasaron (por ejemplo ABCDEF). También vale "código ABCDEF".' };
 }
 
 async function joinMessage(ctx: BotCtx, api: BotApi, code: string): Promise<OutMessage> {
@@ -138,7 +144,11 @@ export async function importDocumentMessage(api: BotApi, userId: string, filenam
 
 export const module: BotModule = {
   name: 'compartidos',
-  menuLines: () => ['👥 /compartidos · gastos con tu pareja o familia', '📥 /importar · trae tu historial (WhatsApp, Excel, banco)'],
+  menuLines: () => [{ text: '👥 /compartidos · gastos con tu pareja o familia', moduleKey: 'compartidos' }, { text: '📥 /importar · trae tu historial (WhatsApp, Excel, banco)', moduleKey: 'importar' }],
+  commands: [
+    { match: /^\/?(compartidos?|espacios?|mis espacios|compartir)$/, moduleKey: 'compartidos' },
+    { match: /^\/?(importar|importa|historial|subir historial|importar historial)$/, moduleKey: 'importar' }
+  ],
 
   async handleText(ctx, text, api) {
     const t = norm(text);
@@ -146,14 +156,21 @@ export const module: BotModule = {
     if (/^\/?(importar|importa|historial|subir historial|importar historial)$/.test(t)) { await api.reply(ctx, await importDocumentMessage(api, ctx.user.id)); return true; }
     const inv = t.match(/^(?:invita(?:r)?|invitale|invitar)\s+(?:a\s+)?(?:mi\s+)?([a-z]+)(?:\s+al? espacio)?$/) ?? t.match(/^(?:nuevo espacio|crear espacio)(?:\s+con\s+([a-z]+))?$/);
     if (inv) { await api.reply(ctx, await inviteMessage(ctx, api, inv[1] ?? null)); return true; }
-    const join = t.match(/^(?:codigo|unirme|unirme con|entrar con|usar codigo|tengo el codigo)\s*:?\s*([a-z]{6})$/);
+    // "código ABCDEF" explícito: entra sin estado previo
+    const join = t.match(/^(?:codigo|unirme|unirme con|entrar con|usar codigo|tengo el codigo|tengo un codigo)\s*:?\s*([a-z]{6})$/);
     if (join) { await api.reply(ctx, await joinMessage(ctx, api, join[1])); return true; }
+    // "tengo un código" / "código" sin letras: se queda esperando el código (acción pendiente "esperando_codigo", 2 h)
+    if (/^\/?(?:codigo|tengo (?:un|el) codigo|unirme|unirme a un espacio)$/.test(t)) { await api.reply(ctx, await askCodeMessage(ctx, api)); return true; }
     const shared = await shareByText(ctx, api, text);
     if (shared) { await api.reply(ctx, shared); return true; }
-    // ¿estaba esperando un código?
+    // 6 letras sueltas: solo cuentan como código si se lo pedimos (evita tomar palabras de 6 letras como códigos)
     if (/^[a-z]{6}$/.test(t)) {
-      const r = await joinSpaceByCode(api.db, ctx.user.id, t);
-      if (r.ok) { await api.reply(ctx, await joinMessage(ctx, api, t)); return true; }
+      const waiting = await latestPendingAction(api.db, ctx.user.id, 'esperando_codigo');
+      if (waiting) {
+        await deletePendingAction(api.db, ctx.user.id, waiting.id);
+        await api.reply(ctx, await joinMessage(ctx, api, t));
+        return true;
+      }
     }
     return false;
   },
@@ -164,7 +181,7 @@ export const module: BotModule = {
     const db = api.db;
     if (action === 'ver') { await api.reply(ctx, { text: `Tus espacios en la web:\n${await api.loginLink(ctx.user.id, '/compartidos')}` }); return true; }
     if (action === 'crear' || action === 'invitar') { await api.reply(ctx, { text: 'Dime a quién invitas, por ejemplo: "invita a Brenda". Te doy un código de 6 letras y el texto listo para reenviar.' }); return true; }
-    if (action === 'unirme') { await api.reply(ctx, { text: 'Escríbeme el código de 6 letras que te pasaron, por ejemplo: "código ABCDEF".' }); return true; }
+    if (action === 'unirme') { await api.reply(ctx, await askCodeMessage(ctx, api)); return true; }
     if (action === 'quitar') {
       const { unshareExpense } = await import('@lucabot/core');
       const ok = await unshareExpense(db, b, a, ctx.user.id);

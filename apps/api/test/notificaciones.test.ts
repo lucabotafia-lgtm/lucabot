@@ -248,7 +248,13 @@ describe('configuración', () => {
     expect(isModuleOn({ modules_off: m.json().off }, 'tarjetas')).toBe(false);
     expect(isModuleOn({ modules_off: m.json().off }, 'metas')).toBe(true);
     const bot = await say(app, BRANDON, { text: 'no uso tarjetas, sácalo' });
-    expect(bot.text).toContain('apagué');
+    // la respuesta del bot sale primero; los avisos que esperaban ventana (alerta de presupuesto encolada desde la web) salen después (flushPending al final del turno)
+    const lastIn = bot.items.map((m) => m.direction).lastIndexOf('in');
+    const outs = bot.items.slice(lastIn + 1).filter((m) => m.direction === 'out').map((m) => (m.payload as { text?: string }).text ?? '');
+    const iResp = outs.findIndex((t) => /apagué/.test(t));
+    expect(iResp).toBeGreaterThanOrEqual(0);
+    const iAviso = outs.findIndex((t) => /Ropa al 75 %/.test(t));
+    if (iAviso >= 0) expect(iAviso).toBeGreaterThan(iResp);
     const s = await app.inject({ method: 'GET', url: '/api/configuracion/sesiones', headers: H });
     expect(s.json().items.some((x: { current: boolean }) => x.current)).toBe(true);
     const other = await login(app, BRANDON);

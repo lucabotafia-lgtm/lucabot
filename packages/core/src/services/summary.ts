@@ -23,7 +23,8 @@ export interface MonthSummary {
   income_cents: number;                  // ingreso real (sin préstamo recuperado ni deuda contraída)
   income_total_cents: number;            // todo lo que entró
   income_other_cents: number;            // préstamo recuperado + deuda contraída
-  expense_cents: number;
+  expense_cents: number;                 // gasto real (sin préstamo otorgado ni deuda devuelta)
+  expense_other_cents: number;           // préstamo otorgado + deuda devuelta: salió, pero no es gasto
   variable_cents: number;                // gasto variable del mes
   variable_by_day: number[];             // índice d-1
   expense_by_day: number[];
@@ -100,6 +101,7 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   let income = 0;
   let incomeOther = 0;
   let expense = 0;
+  let expenseOther = 0;
   let variable = 0;
   for (const a of aggs) {
     const d = dayOfMonth(a.day);
@@ -108,6 +110,8 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
       income += a.amount_cents; income_by_day[d - 1] += a.amount_cents; continue;
     }
     if (a.type !== 'gasto') continue;
+    // préstamo otorgado / deuda devuelta: la plata salió, pero no es gasto del mes (va en "Además prestaste")
+    if (idx.isNonExpense(a.category_id)) { expenseOther += a.amount_cents; continue; }
     expense += a.amount_cents;
     expense_by_day[d - 1] += a.amount_cents;
     const { root, fixed } = classifyAgg(a, idx);
@@ -157,7 +161,7 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     info, accounts, idx,
     money: { disponible_cents: disponible, ahorrado_cents: ahorrado, total_cents: disponible + ahorrado },
     budgets, budget_total_cents: budget_total, budget_variable_cents: budget_variable,
-    income_cents: income, income_total_cents: income + incomeOther, income_other_cents: incomeOther, expense_cents: expense, variable_cents: variable,
+    income_cents: income, income_total_cents: income + incomeOther, income_other_cents: incomeOther, expense_cents: expense, expense_other_cents: expenseOther, variable_cents: variable,
     variable_by_day, expense_by_day, income_by_day, spent_by_category, spent_by_account,
     commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending, goal_commitments: goalComm.items,
     libre_cents, libre_per_day_cents: per_day_cents, libre_month_start_cents: libre_month_start, libre_used_pct,

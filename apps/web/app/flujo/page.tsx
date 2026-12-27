@@ -85,6 +85,7 @@ function Estado({ f }: { f: Flow }) {
           <span><small className="muted">Ahorro</small><br /><b style={{ color: "var(--purple)" }}>{soles(f.totals.saving_cents)}</b></span>
         </div>
       </div>
+      {(f.totals.expense_other_cents ?? 0) > 0 && <small className="muted">Además prestaste o devolviste {soles(f.totals.expense_other_cents!)} (no cuenta como gasto).</small>}
     </div>
   );
 }

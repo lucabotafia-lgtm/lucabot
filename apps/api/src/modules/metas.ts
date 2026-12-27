@@ -30,6 +30,7 @@ export const CAT = {
   prestamoRecuperado: '00000000-0000-0000-0000-000000000209',
   deudaContraida: '00000000-0000-0000-0000-000000000210',
   prestamoOtorgado: '00000000-0000-0000-0000-000000000119',
+  deudaDevuelta: '00000000-0000-0000-0000-000000000120',   // simétrica de Deuda contraída: lo que devuelvo no es gasto (migración 0033)
   cuotasDeudas: '00000000-0000-0000-0000-000000000116',
   reintegros: '00000000-0000-0000-0000-000000000208'
 };
@@ -311,7 +312,7 @@ export async function crearPrestamo(db: Db, u: UserRow, b: { person: string; dir
   return createLoan(db, u.id, { ...b, loan_date: b.loan_date ?? today, account_id: acc?.id ?? null, transaction_id: txId });
 }
 
-/** Pago de un préstamo: me devuelven → ingreso "Préstamo recuperado" (no es ingreso real); yo pago → gasto "Cuotas y deudas" */
+/** Pago de un préstamo: me devuelven → ingreso "Préstamo recuperado" (no es ingreso real); yo pago → gasto "Deuda devuelta" (no es gasto real) */
 export async function pagarPrestamo(db: Db, u: UserRow, loanId: string, amount: number, accountId: string | null, note: string | null, source: 'web' | 'whatsapp_texto' = 'web', now = new Date()) {
   const l = await findLoan(db, u.id, loanId);
   if (!l) return null;
@@ -321,7 +322,7 @@ export async function pagarPrestamo(db: Db, u: UserRow, loanId: string, amount: 
   if (acc) {
     const tx = l.direction === 'me_deben'
       ? await createTx(db, u.id, { type: 'ingreso', amount_cents: amount, account_id: acc.id, category_id: CAT.prestamoRecuperado, merchant: `${l.person} me devolvió`, note, status: 'confirmada', source, occurred_at: now })
-      : await createTx(db, u.id, { type: 'gasto', amount_cents: amount, account_id: acc.id, category_id: CAT.cuotasDeudas, merchant: `Pago a ${l.person}`, note, status: 'confirmada', source, occurred_at: now });
+      : await createTx(db, u.id, { type: 'gasto', amount_cents: amount, account_id: acc.id, category_id: CAT.deudaDevuelta, merchant: `Pago a ${l.person}`, note, status: 'confirmada', source, occurred_at: now });
     txId = tx.id;
   }
   const r = await addLoanPayment(db, u.id, l.id, { amount_cents: amount, transaction_id: txId, note, paid_at: now });

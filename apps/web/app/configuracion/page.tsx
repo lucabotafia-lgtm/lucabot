@@ -285,7 +285,8 @@ function PlanSec({ data }: { data: Config }) {
       <div className="row"><span>{info.name} · {info.price_label}</span><span className="chip c-teal">{p.trial_active ? `prueba hasta ${fechaCorta(p.trial_until!)}` : "activo"}</span></div>
       {info.intro && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--purple)", margin: "8px 0 2px" }}>{info.intro}</div>}
       <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{info.features.map((f) => <li key={f}>{f}</li>)}</ul>
-      {p.remaining_tx !== null && <div className="row" style={{ marginTop: 8 }}><span>Transacciones este mes</span><b>{p.used_tx} de {p.free_limit}</b></div>}
+      {p.beta && <div className="row" style={{ marginTop: 8 }}><span>🧪 {p.beta_text ?? "En la beta todo está incluido"}</span></div>}
+      {p.remaining_tx !== null && !p.beta && <div className="row" style={{ marginTop: 8 }}><span>Transacciones este mes</span><b>{p.used_tx} de {p.free_limit}</b></div>}
       <Link href="/plan" className="btn block" style={{ marginTop: 12 }}>Ver planes ›</Link>
     </div>
   );

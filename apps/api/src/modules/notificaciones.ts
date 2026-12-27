@@ -6,7 +6,7 @@ import { z } from 'zod';
 //
 // LÍNEAS QUE AGREGA EL INTEGRADOR (no se tocan aquí esos archivos):
 //  1) apps/api/src/bot/index.ts, arriba:            import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
-//     en handle(), justo después de `await logWaMessage(...)`:   if (user) void flushPending(user.id, this.now());
+//     en handleInner(), al FINAL del turno (finally, con await): flushPending(userId, this.now()) — después de responder, para no pisar las opciones
 //     en insert(), después de `const row = await createTx(...)`:  void onExpenseRegistered(this.d.db, ctx.user, row, this.now()).catch(() => undefined);
 //  2) apps/api/src/routes/api.ts, arriba:            import { onExpenseRegistered } from '../modules/notificaciones.js';
 //     en POST /api/transactions, después de `const row = await createTx(app.db, u.id, { ...b, source: 'web' });`:
@@ -18,7 +18,7 @@ import {
   listSessions, deleteAllSessions, touchSession, deleteUserCompletely, exportAllRows, txCountBetween,
   createPendingAction, latestPendingAction, deletePendingAction,
   totalPoints, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary,
-  PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
+  PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, BETA_ABIERTA, BETA_TEXT, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
   todayYmd, monthInfo, addDays
 } from '@lucabot/core';
 import { badRequest, notFound, conflict, ApiError } from '../errors.js';
@@ -249,7 +249,8 @@ export async function register(app: FastifyInstance): Promise<void> {
     const features = Object.fromEntries((Object.keys(FEATURE_MIN_PLAN) as Feature[]).map((f) => [f, can(pu, f)]));
     return {
       plan: s.plan, effective: effectivePlan(pu), name: PLAN_NAME[effectivePlan(pu)], trial_until: s.plan_trial_until, trial_active: trialActive(pu), trial_used: !!s.plan_trial_until,
-      plans: PLANS, free_limit: FREE_TX_LIMIT, used_tx: used, remaining_tx: freeRemaining(pu, used), features
+      plans: PLANS, free_limit: FREE_TX_LIMIT, used_tx: used, remaining_tx: freeRemaining(pu, used), features,
+      beta: BETA_ABIERTA, beta_text: BETA_TEXT
     };
   }
 }

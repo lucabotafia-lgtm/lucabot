@@ -147,11 +147,18 @@ function Gastos({ r, pc }: { r: Resumen; pc: boolean }) {
             ))}
           </div>
         ) : <small className="muted">Sin gastos en este periodo.</small>}
+        {g.other_total_cents > 0 && <small className="muted">Además salieron {soles(g.other_total_cents)} que no son gasto (préstamo otorgado, deuda devuelta).</small>}
       </div>
       {g.range.months.length > 1 && g.total_cents > 0 && (
         <div className="card"><div className="lbl" style={{ marginBottom: 4 }}>Mes a mes</div><Bars bars={bars} h={150} legend={[{ color: "var(--teal)", text: "gasto del mes" }]} /></div>
       )}
       <TablaMeses months={g.range.months} lines={g.lines} totals={g.totals_by_month} total={g.total_cents} head="Categoría" totalLabel="Total gastado" />
+      {g.other_lines.length > 0 && (
+        <div className="card">
+          <div className="lbl" style={{ marginBottom: 4 }}>Sale, no es gasto</div>
+          {g.other_lines.map((l) => <div className="row" key={l.id}><span>{l.emoji} {l.name} <small className="muted">· {l.count} {l.count === 1 ? "vez" : "veces"}</small></span><span className="amt muted">{soles(l.total_cents)}</span></div>)}
+        </div>
+      )}
     </div>
   );
 }

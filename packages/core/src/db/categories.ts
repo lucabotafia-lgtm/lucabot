@@ -79,6 +79,13 @@ export class CategoryIndex {
     const n = normalizeText((this.parentOf(c) ?? c).name);
     return n === 'prestamo recuperado' || n === 'deuda contraida';
   }
+  /** Salidas que no son gasto real: Préstamo otorgado y Deuda devuelta (plata que presto o devuelvo; por nombre, para cubrir copias del usuario) */
+  isNonExpense(id: string | null | undefined): boolean {
+    const c = this.get(id);
+    if (!c || c.kind !== 'gasto') return false;
+    const n = normalizeText((this.parentOf(c) ?? c).name);
+    return n === 'prestamo otorgado' || n === 'deuda devuelta';
+  }
   nature(id: string | null | undefined): Nature | null {
     const c = this.get(id);
     if (!c) return null;

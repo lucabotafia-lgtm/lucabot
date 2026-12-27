@@ -17,7 +17,7 @@ export type RepPeriod = "mes" | "anio";
 export type RepLine = { id: string; name: string; emoji: string; by_month: number[]; total_cents: number; count: number; avg_cents: number; pct: number; children?: RepLine[]; kind?: string };
 export type RepRange = { period: RepPeriod; months: string[]; label: string; ref: string };
 export type Resumen = {
-  gastos: { range: RepRange; total_cents: number; totals_by_month: number[]; lines: RepLine[]; top3: { name: string; emoji: string; total_cents: number; pct: number }[] };
+  gastos: { range: RepRange; total_cents: number; totals_by_month: number[]; lines: RepLine[]; top3: { name: string; emoji: string; total_cents: number; pct: number }[]; other_lines: RepLine[]; other_total_cents: number };
   ingresos: { range: RepRange; total_cents: number; totals_by_month: number[]; lines: RepLine[]; other_lines: RepLine[]; other_total_cents: number };
   transferencias: { range: RepRange; total_cents: number; totals_by_month: number[]; lines: RepLine[] };
   medios: { total_cents: number; credit_pct: number; tip: string; items: { account_id: string | null; name: string; type: string; amount_cents: number; count: number; pct: number }[] };
@@ -33,7 +33,7 @@ export type Hormiga = {
   series: { label: string; amount_cents: number; count: number }[];
   monthly_estimate_cents: number; tip: string;
 };
-export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta"; editable: boolean; id?: string; type?: string; note?: string | null };
+export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta" | "prestamo"; editable: boolean; id?: string; type?: string; note?: string | null };
 export type Patrimonio = {
   month: string; month_label: string; assets_cents: number; liabilities_cents: number; net_cents: number; assets: NetWorthLine[]; liabilities: NetWorthLine[];
   series: { month: string; label: string; assets_cents: number; liabilities_cents: number; net_cents: number; forecast: boolean }[];

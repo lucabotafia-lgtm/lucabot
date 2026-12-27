@@ -167,7 +167,7 @@ export type Flow = {
   period: Period;
   label: string;
   prev_label: string;
-  totals: { income_cents: number; expense_cents: number; saving_cents: number; budget_cents: number };
+  totals: { income_cents: number; expense_cents: number; expense_other_cents?: number; saving_cents: number; budget_cents: number };
   series: {
     label: string;
     income_cents: number;

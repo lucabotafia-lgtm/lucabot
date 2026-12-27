@@ -12,6 +12,7 @@ export function FranjaFree({ plan: given }: { plan?: PlanView } = {}) {
   const [plan, setPlan] = useState<PlanView | null>(given ?? null);
   useEffect(() => { if (!given) apiNotif.plan().then(setPlan).catch(() => undefined); }, [given]);
   if (!plan || plan.remaining_tx === null) return null;
+  if (plan.beta) return null; // beta abierta: no hay tope que mostrar
   const pct = Math.min(100, Math.round((plan.used_tx / plan.free_limit) * 100));
   const agotado = plan.remaining_tx === 0;
   return (

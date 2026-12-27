@@ -45,21 +45,27 @@ function finish(lines: RepLine[], months: string[], grand: number): RepLine[] {
   return lines.sort((a, b) => b.total_cents - a.total_cents);
 }
 
-export interface GastosReport { range: { period: RepPeriod; months: string[]; label: string; ref: string }; total_cents: number; totals_by_month: number[]; lines: RepLine[]; top3: { name: string; emoji: string; total_cents: number; pct: number }[] }
+export interface GastosReport { range: { period: RepPeriod; months: string[]; label: string; ref: string }; total_cents: number; totals_by_month: number[]; lines: RepLine[]; top3: { name: string; emoji: string; total_cents: number; pct: number }[]; other_lines: RepLine[]; other_total_cents: number }
 
+/** Gastos por categoría mes a mes. Préstamo otorgado y deuda devuelta salen pero no son gasto: van aparte (other_lines), como en ingresos. */
 export async function reporteGastos(db: Db, user: UserRow, range: RepRange, account?: string | null, idx?: CategoryIndex): Promise<GastosReport> {
   const ix = idx ?? (await categoryIndex(db, user.id));
   const f: RepFilter = { from: range.from, to: range.to, account };
   const rows = await sumByMonthCategory(db, user.id, user.timezone, f, 'gasto');
   const mi = new Map(range.months.map((m, i) => [m, i]));
-  const roots = new Map<string, RepLine>();
+  const roots = new Map<string, RepLine>(); const other = new Map<string, RepLine>();
   const totals = new Array<number>(range.months.length).fill(0);
-  let grand = 0;
+  let grand = 0, otherTotal = 0;
   for (const r of rows) {
     const i = mi.get(r.month); if (i === undefined) continue;
     const cat = ix.get(r.category_id);
     const root = ix.root(r.category_id);
     const rid = root?.id ?? 'sin';
+    if (ix.isNonExpense(r.category_id)) {
+      const ol = other.get(rid) ?? other.set(rid, lineOf(rid, root?.name ?? 'Otros', root?.emoji ?? '🤝', range.months.length)).get(rid)!;
+      ol.by_month[i] += r.amount_cents; ol.total_cents += r.amount_cents; ol.count += r.count; otherTotal += r.amount_cents;
+      continue;
+    }
     const line = roots.get(rid) ?? roots.set(rid, lineOf(rid, root?.name ?? 'Por clasificar', root?.emoji ?? '❔', range.months.length)).get(rid)!;
     line.by_month[i] += r.amount_cents; line.total_cents += r.amount_cents; line.count += r.count;
     if (cat && cat.parent_id) {
@@ -80,7 +86,8 @@ export async function reporteGastos(db: Db, user: UserRow, range: RepRange, acco
   return {
     range: { period: range.period, months: range.months, label: range.label, ref: range.ref },
     total_cents: grand, totals_by_month: totals, lines,
-    top3: lines.slice(0, 3).map((l) => ({ name: l.name, emoji: l.emoji, total_cents: l.total_cents, pct: l.pct }))
+    top3: lines.slice(0, 3).map((l) => ({ name: l.name, emoji: l.emoji, total_cents: l.total_cents, pct: l.pct })),
+    other_lines: finish([...other.values()], range.months, otherTotal), other_total_cents: otherTotal
   };
 }
 

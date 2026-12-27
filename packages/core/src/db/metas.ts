@@ -108,18 +108,21 @@ export interface Loan {
   id: string; user_id: string; person: string; direction: LoanDirection; amount_cents: number; paid_cents: number;
   loan_date: Ymd; due_date: Ymd | null; note: string | null; installments: number | null; status: LoanStatus;
   account_id: string | null; transaction_id: string | null; settled_at: string | null; created_at: string;
+  /** si viene de una tarjeta adicional "me lo devuelve" (compartidos): id del space_loan y etiqueta del espacio */
+  space_loan_id: string | null; space_name: string | null; space_emoji: string | null;
 }
 export interface LoanPayment { id: string; loan_id: string; amount_cents: number; paid_at: string; transaction_id: string | null; note: string | null }
 
-const LOAN_COLS = `id, user_id, person, direction, amount_cents, paid_cents, loan_date::text as loan_date, due_date::text as due_date, note, installments, status,
-  account_id, transaction_id, settled_at::text as settled_at, created_at::text as created_at`;
+const LOAN_COLS = `l.id, l.user_id, l.person, l.direction, l.amount_cents, l.paid_cents, l.loan_date::text as loan_date, l.due_date::text as due_date, l.note, l.installments, l.status,
+  l.account_id, l.transaction_id, l.settled_at::text as settled_at, l.created_at::text as created_at, l.space_loan_id, s.name as space_name, s.emoji as space_emoji`;
+const LOAN_FROM = `loans l left join space_loans sl on sl.id = l.space_loan_id left join spaces s on s.id = sl.space_id`;
 
 export async function listLoans(db: Db, userId: string, f: { direction?: LoanDirection; person?: string; status?: LoanStatus } = {}): Promise<Loan[]> {
-  const where = ['user_id = $1'];
+  const where = ['l.user_id = $1'];
   const vals: unknown[] = [userId];
-  if (f.direction) { vals.push(f.direction); where.push(`direction = $${vals.length}`); }
-  if (f.status) { vals.push(f.status); where.push(`status = $${vals.length}`); }
-  const rows = await many<Loan>(db, `select ${LOAN_COLS} from loans where ${where.join(' and ')} order by (status = 'saldado'), coalesce(due_date, loan_date), created_at`, vals);
+  if (f.direction) { vals.push(f.direction); where.push(`l.direction = $${vals.length}`); }
+  if (f.status) { vals.push(f.status); where.push(`l.status = $${vals.length}`); }
+  const rows = await many<Loan>(db, `select ${LOAN_COLS} from ${LOAN_FROM} where ${where.join(' and ')} order by (l.status = 'saldado'), coalesce(l.due_date, l.loan_date), l.created_at`, vals);
   // la persona se compara sin mayúsculas ni tildes ("Álvaro" = "alvaro")
   return f.person ? rows.filter((r) => normPerson(r.person) === normPerson(f.person!)) : rows;
 }
@@ -129,19 +132,19 @@ export function normPerson(s: string): string {
 }
 
 export async function findLoan(db: Db, userId: string, id: string): Promise<Loan | null> {
-  return one<Loan>(db, `select ${LOAN_COLS} from loans where user_id = $1 and id = $2`, [userId, id]);
+  return one<Loan>(db, `select ${LOAN_COLS} from ${LOAN_FROM} where l.user_id = $1 and l.id = $2`, [userId, id]);
 }
 
 export interface NewLoan { person: string; direction: LoanDirection; amount_cents: number; loan_date: Ymd; due_date?: Ymd | null; note?: string | null; installments?: number | null; account_id?: string | null; transaction_id?: string | null }
 
 export async function createLoan(db: Db, userId: string, l: NewLoan): Promise<Loan> {
-  const r = await one<Loan>(
+  const r = await one<{ id: string }>(
     db,
     `insert into loans (user_id, person, direction, amount_cents, loan_date, due_date, note, installments, account_id, transaction_id)
-     values ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10) returning ${LOAN_COLS}`,
+     values ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10) returning id`,
     [userId, l.person.trim(), l.direction, l.amount_cents, l.loan_date, l.due_date ?? null, l.note ?? null, l.installments ?? null, l.account_id ?? null, l.transaction_id ?? null]
   );
-  return r!;
+  return (await findLoan(db, userId, r!.id))!;
 }
 
 /** Registra un pago parcial o total; si cubre el saldo, marca el préstamo como saldado */
@@ -157,12 +160,20 @@ export async function addLoanPayment(db: Db, userId: string, loanId: string, p: 
   const paid = loan.paid_cents + p.amount_cents;
   const settled = paid >= loan.amount_cents;
   await db.query(`update loans set paid_cents = $1, status = $2, settled_at = case when $2 = 'saldado' then now() else settled_at end where id = $3`, [paid, settled ? 'saldado' : 'activo', loanId]);
+  if (loan.space_loan_id) await mirrorToSpaceLoan(db, loan.space_loan_id, paid, settled);
   return { payment: payment!, loan: (await findLoan(db, userId, loanId))! };
 }
 
 export async function settleLoan(db: Db, userId: string, loanId: string): Promise<Loan | null> {
   await db.query(`update loans set status = 'saldado', settled_at = now(), paid_cents = amount_cents where user_id = $1 and id = $2`, [userId, loanId]);
-  return findLoan(db, userId, loanId);
+  const l = await findLoan(db, userId, loanId);
+  if (l?.space_loan_id) await mirrorToSpaceLoan(db, l.space_loan_id, l.amount_cents, true);
+  return l;
+}
+
+/** Un préstamo espejo de compartidos (space_loan_id) replica su pago o saldado en space_loans */
+async function mirrorToSpaceLoan(db: Db, spaceLoanId: string, paidCents: number, settled: boolean): Promise<void> {
+  await db.query(`update space_loans set paid_cents = least(amount_cents, $2), status = $3 where id = $1`, [spaceLoanId, paidCents, settled ? 'pagado' : 'pendiente']);
 }
 
 export async function listLoanPayments(db: Db, loanId: string): Promise<LoanPayment[]> {

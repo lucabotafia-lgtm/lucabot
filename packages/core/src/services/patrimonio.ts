@@ -1,14 +1,20 @@
-// Módulo reportes · Patrimonio: activos (saldos de cuentas gastar + guardar, metas acumuladas, manuales) y pasivos (deuda de tarjetas,
-// préstamos que debo, manuales). Snapshot mensual al consultar (si no hay del mes, se calcula y guarda; mientras el mes corre se refresca).
+// Módulo reportes · Patrimonio: activos (saldos de cuentas gastar + guardar, metas acumuladas, "Por cobrar" = préstamos me_deben pendientes,
+// manuales) y pasivos (deuda de tarjetas, sobregiros, "Por pagar" = préstamos debo pendientes, manuales). Los préstamos salen de la tabla
+// loans (incluye los espejos de tarjetas adicionales de compartidos). Snapshot mensual al consultar (si no hay del mes, se calcula y guarda;
+// mientras el mes corre se refresca).
 // Gráfico: barras activos/pasivos por mes + curva del neto + forecast punteado de 3 meses.
 import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
 import { listGoals } from '../db/misc.js';
 import { listNetWorthItems, listSnapshots, upsertSnapshot, type NetWorthItem, type NetWorthSnapshot } from '../db/reportes.js';
+import { listLoans } from '../db/metas.js';
 import type { Account, UserRow } from '../types.js';
 import { addMonths, monthInfo, monthLabel } from '../dates.js';
 
-export interface NetWorthLine { key: string; name: string; emoji: string; amount_cents: number; kind: 'cuenta' | 'meta' | 'manual' | 'tarjeta'; editable: boolean; id?: string; type?: string; note?: string | null }
+export interface NetWorthLine { key: string; name: string; emoji: string; amount_cents: number; kind: 'cuenta' | 'meta' | 'manual' | 'tarjeta' | 'prestamo'; editable: boolean; id?: string; type?: string; note?: string | null }
+
+/** Lo mínimo de un préstamo (tabla loans) que necesita el patrimonio */
+export interface PatrimonioLoan { direction: 'me_deben' | 'debo'; amount_cents: number; paid_cents: number; status: 'activo' | 'saldado' }
 
 export interface Patrimonio {
   month: string; month_label: string;
@@ -23,10 +29,10 @@ export interface Patrimonio {
 const TYPE_EMOJI: Record<string, string> = { inmueble: '🏠', vehiculo: '🛵', inversion: '📈', deposito: '🏦', otro_activo: '💎', prestamo: '🏦', deuda: '📉', otro_pasivo: '📉' };
 export function emojiPorTipo(type: string): string { return TYPE_EMOJI[type] ?? '💎'; }
 
-/** Activos y pasivos de hoy a partir de cuentas, metas y manuales */
-export function calcularPatrimonio(accounts: Account[], goals: { id: string; name: string; emoji: string; saved_cents: number; account_id: string | null; is_active: boolean }[], items: NetWorthItem[]): { assets: NetWorthLine[]; liabilities: NetWorthLine[]; assets_cents: number; liabilities_cents: number; net_cents: number; detail: Record<string, number> } {
+/** Activos y pasivos de hoy a partir de cuentas, metas, préstamos pendientes y manuales */
+export function calcularPatrimonio(accounts: Account[], goals: { id: string; name: string; emoji: string; saved_cents: number; account_id: string | null; is_active: boolean }[], items: NetWorthItem[], loans: PatrimonioLoan[] = []): { assets: NetWorthLine[]; liabilities: NetWorthLine[]; assets_cents: number; liabilities_cents: number; net_cents: number; detail: Record<string, number> } {
   const assets: NetWorthLine[] = []; const liabilities: NetWorthLine[] = [];
-  const detail: Record<string, number> = { cuentas: 0, ahorro: 0, metas: 0, manuales_activo: 0, tarjetas: 0, manuales_pasivo: 0 };
+  const detail: Record<string, number> = { cuentas: 0, ahorro: 0, metas: 0, por_cobrar: 0, manuales_activo: 0, tarjetas: 0, por_pagar: 0, manuales_pasivo: 0 };
   for (const a of accounts) {
     // una cuenta ligada (Yape → Débito BCP) muestra el saldo de su madre: contarla sumaría la misma plata dos veces
     if (!a.is_active || a.linked_to) continue;
@@ -47,6 +53,12 @@ export function calcularPatrimonio(accounts: Account[], goals: { id: string; nam
     if (g.account_id && accountIds.has(g.account_id)) continue;
     assets.push({ key: `goal:${g.id}`, name: `Meta ${g.name}`, emoji: g.emoji, amount_cents: g.saved_cents, kind: 'meta', editable: false }); detail.metas += g.saved_cents;
   }
+  // préstamos pendientes: lo que me deben es un activo (ya salió de mis cuentas) y lo que debo, un pasivo (ya entró a mis cuentas)
+  const saldo = (l: PatrimonioLoan) => Math.max(0, l.amount_cents - l.paid_cents);
+  const porCobrar = loans.filter((l) => l.status === 'activo' && l.direction === 'me_deben').reduce((s, l) => s + saldo(l), 0);
+  const porPagar = loans.filter((l) => l.status === 'activo' && l.direction === 'debo').reduce((s, l) => s + saldo(l), 0);
+  if (porCobrar > 0) { assets.push({ key: 'loans:me_deben', name: 'Por cobrar (préstamos)', emoji: '🤝', amount_cents: porCobrar, kind: 'prestamo', editable: false }); detail.por_cobrar = porCobrar; }
+  if (porPagar > 0) { liabilities.push({ key: 'loans:debo', name: 'Por pagar (préstamos)', emoji: '📤', amount_cents: porPagar, kind: 'prestamo', editable: false }); detail.por_pagar = porPagar; }
   for (const i of items) {
     if (!i.is_active || i.amount_cents <= 0) continue;
     const line: NetWorthLine = { key: `item:${i.id}`, id: i.id, name: i.name, emoji: i.emoji, amount_cents: i.amount_cents, kind: 'manual', editable: true, type: i.type, note: i.note };
@@ -76,8 +88,8 @@ export function forecastPatrimonio(hist: { month: string; assets_cents: number; 
 
 export async function patrimonio(db: Db, user: UserRow, now = new Date()): Promise<Patrimonio> {
   const info = monthInfo(now, user.timezone);
-  const [accounts, goals, items, snaps] = await Promise.all([listAccounts(db, user.id), listGoals(db, user.id), listNetWorthItems(db, user.id), listSnapshots(db, user.id)]);
-  const cur = calcularPatrimonio(accounts, goals, items);
+  const [accounts, goals, items, snaps, loans] = await Promise.all([listAccounts(db, user.id), listGoals(db, user.id), listNetWorthItems(db, user.id), listSnapshots(db, user.id), listLoans(db, user.id, { status: 'activo' })]);
+  const cur = calcularPatrimonio(accounts, goals, items, loans);
   // snapshot del mes: se crea si no existe y se refresca mientras el mes corre
   const snap: NetWorthSnapshot = { month: info.month, assets_cents: cur.assets_cents, liabilities_cents: cur.liabilities_cents, net_cents: cur.net_cents, detail: cur.detail };
   const existing = snaps.find((s) => s.month === info.month);

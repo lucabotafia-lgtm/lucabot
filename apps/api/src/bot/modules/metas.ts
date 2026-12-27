@@ -89,7 +89,8 @@ async function prestamosMsg(db: Db, user: UserRow, today: string): Promise<OutMe
   const sum = await loansSummary(db, user.id);
   const md = loans.filter((l) => l.direction === 'me_deben');
   const db_ = loans.filter((l) => l.direction === 'debo');
-  const line = (l: typeof loans[number]) => `• ${l.person} · ${S(l.balance_cents)}${l.due_date ? ` · ${l.overdue ? '⚠️ venció' : 'vence'} ${dayLabel(l.due_date)}` : ''}`;
+  // los que vienen de una tarjeta adicional (compartidos) llevan la etiqueta de su espacio
+  const line = (l: typeof loans[number]) => `• ${l.person} · ${S(l.balance_cents)}${l.due_date ? ` · ${l.overdue ? '⚠️ venció' : 'vence'} ${dayLabel(l.due_date)}` : ''}${l.space_name ? ` · ${l.space_emoji ?? '👥'} ${l.space_name}` : ''}`;
   const parts = [`🤝 *Préstamos*`];
   if (md.length) parts.push(`📥 *Te deben ${S(sum.me_deben_cents)}*\n${md.map(line).join('\n')}`);
   if (db_.length) parts.push(`📤 *Debes ${S(sum.debo_cents)}*\n${db_.map(line).join('\n')}`);
@@ -111,7 +112,16 @@ async function tarjetasMsg(db: Db, user: UserRow, now: Date): Promise<OutMessage
 
 export const module: BotModule = {
   name: 'metas',
-  menuLines: () => ['🏁 /metas · tus metas de ahorro', '📅 /calendario · pagos de la semana', '🤝 /prestamos · me deben y debo', '💳 /tarjetas · corte, pago y cuotas'],
+  menuLines: () => [
+    { text: '🏁 /metas · tus metas de ahorro', moduleKey: 'metas' }, { text: '📅 /calendario · pagos de la semana', moduleKey: 'calendario' },
+    { text: '🤝 /prestamos · me deben y debo', moduleKey: 'prestamos' }, { text: '💳 /tarjetas · corte, pago y cuotas', moduleKey: 'tarjetas' }
+  ],
+  commands: [
+    { match: /^\/?(metas|mis metas)$/, moduleKey: 'metas' },
+    { match: /^\/?(calendario|pagos de la semana|que pagos tengo|qué pagos tengo)$/, moduleKey: 'calendario' },
+    { match: /^\/?(prestamos|mis prestamos|quien me debe|quienes me deben)$/, moduleKey: 'prestamos' },
+    { match: /^\/?(tarjetas|mis tarjetas|tarjeta)$/, moduleKey: 'tarjetas' }
+  ],
 
   async handleText(ctx: BotCtx, text: string, api: BotApi): Promise<boolean> {
     const db = api.db;
