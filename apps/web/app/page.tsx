@@ -31,12 +31,14 @@ export default function HomePage() {
           {/* Derecha en PC: Libre + Pendientes */}
           <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
             <LibreCard h={h} />
+            <SinPresupuestoCard h={h} />
             <PendientesCard h={h} />
           </div>
         </div>
       ) : (
         <div style={{ display: "grid", gap: 10 }}>
           <LibreCard h={h} />
+          <SinPresupuestoCard h={h} />
           <HoyCard h={h} />
           <PendientesCard h={h} />
           <PlataCard h={h} />
@@ -64,6 +66,18 @@ function Hero({ h }: { h: Home }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Módulo onboarding: si el mes no tiene presupuesto, invita a armarlo con el paso 50/30/20 de la bienvenida. */
+function SinPresupuestoCard({ h }: { h: Home }) {
+  if (h.month.budget_total_cents > 0) return null;
+  return (
+    <Link href="/bienvenida?paso=presupuesto" className="card ob-presu-card">
+      <span className="ob-presu-ico">🎯</span>
+      <span style={{ flex: 1 }}><b>Aún no tienes presupuesto</b><small>Armarlo en 1 minuto con la regla 50/30/20</small></span>
+      <span className="link">Armar ›</span>
+    </Link>
   );
 }
 

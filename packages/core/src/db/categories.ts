@@ -5,11 +5,12 @@ import { normalizeText } from './accounts.js';
 
 const COLS = 'id, user_id, parent_id, kind, name, emoji, nature, is_fixed, sort_order, is_active';
 
-/** Categorías base (user_id null) + las del usuario, planas */
+/** Categorías base (user_id null) + las del usuario, planas. Omite las globales que el usuario ocultó por su perfil (users.hidden_category_ids, módulo onboarding). */
 export async function listCategories(db: Db, userId: string, kind?: CategoryKind): Promise<Category[]> {
   return many<Category>(
     db,
     `select ${COLS} from categories where (user_id is null or user_id = $1) and is_active ${kind ? 'and kind = $2' : ''}
+     and not (coalesce((select u.hidden_category_ids from users u where u.id = $1), '[]'::jsonb) ?| array[id::text, coalesce(parent_id::text, '')])
      order by (parent_id is not null), sort_order, name`,
     kind ? [userId, kind] : [userId]
   );

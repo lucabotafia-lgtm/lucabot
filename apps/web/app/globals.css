@@ -232,3 +232,21 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sheet input, .sheet select, .sheet textarea { min-width: 0; max-width: 100%; }
 .sheet .field { width: 100%; }
 .chips.sub { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--teal-s, #D9F3EC); }
+
+/* Ronda final · módulo onboarding: presupuesto 50/30/20, meta principal y tarjeta "Aún no tienes presupuesto" del Home */
+.ob-bloque { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 10px 12px 12px; margin-top: 10px; }
+.ob-bloque-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; }
+.ob-bloque-h small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.ob-bloque .fieldrow { margin-top: 6px; font-size: 14px; }
+.ob-bloque .fieldrow .field { padding: 8px 10px; min-height: 38px; font-size: 14px; }
+.ob-fijo { color: var(--muted); }
+.ob-monto { text-align: right; font-variant-numeric: tabular-nums; padding-right: 10px; }
+.ob-ahorro { background: var(--teal-s, #D9F3EC); border-color: transparent; }
+.ob-total { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--purple); color: #fff; font-size: 14px; }
+.ob-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ob-grid2 .opt { justify-content: flex-start; }
+.ob-aviso { font-size: 13px; color: var(--muted); }
+.ob-presu-card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; border: 1px dashed var(--purple); background: var(--panel); }
+.ob-presu-card b { font-size: 14px; }
+.ob-presu-card small { color: var(--muted); display: block; margin-top: 2px; }
+.ob-presu-card .ob-presu-ico { font-size: 26px; width: 36px; text-align: center; flex: none; }

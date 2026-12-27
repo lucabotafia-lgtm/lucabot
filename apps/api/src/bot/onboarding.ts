@@ -3,7 +3,7 @@
 // Reglas: la última respuesta válida de un paso anterior manda (si en "cuentas" llega "Varía", se actualiza el ingreso y se repregunta cuentas);
 // cada paso que no sea esencial acepta "después"; nada se pierde.
 import {
-  type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser,
+  type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser, findUserById,
   parseAmount, toCents, formatMoney, monthSummary, createLoginToken
 } from '@lucabot/core';
 import type { OutMessage, ListRow } from '../wa/types.js';
@@ -127,17 +127,23 @@ const EMOJI_BY_NAME: [RegExp, string][] = [[/alquiler|renta|departamento|casa/i,
 const emojiFor = (name: string) => EMOJI_BY_NAME.find(([re]) => re.test(name))?.[1] ?? '📌';
 
 export async function resumenInicial(db: Db, user: UserRow, now: Date): Promise<OutMessage> {
-  const fresh = { ...user };
+  const fresh = (await findUserById(db, user.id)) ?? { ...user };
   const s = await monthSummary(db, fresh, now);
+  // Ronda final (módulo onboarding): si sabemos su ingreso, UNA pregunta más: armar el presupuesto 50/30/20 (lo atiende bot/modules/onboarding.ts)
+  const ofrecePresupuesto = (fresh.monthly_income_cents ?? 0) > 0;
   const lines = [
     '🎉 *Listo, quedaste configurado*',
     `💵 Disponible: *${S(s.money.disponible_cents)}*` + (s.money.ahorrado_cents ? ` · 💎 Ahorrado ${S(s.money.ahorrado_cents)}` : ''),
     s.commitments_pending_cents ? `📌 Compromisos pendientes del mes: ${S(s.commitments_pending_cents)}` : '',
     `✅ *Libre para gastar: ${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
     '',
-    'Mándame tu primer gasto: *café 12 con yape*. También puedes escribir /saldo, /web o /menu.'
+    'Mándame tu primer gasto: *café 12 con yape*. También puedes escribir /saldo, /web o /menu.',
+    ofrecePresupuesto ? '\n¿Te armo un presupuesto 50/30/20 con lo que me diste?' : ''
   ].filter((l) => l !== '');
-  return { text: lines.join('\n'), buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }, { id: 'q:web', title: 'Abrir la web' }] };
+  const buttons = ofrecePresupuesto
+    ? [{ id: 'onboarding:presu:si', title: 'Sí' }, { id: 'onboarding:presu:despues', title: 'Después' }, { id: 'q:saldo', title: 'Ver mi plata' }]
+    : [{ id: 'q:saldo', title: 'Ver mi plata' }, { id: 'q:web', title: 'Abrir la web' }];
+  return { text: lines.join('\n'), buttons };
 }
 
 interface Advance { db: Db; user: UserRow; pa: PendingAction<OnboardingState>; input: { text?: string; buttonId?: string; webUrl?: string }; now: Date }
