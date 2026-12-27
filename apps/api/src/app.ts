@@ -25,7 +25,7 @@ declare module 'fastify' {
   }
 }
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 export interface BuildOptions {
   env?: Partial<Record<string, string>>;

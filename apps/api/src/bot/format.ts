@@ -9,6 +9,7 @@ const N = (cents: number) => formatMoney(cents, { compact: true }).replace('S/. 
 
 export function hoyLine(s: MonthSummary): string {
   const t = s.today;
+  if (t.goal_cents <= 0) return `Hoy llevas ${S(t.spent_cents)} · aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te aviso antes de pasarte.`;
   return `Hoy llevas ${S(t.spent_cents)} de ${S(t.goal_cents)} ${colorEmoji(t.color)}`;
 }
 
@@ -164,7 +165,7 @@ export function registeredText(t: Tx, idxLabel: string, hoy: string, extra: stri
   const head = `✅ ${parts.join(' · ')}.`;
   const lines = [head];
   if (t.type === 'gasto' && t.status === 'confirmada') lines.push(hoy);
-  if (t.status === 'por_clasificar') lines.push('Lo dejé *Por clasificar*; elige la categoría con el botón.');
+  if (t.status === 'por_clasificar') lines.push('¿En qué categoría va? Elígela abajo (o escríbela, ej. "antojos"). Si no era, escribe *deshacer*.');
   lines.push(...extra);
   return lines.join('\n');
 }

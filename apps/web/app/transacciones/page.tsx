@@ -86,9 +86,9 @@ function Transacciones() {
         <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--warn)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}><b>🎙️ Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
           <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace("S/. ", "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-            {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return <button className="btn sm" onClick={confirmarTodos} disabled={n === 0}>{n === 1 ? "Confirmar 1" : `Confirmar los ${n}`}</button>; })()}
-            <button className="btn sm ghost" onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>{verPend === "por_confirmar" ? "Ocultar" : "Revisar"}</button>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8, marginTop: 8 }}>
+            {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return n > 0 ? <button className="btn sm" onClick={confirmarTodos}>{n === 1 ? "Confirmar 1" : `Confirmar los ${n}`}</button> : <button className="btn sm ghost" onClick={() => setVerPend("por_confirmar")}>Revisar uno por uno</button>; })()}
+            {(porConfirmar.data.items.some((t) => t.amount_cents > 0)) && <button className="btn sm ghost" onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>{verPend === "por_confirmar" ? "Ocultar" : "Revisar"}</button>}
           </div>
           {verPend === "por_confirmar" && (
             <div style={{ marginTop: 8 }}>

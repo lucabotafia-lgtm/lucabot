@@ -41,7 +41,18 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     void api.categories(tx.type === "ingreso" ? "ingreso" : "gasto").then((r) => setCats(r.items));
   }, [tx]);
 
-  const catsF = useMemo(() => (cats ?? []).filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())), [cats, q]);
+  // Categorías: el API trae un árbol (padres con children). Sin búsqueda se muestran los padres y, debajo del elegido, sus hijas.
+  // Con búsqueda se aplanan todas (padres e hijas) para encontrar "antojos" directo.
+  const flat = useMemo(() => (cats ?? []).flatMap((c) => [c, ...((c.children ?? []).map((k) => ({ ...k, parent_name: c.name })))]), [cats]);
+  const catsF = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    if (!qq) return (cats ?? []);
+    return flat.filter((c) => c.name.toLowerCase().includes(qq) || (c as { parent_name?: string }).parent_name?.toLowerCase().includes(qq));
+  }, [cats, flat, q]);
+  const selectedRoot = useMemo(() => {
+    if (!catId || !cats) return null;
+    return cats.find((c) => c.id === catId || (c.children ?? []).some((k) => k.id === catId)) ?? null;
+  }, [catId, cats]);
   if (!tx) return null;
 
   async function guardar(extra: { status?: "confirmada" } = {}) {
@@ -93,10 +104,16 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
         <div style={{ marginTop: 12 }}>
           <label className="lbl" htmlFor="e-q">Categoría</label>
           <input id="e-q" className="field" placeholder="Buscar categoría…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="chips" style={{ marginTop: 8, maxHeight: 128, overflow: "auto" }}>
-            {cats ? catsF.map((c) => <button key={c.id} aria-pressed={catId === c.id} onClick={() => setCatId(c.id)}>{c.emoji} {c.name}</button>) : <Sk h={32} />}
+          <div className="chips" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>
+            {cats ? catsF.map((c) => <button key={c.id} aria-pressed={catId === c.id || (!q && selectedRoot?.id === c.id)} onClick={() => setCatId(c.id)}>{c.emoji} {c.name}{q && (c as { parent_name?: string }).parent_name ? <small className="muted"> · {(c as { parent_name?: string }).parent_name}</small> : null}</button>) : <Sk h={32} />}
             {cats && catsF.length === 0 && <small className="muted">Ninguna coincide con "{q}".</small>}
           </div>
+          {!q && selectedRoot && (selectedRoot.children?.length ?? 0) > 0 && (
+            <div className="chips sub" style={{ marginTop: 8 }}>
+              <button aria-pressed={catId === selectedRoot.id} onClick={() => setCatId(selectedRoot.id)}>{selectedRoot.emoji} {selectedRoot.name} en general</button>
+              {selectedRoot.children!.map((k) => <button key={k.id} aria-pressed={catId === k.id} onClick={() => setCatId(k.id)}>{k.emoji} {k.name}</button>)}
+            </div>
+          )}
         </div>
       )}
 
@@ -107,7 +124,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 12 }}>
         <div><label className="lbl" htmlFor="e-fecha">Fecha</label><input id="e-fecha" type="date" className="field" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>
         <div><label className="lbl" htmlFor="e-hora">Hora</label><input id="e-hora" type="time" className="field" value={horaS} onChange={(e) => setHoraS(e.target.value)} /></div>
       </div>
@@ -129,7 +146,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
           <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
             <b>¿Eliminar "{desc || "este movimiento"}" de {soles(tx.amount_cents)}?</b>
             <p className="hint" style={{ margin: "2px 0 10px" }}>No se puede deshacer. Si fue un error de monto, mejor edítalo.</p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8 }}>
               <button className="btn sm ghost" onClick={() => setConfirmDel(false)}>No, volver</button>
               <button className="btn sm danger" onClick={eliminar} disabled={busy}>Sí, eliminar</button>
             </div>

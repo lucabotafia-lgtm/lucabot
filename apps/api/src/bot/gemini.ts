@@ -26,9 +26,11 @@ Reglas:
 - category_hint debe ser una de estas etiquetas, la más probable: ${ctx.categories.join(' | ')}. Si no estás seguro, null.
 - account_hint: una de estas cuentas si se menciona o se deduce (ej. el banco del voucher): ${ctx.accounts.join(' | ')}. Si no, null.
 - En fotos de vouchers (Yape, Plin, BCP, BBVA, Interbank, POS, boletas): extrae monto, comercio o destinatario, fecha y hora, medio de pago (banco/app) y número de operación. Un voucher de Yape/Plin a una persona es un gasto salvo que diga que recibiste dinero. Fecha en formato YYYY-MM-DD.
+- El medio de pago (Yape, Plin, BCP, BBVA, efectivo, tarjeta) va SOLO en account_hint, nunca dentro de merchant: "chisitos 2 yape" → merchant "Chisitos", account_hint "yape".
+- Si el mensaje es solo el nombre de una categoría o dice "era X" / "ponlo en X" con X una categoría, es corregir category con value X.
 - Nunca inventes montos. Responde únicamente el JSON, sin texto adicional.`;
 
-export function createGeminiClient(apiKey: string | undefined, model: string, log: { warn: (o: unknown, msg?: string) => void }): GeminiClient | null {
+export function createGeminiClient(apiKey: string | undefined, model: string, log: { warn: (o: unknown, msg?: string) => void; info?: (o: unknown, msg?: string) => void }): GeminiClient | null {
   if (!apiKey) return null;
   let sdk: Promise<{ GoogleGenAI: new (o: { apiKey: string }) => { models: { generateContent: (r: unknown) => Promise<{ text?: string }> } } }> | null = null;
   const load = () => (sdk ??= import('@google/genai') as unknown as typeof sdk);
@@ -40,15 +42,23 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
         const parts: unknown[] = [];
         if (input.image) parts.push({ inlineData: { mimeType: input.image.mime, data: input.image.data } });
         parts.push({ text: input.text && input.text.trim() ? `Mensaje del usuario: ${input.text}` : input.image ? 'Foto de un comprobante. Extrae el movimiento.' : '' });
-        const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('gemini timeout')), 12000));
-        const res = await Promise.race([
+        const limitMs = input.image ? 25000 : 15000;
+        const call = () => Promise.race([
           ai.models.generateContent({
             model,
             contents: [{ role: 'user', parts }],
-            config: { systemInstruction: SYSTEM(ctx), responseMimeType: 'application/json', temperature: 0.1 }
+            config: { systemInstruction: SYSTEM(ctx), responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } }
           }),
-          timeout
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`gemini timeout ${limitMs} ms`)), limitMs))
         ]);
+        const t0 = Date.now();
+        let res: { text?: string };
+        try { res = await call(); }
+        catch (e1) {
+          log.warn({ err: (e1 as Error).message, ms: Date.now() - t0, image: !!input.image }, 'gemini: primer intento falló, reintento');
+          res = await call();
+        }
+        (log.info ?? log.warn).call(log, { ms: Date.now() - t0, image: !!input.image, model }, 'gemini: respondió');
         const raw = (res.text ?? '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
         const json = JSON.parse(raw);
         const parsed = UnderstandingSchema.safeParse({ ...json, source: 'gemini' });

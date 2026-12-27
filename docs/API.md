@@ -204,3 +204,12 @@ Correcciones del backend tras la auditoría; donde cambia la forma está marcado
 - `GET /api/onboarding` → { user, pending, accounts, catalog } · `POST /api/onboarding` { name, income_variable, monthly_income_cents?, pay_day?, accounts[{key|name,type,balance_cents}], commitments[{name,amount_cents,due_day}], email? } → crea/ajusta cuentas, pagos fijos, cierra el onboarding por chat, marca onboarded_at y manda el resumen por WhatsApp. Devuelve { summary }.
 - Web `/bienvenida` (sin barra de navegación): Hola → Tú → Cuentas (catálogo + agregar otra) → Saldos → Ingreso (monto, variable, día de pago) → Pagos fijos → Correo opcional (sin confirmar aún) → Listo con Libre para gastar. `/entrar/:token?next=` respeta rutas internas.
 - Pendiente: confirmación del correo por código (requiere servicio de envío), cambiar correo desde Configuración.
+
+## Ronda 3.1 · v0.3.1 (27 dic 2026)
+- Bot: `setcat:<tx>:<cat>` abre la lista de subcategorías si la categoría tiene hijas; `setcat:<tx>:<cat>:g` aplica el padre "en general". `catp:<tx>:<página>` pagina la lista de categorías de 9 en 9 (límite de WhatsApp: 10 filas).
+- Bot: un gasto que queda Por clasificar responde con la lista de categorías en el mismo mensaje (sin el botón intermedio).
+- Bot: texto que es solo una categoría ("antojos", "era comida") dentro de las 6 h siguientes a un gasto Por clasificar lo clasifica (`categoryByText`).
+- Bot: `cleanMerchant` quita medios de pago del nombre del comercio. `saveUnparsed` ya no crea Por confirmar de S/ 0 cuando el texto no tiene números.
+- Bot: `hoyLine` sin presupuesto (meta diaria 0) no muestra semáforo.
+- Gemini: 25 s para imágenes, 15 s para texto, `thinkingBudget: 0`, un reintento, log de duración (`gemini: respondió`).
+- Web: editor de movimiento muestra subcategorías al elegir un padre y la búsqueda encuentra hijas; la hoja no desborda en el celular; "Confirmar los 0" desaparece cuando no hay montos.

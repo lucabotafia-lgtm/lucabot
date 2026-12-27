@@ -226,3 +226,9 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ob .fieldrow .field { text-align: right; }
 .ob .mini { display: grid; grid-template-columns: 1fr 96px 64px 32px; gap: 6px; align-items: center; margin-top: 8px; }
 .ob .mini .field { padding: 9px 10px; min-height: 40px; font-size: 13px; }
+
+/* Ronda 3.1: nada se sale de la pantalla en el celular (inputs de fecha/hora tienen ancho mínimo propio en iOS) */
+.sheet { overflow-x: hidden; }
+.sheet input, .sheet select, .sheet textarea { min-width: 0; max-width: 100%; }
+.sheet .field { width: 100%; }
+.chips.sub { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--teal-s, #D9F3EC); }

@@ -154,6 +154,9 @@ export class Bot {
     const mapped = await this.mapTextToButton(ctx, text);
     if (mapped) return this.handleButton(ctx, mapped.id);
 
+    // "antojos" / "ponlo en comida" justo después de un gasto por clasificar
+    if (await this.categoryByText(ctx, text)) return;
+
     const u = await this.understand(ctx, { text });
     return this.act(ctx, u, text, 'whatsapp_texto');
   }
@@ -214,7 +217,7 @@ export class Bot {
     const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
     return {
       type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ? stripSymbols(item.merchant) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
+      merchant: item.merchant ? cleanMerchant(stripSymbols(item.merchant)) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id
     };
   }
@@ -366,9 +369,11 @@ export class Bot {
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
     if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
+    const text = F.registeredText(tx, p.label, F.hoyLine(s), extra);
+    if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
-    return this.reply(ctx, { text: F.registeredText(tx, p.label, F.hoyLine(s), extra), buttons });
+    return this.reply(ctx, { text, buttons });
   }
 
   /** "🟡 Comida al 80 %" cuando la categoría cruza el 70 % o el 90 % del tope del mes con este gasto */
@@ -407,6 +412,57 @@ export class Bot {
     return opts?.length ? opts : null;
   }
 
+  /** Lista de WhatsApp con las categorías de primer nivel, de 9 en 9, con "Más categorías" al final de cada página */
+  private categoryList(ctx: Ctx, row: TxRow, page: number): NonNullable<OutMessage['list']> {
+    const roots = ctx.idx.roots('gasto');
+    const PER = 9;
+    const start = page * PER;
+    const slice = roots.slice(start, start + PER);
+    const rows = slice.map((c) => ({ id: `setcat:${row.id}:${c.id}`, title: `${c.emoji} ${c.name}`, description: ctx.idx.children(c.id).length ? ctx.idx.children(c.id).map((k) => k.name).join(' · ') : undefined }));
+    if (start + PER < roots.length) rows.push({ id: `catp:${row.id}:${page + 1}`, title: '➡️ Más categorías', description: undefined });
+    else if (page > 0) rows.push({ id: `catp:${row.id}:0`, title: '⬅️ Primeras categorías', description: undefined });
+    return { button: 'Elegir categoría', rows };
+  }
+
+  /** Aplica la categoría a un gasto, aprende la regla por comercio y responde */
+  private async applyCategory(ctx: Ctx, row0: TxRow, categoryId: string): Promise<void> {
+    const db = this.d.db;
+    const cat = ctx.idx.get(categoryId);
+    const row = cat ? await updateTx(db, ctx.user.id, row0.id, { category_id: cat.id }) : null;
+    if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
+    let learned = false;
+    if (row.merchant) {
+      const clean = stripSymbols(row.merchant);
+      const existing = ctx.rules.find((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(clean));
+      if (clean && !existing) { await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id }); learned = true; }
+      else if (existing && existing.category_id !== cat.id) { await db.query('update rules set category_id = $1 where id = $2', [cat.id, existing.id]); learned = true; }
+    }
+    const s = await monthSummary(db, ctx.user, this.now());
+    const label = ctx.idx.label(cat.id);
+    return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} → ${label}.${learned ? ` La próxima vez "${stripSymbols(row.merchant!)}" va directo a ${label}.` : ''}\n${F.hoyLine(s)}` });
+  }
+
+  /** Texto que es solo una categoría ("antojos", "ponlo en antojos", "era comida"): la aplica al último gasto por clasificar */
+  private async categoryByText(ctx: Ctx, text: string): Promise<boolean> {
+    const t = norm(text);
+    if (t.length > 60 || /\d/.test(t)) return false;
+    const last = await lastWhatsappTx(this.d.db, ctx.user.id, 6);
+    if (!last || last.type !== 'gasto' || last.status !== 'por_clasificar') return false;
+    const cats = ctx.idx.all.filter((c) => c.kind === 'gasto');
+    const hits = cats.filter((c) => new RegExp(`(^|\\b)${norm(c.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\b|$)`).test(t));
+    if (!hits.length) return false;
+    // prefiere la subcategoría si aparece; si solo aparece el padre y tiene hijas, pregunta cuál
+    const child = hits.find((c) => c.parent_id);
+    const cat = child ?? hits.find((c) => !c.parent_id)!;
+    const kids = ctx.idx.children(cat.id);
+    if (!child && kids.length) {
+      await this.reply(ctx, { text: `${cat.emoji} ${cat.name}. ¿Cuál exactamente?`, list: { button: 'Elegir', rows: [...kids.slice(0, 9).map((c) => ({ id: `setcat:${last.id}:${c.id}`, title: `${c.emoji} ${c.name}` })), { id: `setcat:${last.id}:${cat.id}:g`, title: `${cat.emoji} ${cat.name} en general` }] } });
+      return true;
+    }
+    await this.applyCategory(ctx, last, cat.id);
+    return true;
+  }
+
   private async handleButton(ctx: Ctx, id: string): Promise<void> {
     const [kind, a, b] = id.split(':');
     const db = this.d.db;
@@ -417,26 +473,28 @@ export class Bot {
       await deleteTx(db, ctx.user.id, a);
       return this.reply(ctx, { text: `↩️ Listo, borré ${row.merchant ?? row.cat_name ?? 'el movimiento'} · ${F.S(row.amount_home_cents)}.` });
     }
-    if (kind === 'cat') {
+    if (kind === 'cat' || kind === 'catp') {
       const row = await findTx(db, ctx.user.id, a);
       if (!row) return this.reply(ctx, { text: 'Ese movimiento ya no existe.' });
-      const roots = ctx.idx.roots('gasto').filter((c) => c.id !== row.category_id).slice(0, 10);
-      return this.reply(ctx, {
-        text: `¿En qué categoría va ${row.merchant ?? 'este gasto'} · ${F.S(row.amount_home_cents)}?`,
-        list: { button: 'Elegir categoría', rows: roots.map((c) => ({ id: `setcat:${row.id}:${c.id}`, title: `${c.emoji} ${c.name}` })) }
-      });
+      const page = kind === 'catp' ? Number(b) || 0 : 0;
+      return this.reply(ctx, { text: `¿En qué categoría va ${row.merchant ?? 'este gasto'} · ${F.S(row.amount_home_cents)}?`, list: this.categoryList(ctx, row, page) });
     }
     if (kind === 'setcat') {
       const cat = ctx.idx.get(b);
-      const row = cat ? await updateTx(db, ctx.user.id, a, { category_id: cat.id }) : null;
-      if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
-      if (row.merchant) {
-        const exists = ctx.rules.some((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(row.merchant!));
-        const clean = stripSymbols(row.merchant);
-        if (!exists && clean) await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id });
+      const row0 = await findTx(db, ctx.user.id, a);
+      if (!cat || !row0) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
+      const final = id.split(':')[3] === 'g';
+      const kids = ctx.idx.children(cat.id);
+      if (!final && kids.length) {
+        return this.reply(ctx, {
+          text: `${cat.emoji} ${cat.name}. ¿Cuál exactamente?`,
+          list: { button: 'Elegir', rows: [
+            ...kids.slice(0, 9).map((c) => ({ id: `setcat:${row0.id}:${c.id}`, title: `${c.emoji} ${c.name}` })),
+            { id: `setcat:${row0.id}:${cat.id}:g`, title: `${cat.emoji} ${cat.name} en general` }
+          ] }
+        });
       }
-      const s = await monthSummary(db, ctx.user, this.now());
-      return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} ahora es ${ctx.idx.label(cat.id)}.${row.merchant ? ` Lo recordaré para la próxima.` : ''}\n${F.hoyLine(s)}` });
+      return this.applyCategory(ctx, row0, cat.id);
     }
     if (kind === 'acc' && a === 'add') {
       const bank = bankByKey(b);
@@ -584,7 +642,8 @@ export class Bot {
       what = `quedó con fecha ${F.capital(day === addDays(ctx.today, -1) ? 'ayer' : day)}`;
     } else if (c.field === 'category') {
       const cat = ctx.idx.byName(c.value, row.type === 'ingreso' ? 'ingreso' : 'gasto') ?? categorize({ type: row.type, amount: null, currency: 'PEN', merchant: c.value }, ctx.idx, ctx.rules).category;
-      if (!cat) return this.reply(ctx, { text: `No encontré la categoría "${c.value}". Usa el botón *Cambiar categoría* para elegirla de la lista.`, buttons: [{ id: `cat:${row.id}`, title: 'Cambiar categoría' }] });
+      if (!cat) return this.reply(ctx, { text: `No encontré la categoría "${c.value}". Elígela de la lista.`, list: this.categoryList(ctx, row, 0) });
+      if (row.type === 'gasto') return this.applyCategory(ctx, row, cat.id);
       updated = await updateTx(db, ctx.user.id, row.id, { category_id: cat.id });
       what = `ahora es ${ctx.idx.label(cat.id)}`;
     } else if (c.field === 'account') {
@@ -679,6 +738,10 @@ export class Bot {
   private async saveUnparsed(ctx: Ctx, prefix = 'No entendí del todo 🤔'): Promise<void> {
     const text = ctx.msg.text?.trim();
     if (!text || ctx.msg.kind === 'interactive') return this.reply(ctx, { text: `${prefix} Escríbeme el gasto así: "café 12 con yape", o /menu para ver opciones.` });
+    const hasAmount = /\d/.test(text);
+    if (!hasAmount) {
+      return this.reply(ctx, { text: `${prefix} No vi ningún monto en "${text.slice(0, 60)}". Si fue un gasto, escríbelo con el monto: "${text.split(/\s+/).slice(0, 3).join(' ').toLowerCase()} 12". Si querías otra cosa, /menu.`, buttons: [{ id: 'q:menu', title: 'Menú' }, { id: 'q:ayuda', title: 'Ayuda' }] });
+    }
     await createTx(this.d.db, ctx.user.id, {
       type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null,
       note: text, status: 'por_confirmar', source: 'whatsapp_texto', wa_message_id: ctx.msg.id, occurred_at: this.now()
@@ -717,3 +780,10 @@ function stripImageData(raw: unknown): unknown {
 }
 
 export { formatMoney };
+
+/** Quita el medio de pago del nombre del comercio: "Chisitos Yape" → "Chisitos", "con bcp" → "" */
+const PAY_WORDS = /\b(con\s+)?(yape|plin|bcp|bbva|interbank|scotiabank|scotia|efectivo|cash|tarjeta|debito|débito|credito|crédito|tunki|lemon|agora|ágora)\b/giu;
+function cleanMerchant(m: string): string {
+  const out = m.replace(PAY_WORDS, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s·,-]+|[\s·,-]+$/g, '').trim();
+  return out || m;
+}

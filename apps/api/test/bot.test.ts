@@ -104,13 +104,12 @@ describe('registro por WhatsApp (transporte fake)', () => {
     expect(r2.text).toMatch(/^✅ Farmacia · S\/\. 23\.50 · Yape · Salud\./);
   });
 
-  it('texto que no se entiende se guarda Por confirmar con el texto', async () => {
+  it('texto sin monto que no se entiende: pregunta, no crea un Por confirmar vacío', async () => {
     const r = await say(app, BRANDON, { text: 'oye qué tal todo' });
-    expect(r.text).toMatch(/Por confirmar/);
+    expect(r.text).toMatch(/No vi ningún monto/);
     const u = await brandon();
     const list = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'oye qué tal' });
-    expect(list.count).toBe(1);
-    expect(list.items[0].amount_cents).toBe(0);
+    expect(list.count).toBe(0);
   });
 
   it('ingreso y transferencia a ahorro', async () => {
@@ -121,17 +120,60 @@ describe('registro por WhatsApp (transporte fake)', () => {
     expect(t.text).toMatch(/Débito BCP → Ahorro BCP/);
   });
 
-  it('Cambiar categoría muestra la lista y aprende una regla', async () => {
+  it('Por clasificar: la lista de categorías sale de frente, con subcategorías, y aprende una regla', async () => {
     const r = await say(app, BRANDON, { text: 'Don Lucho 35 con yape' });
     expect(r.text).toMatch(/Por clasificar/);
-    const cat = r.options.find((o) => o.title === 'Cambiar categoría')!;
-    const list = await say(app, BRANDON, { button_id: cat.id, button_title: cat.title });
-    expect(list.options.length).toBeGreaterThanOrEqual(5);
-    const rest = list.options.find((o) => /Salidas/.test(o.title))!;
+    expect(r.text).toMatch(/¿En qué categoría va\?/);
+    // la lista viene en el mismo mensaje (9 categorías + "Más categorías")
+    expect(r.options.length).toBe(10);
+    expect(r.options.find((o) => /Más categorías/.test(o.title))).toBeTruthy();
+    const comida = r.options.find((o) => /Comida/.test(o.title))!;
+    const sub = await say(app, BRANDON, { button_id: comida.id, button_title: comida.title });
+    expect(sub.text).toMatch(/Comida\. ¿Cuál exactamente\?/);
+    expect(sub.options.find((o) => /Antojos/.test(o.title))).toBeTruthy();
+    expect(sub.options.find((o) => /Comida en general/.test(o.title))).toBeTruthy();
+    const rest = sub.options.find((o) => /Restaurantes/.test(o.title))!;
     const done = await say(app, BRANDON, { button_id: rest.id, button_title: rest.title });
-    expect(done.text).toMatch(/Don Lucho ahora es Salidas/);
+    expect(done.text).toMatch(/Don Lucho → Comida › Restaurantes/);
+    expect(done.text).toMatch(/La próxima vez "Don Lucho" va directo/);
     const again = await say(app, BRANDON, { text: 'Don Lucho 40 con yape' });
-    expect(again.text).toMatch(/Salidas/);
+    expect(again.text).toMatch(/Restaurantes/);
+  });
+
+  it('"Más categorías" pagina; "Cambiar categoría" en un gasto ya clasificado abre la lista', async () => {
+    const r = await say(app, BRANDON, { text: 'Zeta Zeta 35 con yape' });
+    const more = r.options.find((o) => /Más categorías/.test(o.title))!;
+    const p2 = await say(app, BRANDON, { button_id: more.id, button_title: more.title });
+    expect(p2.options.find((o) => /Hormiga|Otros|Mascotas/.test(o.title))).toBeTruthy();
+    const r2 = await say(app, BRANDON, { text: 'Inkafarma 41.90 con yape' });
+    const cat = r2.options.find((o) => o.title === 'Cambiar categoría');
+    expect(cat, r2.text).toBeTruthy();
+    const list = await say(app, BRANDON, { button_id: cat!.id, button_title: cat!.title });
+    expect(list.options.length).toBe(10);
+  });
+
+  it('la categoría escrita en texto se aplica al último gasto por clasificar', async () => {
+    const r = await say(app, BRANDON, { text: 'Chisitos 2 yape' });
+    expect(r.text).toMatch(/^✅ Chisitos · S\/\. 2 · /); // "yape" no es parte del comercio
+    expect(r.text).toMatch(/Por clasificar/);
+    const ask = await say(app, BRANDON, { text: 'Antojos que sería la subcategoría de comida' });
+    expect(ask.text).toMatch(/Chisitos → Comida › Antojos/);
+    const u = await brandon();
+    const pend = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'Antojos que' });
+    expect(pend.count).toBe(0);
+    // solo el padre: pregunta cuál
+    const r2 = await say(app, BRANDON, { text: 'Cosa rara 9 efectivo' });
+    expect(r2.text).toMatch(/Por clasificar/);
+    const q2 = await say(app, BRANDON, { text: 'era comida' });
+    expect(q2.text).toMatch(/Comida\. ¿Cuál exactamente\?/);
+    const gen = q2.options.find((o) => /en general/.test(o.title))!;
+    const d2 = await say(app, BRANDON, { button_id: gen.id, button_title: gen.title });
+    expect(d2.text).toMatch(/Cosa Rara → Comida\./);
+  });
+
+  it('sin presupuesto no hay semáforo rojo en la línea de hoy', async () => {
+    const r = await say(app, BRANDON, { text: 'taxi 12 con yape' });
+    expect(r.text).not.toMatch(/de S\/\. 0/);
   });
 
   it('audio responde que llega pronto', async () => {
@@ -543,9 +585,10 @@ describe('revisión v0.1.1 (bot)', () => {
     const a = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'Audio pendiente' });
     expect(a.count).toBeGreaterThanOrEqual(1);
     expect(a.items[0].source).toBe('whatsapp_audio');
-    await say(app, BRANDON, { text: 'jaja no sé qué es esto' });
+    const r2 = await say(app, BRANDON, { text: 'jaja no sé qué es esto' });
+    expect(r2.text).toMatch(/No vi ningún monto/);
     const b = await listTx(db(), u.id, u.timezone, { status: 'por_confirmar', q: 'jaja no' });
-    expect(b.items[0].amount_cents).toBe(0);
+    expect(b.count).toBe(0);
   });
 
   it('las reglas aprendidas se guardan sin emojis y la meta diaria viene en soles enteros', async () => {
