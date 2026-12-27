@@ -13,6 +13,7 @@ import type { Env } from '../env.js';
 import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types.js';
 import { optionsOf } from '../wa/types.js';
 import { isBsuid } from '../wa/inbound.js';
+import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './modules/compartidos.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm } from './rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';
@@ -141,6 +142,8 @@ export class Bot {
       await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note: 'Audio pendiente de transcribir', status: 'por_confirmar', source: 'whatsapp_audio', wa_message_id: msg.id, occurred_at: msg.timestamp });
       return this.reply(ctx, { text: '🎙️ Los audios llegan pronto. Lo dejé *Por confirmar*; por ahora escríbeme el gasto, por ejemplo "café 12".' });
     }
+    if (msg.kind === 'other' && (msg.raw as { document?: { filename?: string } })?.document)
+      return this.reply(ctx, await importDocumentMessage(this.moduleApi(), ctx.user.id, (msg.raw as { document?: { filename?: string } }).document?.filename));
     if (msg.kind === 'other') return this.reply(ctx, { text: 'Ese tipo de mensaje aún no lo leo. Escríbeme el gasto o mándame la foto del voucher.' });
     if (msg.kind === 'interactive' && msg.button) return this.handleButton(ctx, msg.button.id);
     if (msg.kind === 'image') return this.handleImage(ctx);
@@ -393,7 +396,15 @@ export class Bot {
     if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
-    return this.reply(ctx, { text, buttons });
+    await this.reply(ctx, { text, buttons });
+    // Módulo compartidos: si la cuenta es una tarjeta adicional o una cuenta compartida, pregunta quién/cómo
+    if (tx.type === 'gasto' && tx.status === 'confirmada') {
+      try {
+        const qCard = await cardQuestion(this.d.db, ctx.user.id, row.account_id, row.id, row.amount_home_cents);
+        if (qCard) await this.reply(ctx, qCard);
+        else { const qSh = await sharedAccountQuestion(this.d.db, ctx.user.id, row.account_id, row.id, row.merchant, row.amount_home_cents); if (qSh) await this.reply(ctx, qSh); }
+      } catch (e) { this.d.log.warn({ err: (e as Error).message }, 'compartidos: pregunta tras registrar falló'); }
+    }
   }
 
   /** "🟡 Comida al 80 %" cuando la categoría cruza el 70 % o el 90 % del tope del mes con este gasto */

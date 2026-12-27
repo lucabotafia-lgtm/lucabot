@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.6 · 27 dic 2026*',
+  '· Compartidos: crea un espacio con tu pareja o familia (código de invitación), marca gastos 50/50 o como quieras, ve quién le debe a quién y registra el pago. Por chat: "invita a brenda", "comparte el gasto de metro con brenda 50/50", /compartidos.',
+  '· Tarjetas adicionales: quién consumió y si lo asumes o te lo devuelven.',
+  '· Importar historial (Más › Importar): sube el export de tu WhatsApp (.zip o .txt), un Excel/CSV o el estado de cuenta del banco; revisas la vista previa, corriges en masa y recién se guarda. Todo se puede deshacer en bloque. Si me mandas el archivo por aquí, te paso el enlace.',
+  '',
   '*v0.5 · 27 dic 2026*',
   '· Categorías tuyas: en la web (Más › Categorías) creas, editas, ocultas y ordenas; por chat: "nueva categoría Gym" o "nueva categoría Croquetas bajo Mascotas". /categorias las lista.',
   '· Reglas aprendidas: ves y cambias qué comercio va a qué categoría.',
