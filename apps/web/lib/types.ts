@@ -139,6 +139,7 @@ export type Account = {
   emoji: string;
   balance_cents: number;
   currency: string;
+  linked_to?: string | null; // módulo cuentas: cuenta madre (Yape → Débito BCP)
 };
 
 export type Category = {
