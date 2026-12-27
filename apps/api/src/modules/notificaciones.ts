@@ -15,7 +15,7 @@ import {
   type UserRow, type NotificationPrefs, type ChallengeKind, type Plan,
   listNotifications, countUnread, markRead, getPrefs, setPrefs, DEFAULT_PREFS,
   getUserSettings, updateUserSettings, setModulesOff, MODULE_DEFS, isModuleOn, updateUser, findUserById, findCategory,
-  listSessions, deleteAllSessions, touchSession, deleteUserCompletely, exportRows, txCountBetween,
+  listSessions, deleteAllSessions, touchSession, deleteUserCompletely, exportAllRows, txCountBetween,
   createPendingAction, latestPendingAction, deletePendingAction,
   totalPoints, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary,
   PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
@@ -129,7 +129,7 @@ export async function register(app: FastifyInstance): Promise<void> {
   });
   app.get('/api/configuracion/exportar', { preHandler: authed }, async (req, reply) => {
     const u = currentUser(req);
-    const rows = await exportRows(app.db, u.id);
+    const rows = await exportAllRows(app.db, u.id);
     const cols = ['fecha', 'tipo', 'monto', 'moneda', 'monto_soles', 'cuenta', 'cuenta_destino', 'categoria', 'comercio', 'nota', 'estado', 'origen', 'persona'];
     const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = ['\uFEFF' + cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');

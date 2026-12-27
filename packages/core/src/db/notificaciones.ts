@@ -326,7 +326,7 @@ export async function registeredDays(db: Db, userId: string, tz: string, from: D
 }
 
 /** Filas de movimientos para exportar en CSV (todo el historial, orden cronológico) */
-export async function exportRows(db: Db, userId: string): Promise<Record<string, unknown>[]> {
+export async function exportAllRows(db: Db, userId: string): Promise<Record<string, unknown>[]> {
   return many(
     db,
     `select t.occurred_at::text as fecha, t.type as tipo, t.amount_cents / 100.0 as monto, t.currency as moneda, t.amount_home_cents / 100.0 as monto_soles,

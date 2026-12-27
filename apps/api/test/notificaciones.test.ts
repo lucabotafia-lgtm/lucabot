@@ -78,11 +78,12 @@ describe('ventana de 24 h de WhatsApp', () => {
     expect(rows.rows[0].window_ok).toBe(false);
     expect(transport.sent.filter((s) => s.phone === BRANDON && /Cierre de hoy/.test(s.msg.text))).toHaveLength(0);
   });
-  it('apenas el usuario escribe, flushPending lo manda con botones', async () => {
+  it('apenas el usuario escribe, el bot lo manda solo (gancho flushPending) con botones', async () => {
     await say(app, BRANDON, { text: '/saldo' });
     await settle(app);
-    const sent = await flushPending(brandon.id, clock);
-    expect(sent).toBe(1);
+    await new Promise((r) => setTimeout(r, 300)); // el gancho corre sin esperar la respuesta del bot
+    const sentAgain = await flushPending(brandon.id, clock);
+    expect(sentAgain).toBe(0); // ya salió con el mensaje; no se repite
     const out = transport.sent.filter((s) => s.phone === BRANDON && /Cierre de hoy/.test(s.msg.text));
     expect(out).toHaveLength(1);
     expect(out[0].msg.buttons?.map((b) => b.title)).toEqual(['Ver el día', 'Mis 7 días']);

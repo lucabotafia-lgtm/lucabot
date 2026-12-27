@@ -8,6 +8,7 @@ import {
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { homeView, flowView, budgetsView, upcomingCommitments, accountView, goalView } from '../services/views.js';
+import { onExpenseRegistered } from '../modules/notificaciones.js';
 
 // las categorías base usan ids con ceros que no son UUID v4 válidos para z.uuid(), por eso un regex de GUID
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'id inválido');
@@ -79,6 +80,7 @@ export async function apiRoutes(app: FastifyInstance) {
     if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
     await checkRefs(u.id, b);
     const row = await createTx(app.db, u.id, { ...b, source: 'web' });
+    void onExpenseRegistered(app.db, u, row).catch(() => undefined);
     reply.code(201);
     return toTx(row);
   });

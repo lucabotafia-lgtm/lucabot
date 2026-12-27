@@ -10,6 +10,7 @@ import { useTheme, type Theme } from "@/components/Theme";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 import { MODULES } from "@/lib/modules";
+import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
 
 const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, "");
 
@@ -24,6 +25,9 @@ const PRONTO: [string, string, string][] = [
 
 export default function Mas() {
   const [tab, setTab] = useState<"compromisos" | "cuentas" | "metas" | "config">("compromisos");
+  const [modulesOff, setModulesOff] = useState<string[]>([]);
+  useEffect(() => { apiNotif.config().then((c) => setModulesOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
+  const visibles = MODULES.filter((m) => isModuleOn(modulesOff, m.key));
   useEffect(() => {
     const h = (window.location.hash.replace("#", "") || "compromisos") as typeof tab;
     if (h === "cuentas") { window.location.replace("/cuentas"); return; }
@@ -47,11 +51,11 @@ export default function Mas() {
       {tab === "compromisos" && <Compromisos />}
       {tab === "config" && <Config />}
 
-      {MODULES.length > 0 && (
+      {visibles.length > 0 && (
         <section style={{ marginTop: 18 }}>
           <div className="lbl" style={{ marginBottom: 8 }}>Todo LucaBot</div>
           <div className="card menu" style={{ padding: "4px 12px" }}>
-            {MODULES.map((m) => (
+            {visibles.map((m) => (
               <Link key={m.key} href={m.href} className="row" style={{ textDecoration: "none", color: "inherit", minHeight: 48 }}>
                 <span><span aria-hidden style={{ marginRight: 8 }}>{m.icon}</span><b style={{ fontWeight: 600 }}>{m.label}</b>{m.description && <><br /><small className="muted">{m.description}</small></>}</span>
                 <span className="muted" style={{ whiteSpace: "nowrap" }}>{m.badge ? m.badge() : null}{m.plan && m.plan !== "free" ? <span className="chip c-pur" style={{ marginLeft: 6 }}>{m.plan === "pro" ? "Pro" : "Ultra"}</span> : null} ›</span>

@@ -91,13 +91,27 @@ export async function goalCommitments(db: Db, user: UserRow, month: string, now 
     const rows = await many<{ to_account_id: string; amount: number }>(db, `select to_account_id, sum(amount_home_cents) as amount from transactions where user_id = $1 and id = any($2::uuid[]) and occurred_at >= $3 and occurred_at < $4 group by 1`, [user.id, [...linked], info.start, info.end]);
     for (const r of rows) linkedByAccount.set(r.to_account_id, r.amount);
   }
+  // Meta sin cuenta propia (regla v0.1.1): la cubren las transferencias del mes a cualquier cuenta "para guardar"
+  // que no sea la cuenta de otra meta; se reparten en orden entre las metas sin cuenta.
+  const accounts = await listAccounts(db, user.id);
+  const claimed = new Set(goals.filter((g) => g.account_id).map((g) => g.account_id as string));
+  let pool = 0;
+  for (const a of accounts) {
+    if (a.kind !== 'guardar' || claimed.has(a.id)) continue;
+    pool += Math.max(0, (rawTransfers.get(a.id) ?? 0) - (linkedByAccount.get(a.id) ?? 0));
+  }
   const items: GoalCommitmentItem[] = [];
   for (const g of goals) {
     // metas creadas antes del módulo (solo monthly_cents): se tratan como mensuales con ese aporte
     const periodCents = g.period_cents > 0 ? g.period_cents : g.rhythm === 'mensual' ? g.monthly_cents : 0;
     if (g.status !== 'activa' || periodCents <= 0 || g.saved_cents >= g.target_cents) continue;
     const mine = contribs.filter((c) => c.goal_id === g.id);
-    let unlinked = g.rhythm === 'mensual' && g.account_id ? Math.max(0, (rawTransfers.get(g.account_id) ?? 0) - (linkedByAccount.get(g.account_id) ?? 0)) : 0;
+    let unlinked = 0;
+    if (g.rhythm === 'mensual') {
+      if (g.account_id) unlinked = Math.max(0, (rawTransfers.get(g.account_id) ?? 0) - (linkedByAccount.get(g.account_id) ?? 0));
+      else { unlinked = pool; }
+    }
+    const poolBefore = unlinked;
     for (const o of goalOccurrences(g, first, last)) {
       const rows = mine.filter((c) => c.period === o.period);
       const skipped = rows.some((c) => c.skipped);
@@ -106,6 +120,7 @@ export async function goalCommitments(db: Db, user: UserRow, month: string, now 
       const pending = skipped ? 0 : Math.max(0, periodCents - covered);
       items.push({ goal: g, due: o.due, period: o.period, amount_cents: periodCents, covered_cents: covered, pending_cents: pending, skipped });
     }
+    if (g.rhythm === 'mensual' && !g.account_id) pool -= poolBefore - unlinked; // lo que tomó esta meta ya no está para la siguiente
   }
   return { items, pending_cents: items.reduce((s, i) => s + i.pending_cents, 0) };
 }

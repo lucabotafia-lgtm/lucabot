@@ -14,6 +14,7 @@ import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types
 import { optionsOf } from '../wa/types.js';
 import { isBsuid } from '../wa/inbound.js';
 import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './modules/compartidos.js';
+import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm } from './rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';
@@ -85,6 +86,8 @@ export class Bot {
     // Si llegó por BSUID pero conocemos su número, respondemos al número: el número de prueba de Meta solo permite destinatarios por teléfono
     if (user && isBsuid(msg.phone) && /^\d{8,15}$/.test(user.phone)) msg = { ...msg, phone: user.phone };
     await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
+    // Módulo notificaciones: el usuario acaba de escribir, se abre la ventana de 24 h; se sueltan los avisos que esperaban
+    if (user) void flushPending(user.id, this.now());
     if (this.d.transport.markRead && msg.channel === 'meta') await this.d.transport.markRead(msg.id).catch(() => undefined);
     if (!user) {
       user = await this.admit(msg);
@@ -370,6 +373,7 @@ export class Bot {
       installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
     });
     if (p.rule_id) await bumpRule(this.d.db, p.rule_id);
+    void onExpenseRegistered(this.d.db, ctx.user, row, this.now()).catch(() => undefined);
     let paidName: string | null = null;
     if (commitment) {
       await payCommitment(this.d.db, ctx.user.id, commitment.id, commitment.period, row.id);
