@@ -1,0 +1,32 @@
+/** Comandos que WhatsApp muestra al escribir "/" en el chat de LucaBot (máx. 30). El nombre va sin la barra. */
+export const WA_COMMANDS: { name: string; description: string }[] = [
+  { name: 'menu', description: 'Todo lo que puedo hacer' },
+  { name: 'saldo', description: 'Cuánto tienes en cada cuenta' },
+  { name: 'dia', description: 'Lo que gastaste hoy' },
+  { name: 'mes', description: 'Resumen del mes: ingresos, gastos y libre' },
+  { name: 'libre', description: 'Libre para gastar hasta fin de mes' },
+  { name: 'pendientes', description: 'Movimientos por confirmar o clasificar' },
+  { name: 'compromisos', description: 'Pagos fijos del mes y cuáles faltan' },
+  { name: 'web', description: 'Enlace para entrar a la web sin contraseña' },
+  { name: 'metas', description: 'Tus metas de ahorro y lo que falta aportar' },
+  { name: 'calendario', description: 'Pagos que vienen y tus días en verde o rojo' },
+  { name: 'tarjetas', description: 'Tarjetas de crédito: corte, pago y cuotas' },
+  { name: 'prestamos', description: 'Quién te debe y a quién le debes' },
+  { name: 'reporte', description: 'En qué se te fue la plata este mes' },
+  { name: 'patrimonio', description: 'Activos, pasivos y tu neto' },
+  { name: 'asesor', description: 'Sugerencias y “¿me alcanza?”' },
+  { name: 'diagnostico', description: 'Tu salud financiera en 8 preguntas' },
+  { name: 'avisos', description: 'Tus últimos avisos y preferencias' },
+  { name: 'racha', description: 'Racha, puntos y medallas' },
+  { name: 'retos', description: 'Retos en curso' },
+  { name: 'compartidos', description: 'Gastos compartidos con tu pareja o familia' },
+  { name: 'importar', description: 'Traer tu historial desde WhatsApp, Excel o el banco' },
+  { name: 'categorias', description: 'Tus categorías y subcategorías' },
+  { name: 'cuentas', description: 'Tus cuentas y billeteras' },
+  { name: 'ingreso', description: 'Cambiar tu ingreso mensual (fijo o variable)' },
+  { name: 'plan', description: 'Tu plan: qué incluye' },
+  { name: 'novedades', description: 'Qué cambió en la última versión' },
+  { name: 'ayuda', description: 'Cómo registrar gastos, fotos y correcciones' },
+];
+/** Rompehielos del primer chat (máx. 4, 80 caracteres) */
+export const WA_PROMPTS = ['Quiero empezar', '¿Cómo registro un gasto?', '¿Cuánto me queda este mes?', 'Dame el enlace de la web'];

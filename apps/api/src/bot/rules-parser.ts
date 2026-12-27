@@ -14,7 +14,8 @@ const COMMANDS: [RegExp, QueryKind][] = [
   [/^\/?(libre|cuanto me queda|que me queda|libre para gastar|cuanto puedo gastar)$/, 'libre'],
   [/^\/?(pendientes|por confirmar|por clasificar)$/, 'pendientes'],
   [/^\/?(compromisos|pagos|que debo pagar|que tengo que pagar|proximos pagos)$/, 'compromisos'],
-  [/^\/?(menu|menú|opciones|start|inicio)$/, 'menu'],
+  [/^\/?(menu|menú|opciones|start|inicio|comandos|funciones|help)$/, 'menu'],
+  [/^\/$/, 'menu'],
   [/^\/?(web|link|enlace|entrar|pagina|dashboard)$/, 'web'],
   [/^\/?(ayuda|help|hola|holi|buenas|buenos dias|buenas tardes|buenas noches|hi|hey|que haces|que puedes hacer)$/, 'ayuda']
 ];

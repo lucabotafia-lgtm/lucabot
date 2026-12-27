@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.7.3 · 27 dic 2026*',
+  '· Web en computadora: barra lateral con todas las secciones (como el diseño). En el celular, abajo: Home · Flujo · Trans. · Calendario · Más.',
+  '· Escribe "/" en este chat y WhatsApp te muestra la lista de comandos.',
+  '',
   '*v0.7 · 27 dic 2026* · LucaBot completo',
   '· Metas a tu ritmo (mensual, semanal, diario): el aporte se descuenta del Libre antes de gastar. "meta cusco 2000 julio", "aporté 200 a cusco", /metas.',
   '· Calendario: tus días en verde/amarillo/rojo, pagos próximos y atrasados, posponer. /calendario.',

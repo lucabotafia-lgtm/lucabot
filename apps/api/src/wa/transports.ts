@@ -34,6 +34,18 @@ export class MetaTransport implements Transport {
   private headers() {
     return { Authorization: `Bearer ${this.env.WA_ACCESS_TOKEN}`, 'Content-Type': 'application/json' };
   }
+  /**
+   * Comandos nativos de WhatsApp: al escribir "/" en el chat, WhatsApp muestra esta lista (Meta: conversational_automation).
+   * Idempotente; se llama al arrancar. Máximo 30 comandos, nombre ≤ 32, descripción ≤ 256. También los "rompehielos" del primer chat.
+   */
+  async setupCommands(commands: { name: string; description: string }[], prompts: string[]) {
+    const r = await fetchJson(`https://graph.facebook.com/v21.0/${this.env.WA_PHONE_NUMBER_ID}/conversational_automation`, {
+      method: 'POST', headers: this.headers(),
+      body: JSON.stringify({ enable_welcome_message: true, commands: commands.slice(0, 30).map((c) => ({ command_name: c.name.slice(0, 32), command_description: c.description.slice(0, 256) })), prompts: prompts.slice(0, 4).map((p) => p.slice(0, 80)) })
+    });
+    if (!r.ok) throw new Error(`Meta (comandos) respondió ${r.status}: ${JSON.stringify(r.json).slice(0, 300)}`);
+    return r.json;
+  }
   async send(phone: string, msg: OutMessage) {
     let body: Record<string, unknown>;
     if (msg.buttons?.length) {

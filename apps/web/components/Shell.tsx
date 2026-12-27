@@ -2,19 +2,44 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Sheet } from "./Sheet";
 import { NuevoGastoForm } from "./NuevoGastoForm";
 import { IS_DEMO } from "@/lib/api";
+import { MODULES } from "@/lib/modules";
+import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
 
-const NAV = [
-  { href: "/", icon: "🏠", label: "Home", short: "Home" },
-  { href: "/transacciones", icon: "💰", label: "Transacciones", short: "Trans." },
-  { href: "/flujo", icon: "📈", label: "Flujo de caja", short: "Flujo" },
-  { href: "/presupuestos", icon: "🎯", label: "Presupuestos", short: "Presup." },
-  { href: "/mas", icon: "👤", label: "Más", short: "Más" },
+/** Orden de la barra lateral según el Preview v39 (SIDE). null = separador. Las secciones de módulos solo salen si el módulo existe y está prendido. */
+const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)[] = [
+  { href: "/", icon: "🏠", label: "Home" },
+  { href: "/flujo", icon: "📈", label: "Flujo de caja" },
+  { href: "/transacciones", icon: "💰", label: "Transacciones" },
+  { href: "/reportes", icon: "📋", label: "Reportes", key: "reportes" },
+  { href: "/calendario", icon: "📅", label: "Calendario", key: "calendario" },
+  { href: "/compartidos", icon: "👥", label: "Compartidos", key: "compartidos" },
+  null,
+  { href: "/presupuestos", icon: "🎯", label: "Presupuestos" },
+  { href: "/metas", icon: "🏁", label: "Metas", key: "metas" },
+  { href: "/tarjetas", icon: "💳", label: "Tarjetas", key: "tarjetas" },
+  { href: "/prestamos", icon: "🤝", label: "Préstamos", key: "prestamos" },
+  { href: "/patrimonio", icon: "💎", label: "Patrimonio", key: "patrimonio" },
+  null,
+  { href: "/asesor", icon: "🧠", label: "Asesor IA", key: "asesor" },
+  { href: "/gamificacion", icon: "🏆", label: "Gamificación", key: "gamificacion" },
+  null,
+  { href: "/notificaciones", icon: "🔔", label: "Notificaciones", key: "notificaciones" },
+  { href: "/configuracion", icon: "⚙️", label: "Configuración", key: "configuracion" },
+  { href: "/mas", icon: "👤", label: "Más" },
 ];
-const MOBILE = ["/", "/transacciones", "/flujo", "/mas"];
+/** Barra inferior del celular, igual al Preview: Home · Flujo · Trans. · Calend. · Más */
+const MOBILE = [
+  { href: "/", icon: "🏠", short: "Home" },
+  { href: "/flujo", icon: "📈", short: "Flujo" },
+  { href: "/transacciones", icon: "💰", short: "Trans." },
+  { href: "/calendario", icon: "📅", short: "Calend.", key: "calendario" },
+  { href: "/mas", icon: "👤", short: "Más" },
+];
+const HAVE = new Set(MODULES.map((m) => m.key));
 
 function activo(path: string, href: string) {
   if (href === "/") return path === "/";
@@ -28,8 +53,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState(false);
   const [nuevo, setNuevo] = useState(false);
   const [preg, setPreg] = useState("");
+  const [off, setOff] = useState<string[]>([]);
+  useEffect(() => { apiNotif.config().then((c) => setOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
   const sinShell = path.startsWith("/entrar") || path.startsWith("/bienvenida");
   if (sinShell) return <>{children}</>;
+  const visible = (key?: string) => !key || (HAVE.has(key) && isModuleOn(off, key));
+  const side = SIDE.filter((n) => n === null || visible(n.key));
+  const mobile = MOBILE.filter((n) => visible(n.key));
 
   return (
     <div className="app">
@@ -37,12 +67,14 @@ export function Shell({ children }: { children: ReactNode }) {
         <div style={{ padding: "4px 10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span className="brandmark" style={{ fontSize: 18 }}>● LucaBot</span>
         </div>
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} aria-current={activo(path, n.href) ? "page" : undefined}>
-            <span aria-hidden style={{ width: 20, textAlign: "center" }}>{n.icon}</span>
-            <span>{n.label}</span>
-          </Link>
-        ))}
+        {side.map((n, i) => n === null
+          ? (side[i - 1] !== null && side[i + 1] !== null ? <hr key={`sep${i}`} className="side-sep" /> : null)
+          : (
+            <Link key={n.href} href={n.href} aria-current={activo(path, n.href) ? "page" : undefined}>
+              <span aria-hidden style={{ width: 20, textAlign: "center" }}>{n.icon}</span>
+              <span>{n.label}</span>
+            </Link>
+          ))}
         <div style={{ marginTop: "auto", padding: "8px 10px" }}>
           {IS_DEMO && <p className="hint" style={{ margin: "0 0 10px" }}>Modo demo: datos de ejemplo del 15 de abril.</p>}
           <button className="btn sm block" onClick={() => setNuevo(true)}>+ Nuevo gasto</button>
@@ -57,9 +89,9 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </div>
 
-      <nav className="tabbar" aria-label="Secciones">
-        {NAV.filter((n) => MOBILE.includes(n.href)).map((n) => {
-          const on = activo(path, n.href) || (n.href === "/mas" && path.startsWith("/presupuestos"));
+      <nav className="tabbar" aria-label="Secciones" style={{ gridTemplateColumns: `repeat(${mobile.length}, 1fr)` }}>
+        {mobile.map((n) => {
+          const on = activo(path, n.href) || (n.href === "/mas" && path !== "/" && !mobile.some((m) => m.href !== "/mas" && activo(path, m.href)));
           return (
             <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}>
               <b aria-hidden>{n.icon}</b>{n.short}
