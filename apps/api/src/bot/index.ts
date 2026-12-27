@@ -82,7 +82,7 @@ export class Bot {
     }
     const onboarding = await pendingOnboarding(db, user.id);
     if (onboarding) {
-      const out = await advanceOnboarding(db, user, onboarding, { text: msg.text, buttonId: msg.button?.id }, this.now());
+      const out = await advanceOnboarding(db, user, onboarding, { text: msg.text, buttonId: msg.button?.id, webUrl: this.webOnboardingUrl() }, this.now());
       return this.send(msg.phone, user.id, out);
     }
 

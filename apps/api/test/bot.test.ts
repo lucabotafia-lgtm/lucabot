@@ -456,9 +456,11 @@ describe('acceso y webhooks', () => {
       const link = (r1.text.match(/http:\/\/localhost:3000\/entrar\/\S+/) ?? [])[0]!;
       expect(link).toMatch(/\?next=\/bienvenida$/);
       expect(r1.options.map((o) => o.title)).toEqual(['Por aquí']);
-      // cualquier otra cosa recuerda las dos opciones
+      // cualquier otra cosa repite el enlace completo (nuevo) y el botón
       const r2 = await say(open, phone, { text: 'ok' });
-      expect(r2.text).toMatch(/Abre el enlace/);
+      expect(r2.text).toMatch(/Configura tu cuenta en 2 minutos/);
+      expect(r2.text).toMatch(/\/entrar\/\S+\?next=\/bienvenida/);
+      expect(r2.options.map((o) => o.title)).toEqual(['Por aquí']);
       // la web canjea el enlace y completa el registro con POST /api/onboarding
       const token = link.split('/entrar/')[1].split('?')[0];
       const l = await open.inject({ method: 'GET', url: `/auth/link/${token}` });
@@ -500,7 +502,7 @@ describe('acceso y webhooks', () => {
       expect(r.text).toMatch(/¿Cómo te llamas\?/);
       await say(open, '51900000668', { text: 'hola' });
       const saludo = await say(open, '51900000668', { text: 'Holaaa' });
-      expect(saludo.text).toMatch(/Abre el enlace/); // un saludo no es un nombre
+      expect(saludo.text).toMatch(/Configura tu cuenta en 2 minutos/); // un saludo no es un nombre: repite el enlace
       const r2 = await say(open, '51900000668', { text: 'Rosa' });
       expect(r2.text).toMatch(/Mucho gusto, Rosa/);
       await open.close();

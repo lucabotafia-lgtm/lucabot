@@ -136,13 +136,13 @@ export async function resumenInicial(db: Db, user: UserRow, now: Date): Promise<
   return { text: lines.join('\n'), buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }, { id: 'q:web', title: 'Abrir la web' }] };
 }
 
-interface Advance { db: Db; user: UserRow; pa: PendingAction<OnboardingState>; input: { text?: string; buttonId?: string }; now: Date }
+interface Advance { db: Db; user: UserRow; pa: PendingAction<OnboardingState>; input: { text?: string; buttonId?: string; webUrl?: string }; now: Date }
 
 /**
  * Avanza el onboarding con el texto o el id de botón/lista recibido. Devuelve el mensaje a responder.
  * El estado vive en pending_actions (kind 'onboarding').
  */
-export async function advanceOnboarding(db: Db, user: UserRow, pa: PendingAction<OnboardingState>, input: { text?: string; buttonId?: string }, now = new Date()): Promise<OutMessage> {
+export async function advanceOnboarding(db: Db, user: UserRow, pa: PendingAction<OnboardingState>, input: { text?: string; buttonId?: string; webUrl?: string }, now = new Date()): Promise<OutMessage> {
   return advance({ db, user, pa, input, now });
 }
 
@@ -183,7 +183,15 @@ async function advance(a: Advance): Promise<OutMessage> {
   if (st.step === 'inicio') {
     const quiereChat = isBtn('modo') || /^(por aqui|por aquí|aqui|aquí|chat|por chat|por el chat|whatsapp|por whatsapp)$/.test(t);
     const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !GREETING.test(t);
-    if (!quiereChat && !nameLike) return { text: 'Abre el enlace de arriba para configurar tu cuenta en la web, o toca *Por aquí* y lo hacemos por chat.', buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
+    if (!quiereChat && !nameLike) {
+      // Repite el enlace completo (nuevo, 24 h): el anterior pudo no llegar o haber vencido
+      if (input.webUrl) {
+        const token = await createLoginToken(db, user.id, 60 * 24);
+        const link = `${input.webUrl.replace(/\/$/, '')}/entrar/${token}?next=/bienvenida`;
+        return { text: `Configura tu cuenta en 2 minutos desde aquí (cuentas, saldos y pagos fijos en una sola pantalla):\n${link}\n\nSi prefieres, lo hacemos por chat: toca *Por aquí*.`, buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
+      }
+      return { text: 'Para configurar tu cuenta toca *Por aquí* y lo hacemos por chat.', buttons: [{ id: 'ob:modo:chat', title: 'Por aquí' }] };
+    }
     if (st.known) { await save({ step: 'ingreso' }); return ingresoMessage(user.name, 'Dale, por aquí entonces.'); }
     if (nameLike && !quiereChat) {
       const pretty = text.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
