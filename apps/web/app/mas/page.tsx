@@ -9,6 +9,7 @@ import { useQuery } from "@/components/useQuery";
 import { useTheme, type Theme } from "@/components/Theme";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
+import { MODULES } from "@/lib/modules";
 
 const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, "");
 
@@ -44,10 +45,24 @@ export default function Mas() {
       {tab === "metas" && <Metas />}
       {tab === "config" && <Config />}
 
+      {MODULES.length > 0 && (
+        <section style={{ marginTop: 18 }}>
+          <div className="lbl" style={{ marginBottom: 8 }}>Todo LucaBot</div>
+          <div className="card menu" style={{ padding: "4px 12px" }}>
+            {MODULES.map((m) => (
+              <Link key={m.key} href={m.href} className="row" style={{ textDecoration: "none", color: "inherit", minHeight: 48 }}>
+                <span><span aria-hidden style={{ marginRight: 8 }}>{m.icon}</span><b style={{ fontWeight: 600 }}>{m.label}</b>{m.description && <><br /><small className="muted">{m.description}</small></>}</span>
+                <span className="muted" style={{ whiteSpace: "nowrap" }}>{m.badge ? m.badge() : null}{m.plan && m.plan !== "free" ? <span className="chip c-pur" style={{ marginLeft: 6 }}>{m.plan === "pro" ? "Pro" : "Ultra"}</span> : null} ›</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section style={{ marginTop: 18 }}>
         <div className="lbl" style={{ marginBottom: 8 }}>Pronto en LucaBot</div>
         <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
-          {PRONTO.map(([i, t, d]) => (
+          {PRONTO.filter(([, t]) => !MODULES.some((m) => t.toLowerCase().includes(m.label.toLowerCase().split(" ")[0]))).map(([i, t, d]) => (
             <div key={t} className="card" style={{ opacity: 0.72, padding: "10px 12px" }} aria-disabled>
               <div className="row" style={{ border: 0, padding: 0 }}><b>{i} {t}</b><span className="chip c-pur">pronto</span></div>
               <small className="muted">{d}</small>
