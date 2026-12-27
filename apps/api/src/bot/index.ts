@@ -20,6 +20,7 @@ import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
 import * as F from './format.js';
+import { BOT_MODULES, type BotApi } from './modules/index.js';
 
 export interface Logger { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void }
 
@@ -136,6 +137,9 @@ export class Bot {
 
     const text = (msg.text ?? '').trim();
     if (!text) return this.reply(ctx, F.menuMessage());
+
+    // módulos (metas, cuentas, reportes, notificaciones, compartidos…): primero ellos
+    for (const m of BOT_MODULES) if (m.handleText && (await m.handleText(ctx, text, this.moduleApi()))) return;
 
     // comandos de configuración (Ronda 2)
     const cmd = norm(text);
@@ -469,7 +473,21 @@ export class Bot {
     return true;
   }
 
+  private moduleApi(): BotApi {
+    return {
+      db: this.d.db,
+      now: () => this.now(),
+      reply: (ctx, msg) => this.reply(ctx, msg),
+      webUrl: () => this.d.env.WEB_URL.replace(/\/$/, ''),
+      loginLink: async (userId, next) => {
+        const token = await createLoginToken(this.d.db, userId, 60 * 24);
+        return `${this.d.env.WEB_URL.replace(/\/$/, '')}/entrar/${token}${next ? `?next=${next}` : ''}`;
+      }
+    };
+  }
+
   private async handleButton(ctx: Ctx, id: string): Promise<void> {
+    for (const m of BOT_MODULES) if (m.handleButton && (await m.handleButton(ctx, id, this.moduleApi()))) return;
     const [kind, a, b] = id.split(':');
     const db = this.d.db;
     if (kind === 'q') return this.query(ctx, a as QueryKind);
@@ -679,7 +697,7 @@ export class Bot {
     const db = this.d.db;
     const now = this.now();
     switch (kind) {
-      case 'menu': return this.reply(ctx, F.menuMessage());
+      case 'menu': { const m = F.menuMessage(); const extra = BOT_MODULES.flatMap((x) => x.menuLines?.() ?? []); if (extra.length) m.text = m.text.replace('/novedades · Qué cambió', extra.join('\n') + '\n/novedades · Qué cambió'); return this.reply(ctx, m); }
       case 'ayuda': return this.reply(ctx, F.ayudaMessage(ctx.user.name));
       case 'web': {
         const token = await createLoginToken(db, ctx.user.id, 15);

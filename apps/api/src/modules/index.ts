@@ -1,0 +1,13 @@
+// Registro de rutas por módulo. Cada módulo exporta `register(app)` desde src/modules/<modulo>.ts
+// y se añade aquí en UNA línea. app.ts llama registerModules(app) después de las rutas base.
+import type { FastifyInstance } from 'fastify';
+import { register as metas } from './metas.js';
+import { register as cuentas } from './cuentas.js';
+import { register as reportes } from './reportes.js';
+import { register as notificaciones } from './notificaciones.js';
+import { register as compartidos } from './compartidos.js';
+import { register as onboarding } from './onboarding.js';
+
+export async function registerModules(app: FastifyInstance): Promise<void> {
+  for (const r of [onboarding, cuentas, metas, reportes, notificaciones, compartidos]) await r(app);
+}

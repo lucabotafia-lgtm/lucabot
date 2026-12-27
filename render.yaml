@@ -8,7 +8,7 @@ services:
     region: oregon
     rootDir: .
     buildCommand: npm install -g pnpm@10.28.0 && pnpm install --frozen-lockfile && pnpm -r build
-    startCommand: pnpm --filter @lucabot/api start
+    startCommand: node scripts/migrate.mjs && pnpm --filter @lucabot/api start
     healthCheckPath: /health
     autoDeploy: true
     envVars:

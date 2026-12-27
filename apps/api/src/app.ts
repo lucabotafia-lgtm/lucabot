@@ -8,6 +8,7 @@ import { registerAuth } from './plugins/auth.js';
 import { authRoutes } from './routes/auth.js';
 import { onboardingRoutes } from './routes/onboarding.js';
 import { apiRoutes } from './routes/api.js';
+import { registerModules } from './modules/index.js';
 import { webhookRoutes } from './routes/webhook.js';
 import { simRoutes } from './routes/sim.js';
 import { createTransport } from './wa/transports.js';
@@ -70,6 +71,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   await app.register(authRoutes);
   await app.register(apiRoutes);
   await app.register(onboardingRoutes);
+  await registerModules(app);
   await app.register(webhookRoutes);
   if (!env.isProd) await app.register(simRoutes);
 
