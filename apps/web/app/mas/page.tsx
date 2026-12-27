@@ -26,8 +26,9 @@ export default function Mas() {
   const [tab, setTab] = useState<"compromisos" | "cuentas" | "metas" | "config">("compromisos");
   useEffect(() => {
     const h = (window.location.hash.replace("#", "") || "compromisos") as typeof tab;
-    if (h === "cuentas") { window.location.replace("/cuentas"); return; } // la pestaña vieja vive ahora en /cuentas (módulo cuentas)
-    if (["compromisos", "metas", "config"].includes(h)) setTab(h);
+    if (h === "cuentas") { window.location.replace("/cuentas"); return; }
+    if (h === "metas") { window.location.replace("/metas"); return; } // la pestaña vieja vive ahora en /metas (módulo metas) // la pestaña vieja vive ahora en /cuentas (módulo cuentas)
+    if (["compromisos", "config"].includes(h)) setTab(h);
   }, []);
   const go = (t: typeof tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
 
@@ -35,15 +36,15 @@ export default function Mas() {
     <div className="fade-up">
       <PageTitle>Más</PageTitle>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
-        {([["compromisos", "📅 Compromisos"], ["metas", "🏁 Metas"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
+        {([["compromisos", "📅 Compromisos"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{t}</button>
         ))}
         <Link href="/cuentas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏦 Cuentas ›</Link>
+        <Link href="/metas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏁 Metas ›</Link>
         <Link href="/presupuestos" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🎯 Presupuestos ›</Link>
       </div>
 
       {tab === "compromisos" && <Compromisos />}
-      {tab === "metas" && <Metas />}
       {tab === "config" && <Config />}
 
       {MODULES.length > 0 && (
@@ -137,30 +138,6 @@ function Compromisos() {
         )}
       </Sheet>
       <Toast msg={toast} />
-    </div>
-  );
-}
-
-function Metas() {
-  const { data, loading, error, refetch } = useQuery(() => api.goals(), []);
-  if (error) return <ErrorCard msg={error} retry={refetch} />;
-  if (loading || !data) return <SkCard lines={4} />;
-  if (data.items.length === 0) return <Empty emoji="🏁" title="Sin metas todavía" example="Ej.: Viaje a Cusco S/. 2,000 para julio. Dile a LucaBot “meta cusco 2000 julio”." />;
-  return (
-    <div id="metas" style={{ display: "grid", gap: 10 }}>
-      {[...data.items].sort((a, b) => a.priority - b.priority).map((g) => {
-        const pct = Math.min(100, Math.round((g.saved_cents / g.target_cents) * 100));
-        return (
-          <div className="card" key={g.id} style={g.priority === 1 ? { borderColor: "var(--teal)" } : undefined}>
-            <div className="row" style={{ border: 0, padding: "0 0 6px" }}><b>{g.emoji} {g.name}</b><span className="chip c-pur">prioridad {g.priority}</span></div>
-            <div className="bar"><i style={{ width: `${pct}%` }} /></div>
-            <div className="row" style={{ border: 0, padding: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>
-              <span>{soles(g.saved_cents)} / {soles(g.target_cents)}</span><span>{pct} %</span>
-            </div>
-            {g.monthly_cents > 0 && <div className="row" style={{ border: 0, padding: "4px 0 0", fontSize: 12 }}><span>🔁 {soles(g.monthly_cents)} al mes{g.next_date ? ` · próximo ${fechaCorta(g.next_date)}` : ""}</span><small className="muted">se descuenta de tu Libre</small></div>}
-          </div>
-        );
-      })}
     </div>
   );
 }
