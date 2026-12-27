@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.0.0",
+    "@fastify/multipart": "^10.1.10",
     "@google/genai": "^1.0.0",
     "@lucabot/core": "workspace:*",
     "fastify": "^5.2.0",

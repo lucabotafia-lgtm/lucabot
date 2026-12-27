@@ -8,3 +8,5 @@ export * from './commitments.js';
 export * from './misc.js';
 export * from './onboarding.js';
 export * from './cuentas.js';
+export * from './compartidos.js';
+export * from './importar.js';

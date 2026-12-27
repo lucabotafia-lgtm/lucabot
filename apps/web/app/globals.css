@@ -250,3 +250,25 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ob-presu-card b { font-size: 14px; }
 .ob-presu-card small { color: var(--muted); display: block; margin-top: 2px; }
 .ob-presu-card .ob-presu-ico { font-size: 26px; width: 36px; text-align: center; flex: none; }
+/* ---- Compartidos e Importar (módulo compartidos): prefijo .cp- ---- */
+.cp-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .cp-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; align-items: start; } }
+.cp-rowbtn { width: 100%; text-align: left; background: transparent; border: 0; color: var(--fg); cursor: pointer; font: inherit; }
+.cp-rowbtn.row { padding: 9px 0; }
+.cp-rowbtn:hover { background: var(--panel-2); }
+.cp-rowbtn:disabled { cursor: default; }
+.cp-dashed { border-style: dashed; text-align: center; color: var(--purple); font-weight: 600; cursor: pointer; width: 100%; margin-top: 10px; font: 600 14px var(--body); }
+.cp-link { background: none; border: 0; cursor: pointer; padding: 0; font: 600 12px var(--body); }
+.cp-note { font-size: 12px; color: var(--muted); background: var(--panel-2); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+.cp-split { display: grid; grid-template-columns: 1fr 90px 90px; gap: 8px; align-items: center; margin-top: 6px; font-size: 13px; }
+.cp-split .field { min-height: 38px; padding: 6px 10px; text-align: right; }
+.cp-kpis { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); margin-top: 8px; }
+.cp-kpis > div { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; }
+.cp-kpis small { display: block; font-size: 11px; color: var(--muted); }
+.cp-kpis b { font-family: var(--display); font-size: 18px; font-variant-numeric: tabular-nums; }
+.cp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cp-table th { text-align: left; font: 600 11px var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cp-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cp-table tbody tr { cursor: pointer; }
+.cp-table tbody tr:hover { background: var(--panel-2); }
+.cp-table tr:last-child td { border-bottom: 0; }
