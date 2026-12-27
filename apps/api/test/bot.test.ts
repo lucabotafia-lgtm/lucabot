@@ -443,7 +443,10 @@ describe('acceso y webhooks', () => {
     const r5 = await say(app, BRANDON, { text: 'tengo 80 en efectivo' });
     expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80/);
     const r6 = await say(app, BRANDON, { text: '/novedades' });
-    expect(r6.text).toMatch(/Novedades de LucaBot/);
+    // el texto pasa de 4096: sale en varios mensajes; el encabezado va en el primero y nada se corta
+    const outs = r6.items.slice(r6.items.map((m) => m.direction).lastIndexOf('in') + 1).filter((m) => m.direction === 'out');
+    expect(String((outs[0].payload as { text: string }).text)).toMatch(/Novedades de LucaBot/);
+    expect(r6.text).toMatch(/Primera beta privada/);
   });
 
   it('bienvenida web: el primer mensaje trae el enlace /entrar/<token>?next=/bienvenida y "Por aquí" sigue por chat', async () => {

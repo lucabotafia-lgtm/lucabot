@@ -28,7 +28,8 @@ export function calcularPatrimonio(accounts: Account[], goals: { id: string; nam
   const assets: NetWorthLine[] = []; const liabilities: NetWorthLine[] = [];
   const detail: Record<string, number> = { cuentas: 0, ahorro: 0, metas: 0, manuales_activo: 0, tarjetas: 0, manuales_pasivo: 0 };
   for (const a of accounts) {
-    if (!a.is_active) continue;
+    // una cuenta ligada (Yape → Débito BCP) muestra el saldo de su madre: contarla sumaría la misma plata dos veces
+    if (!a.is_active || a.linked_to) continue;
     if (a.type === 'credito') {
       if (a.balance_cents < 0) { liabilities.push({ key: `acc:${a.id}`, name: a.name, emoji: '💳', amount_cents: -a.balance_cents, kind: 'tarjeta', editable: false }); detail.tarjetas += -a.balance_cents; }
       else if (a.balance_cents > 0) { assets.push({ key: `acc:${a.id}`, name: `${a.name} (saldo a favor)`, emoji: '💳', amount_cents: a.balance_cents, kind: 'cuenta', editable: false }); detail.cuentas += a.balance_cents; }

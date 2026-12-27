@@ -28,6 +28,9 @@ declare module 'fastify' {
 
 export const VERSION = '0.7.0';
 
+/** Códigos SQLSTATE de datos mal formados: 22P02 texto inválido (uuid), 22007/22008 fecha, 22003 número fuera de rango */
+const PG_INPUT_ERRORS = new Set(['22P02', '22007', '22008', '22003']);
+
 export interface BuildOptions {
   env?: Partial<Record<string, string>>;
   transport?: Transport;
@@ -58,6 +61,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
     if (err instanceof ApiError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } });
     const anyErr = err as { statusCode?: number; validation?: unknown; message: string };
     if (anyErr.statusCode && anyErr.statusCode < 500) return reply.code(anyErr.statusCode).send({ error: { code: 'bad_request', message: anyErr.message } });
+    // Postgres: entrada con forma inválida (id que no es UUID en la ruta, fecha o número fuera de rango) es culpa del cliente, no del servidor
+    if (PG_INPUT_ERRORS.has((err as { code?: string }).code ?? '')) return reply.code(400).send({ error: { code: 'bad_request', message: 'Dato con formato inválido' } });
     req.log.error({ err: anyErr.message }, 'error no controlado');
     return reply.code(500).send({ error: { code: 'internal', message: 'Algo salió mal. Inténtalo de nuevo.' } });
   });

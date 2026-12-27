@@ -17,6 +17,16 @@ interface MetaMessage {
   button?: { payload: string; text: string };
 }
 
+/** Época en segundos de Meta → Date. Si no es un número razonable (vacío, texto, milisegundos, fuera de ±1 día/10 años) se usa ahora: una Invalid Date tumba el registro del gasto. */
+export function metaTimestamp(raw: string | number | undefined | null, now = new Date()): Date {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return now;
+  const d = new Date(n * 1000);
+  const tenYears = 10 * 365 * 86400_000;
+  if (!Number.isFinite(d.getTime()) || d.getTime() > now.getTime() + 86400_000 || d.getTime() < now.getTime() - tenYears) return now;
+  return d;
+}
+
 export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'): IncomingMessage[] {
   const out: IncomingMessage[] = [];
   const b = body as { entry?: { changes?: { field?: string; value?: { messages?: MetaMessage[]; contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[]; statuses?: unknown[] } }[] }[] };
@@ -34,7 +44,7 @@ export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'
         if (m.type === 'reaction' || m.type === 'system' || m.type === 'request_welcome') continue; // reacciones y avisos: no se responden
         // Con nombre de usuario de WhatsApp, Meta no manda el número: la dirección es el BSUID y se responde con `recipient`
         const phone = m.from ? normalizePhone(m.from) : m.from_user_id!;
-        const base = { id: m.id, phone, waUserId: m.from_user_id, profileName: nameOf(m), timestamp: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), channel, raw: m } as const;
+        const base = { id: m.id, phone, waUserId: m.from_user_id, profileName: nameOf(m), timestamp: metaTimestamp(m.timestamp), channel, raw: m } as const;
         if (m.type === 'text' && m.text) out.push({ ...base, kind: 'text', text: m.text.body });
         else if (m.type === 'image' && m.image) out.push({ ...base, kind: 'image', text: m.image.caption, image: { id: m.image.id, mime: m.image.mime_type ?? 'image/jpeg', caption: m.image.caption, data: m.image._data } });
         else if (m.type === 'audio') out.push({ ...base, kind: 'audio' });

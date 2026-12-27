@@ -121,13 +121,19 @@ export async function deleteSession(db: Db, sessionId: string): Promise<void> {
 // ---------- wa_messages ----------
 export interface NewWaMessage { user_id?: string | null; phone: string; direction: 'in' | 'out'; wa_id?: string | null; kind: string; body?: string | null; payload?: unknown }
 
-export async function logWaMessage(db: Db, m: NewWaMessage): Promise<WaMessage> {
+/**
+ * Guarda un mensaje en la bitácora. Para los entrantes el wa_id es único (índice parcial, migración 0032): si Meta entrega
+ * el mismo mensaje dos veces a la vez, la segunda inserción no hace nada y devuelve null para que el bot lo ignore.
+ */
+export async function logWaMessage(db: Db, m: NewWaMessage): Promise<WaMessage | null> {
   const r = await one<WaMessage>(
     db,
-    `insert into wa_messages (user_id, phone, direction, wa_id, kind, body, payload) values ($1,$2,$3,$4,$5,$6,$7::jsonb) returning id, user_id, phone, direction, wa_id, kind, body, payload, created_at::text as created_at`,
+    `insert into wa_messages (user_id, phone, direction, wa_id, kind, body, payload) values ($1,$2,$3,$4,$5,$6,$7::jsonb)
+     on conflict (wa_id) where direction = 'in' and wa_id is not null do nothing
+     returning id, user_id, phone, direction, wa_id, kind, body, payload, created_at::text as created_at`,
     [m.user_id ?? null, m.phone, m.direction, m.wa_id ?? null, m.kind, m.body ?? null, m.payload === undefined ? null : JSON.stringify(m.payload)]
   );
-  return r!;
+  return r;
 }
 
 export async function listWaMessages(db: Db, phone: string, limit = 50): Promise<WaMessage[]> {

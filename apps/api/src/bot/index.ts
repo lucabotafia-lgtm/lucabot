@@ -54,6 +54,25 @@ const UNKNOWN_TEXT = 'Hola 👋 Soy LucaBot. Esta es una beta privada; pídele a
 const INVITE_TEXT = 'Hola 👋 Soy LucaBot. Para entrar necesitas un código de invitación. Escríbelo aquí.';
 const INVITE_BAD = 'Ese código no es válido o ya venció. Revisa y escríbelo de nuevo.';
 const MAX_BUTTONS = 3;
+const MAX_BODY_TEXT = 4096;         // Meta: cuerpo de un mensaje de texto
+const MAX_BODY_INTERACTIVE = 1024;  // Meta: cuerpo de botones y listas
+
+/** Parte un texto en trozos de hasta `max` puntos de código, cortando por párrafo o línea cuando se puede */
+export function splitText(text: string, max: number): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (Array.from(rest).length > max) {
+    const head = Array.from(rest).slice(0, max).join('');
+    let at = head.lastIndexOf('\n\n');
+    if (at < max / 3) at = head.lastIndexOf('\n');
+    if (at < max / 3) at = head.lastIndexOf(' ');
+    if (at < max / 3) at = head.length;
+    out.push(rest.slice(0, at).trimEnd());
+    rest = rest.slice(at).trimStart();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
 
 export class Bot {
   constructor(private d: BotDeps) {}
@@ -85,9 +104,10 @@ export class Bot {
     if (user && msg.waUserId && user.wa_user_id !== msg.waUserId) user = (await updateUser(db, user.id, { wa_user_id: msg.waUserId })) ?? user;
     // Si llegó por BSUID pero conocemos su número, respondemos al número: el número de prueba de Meta solo permite destinatarios por teléfono
     if (user && isBsuid(msg.phone) && /^\d{8,15}$/.test(user.phone)) msg = { ...msg, phone: user.phone };
-    await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
+    const logged = await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
+    if (!logged) { log.info({ wa_id: msg.id }, 'mensaje repetido (llegó dos veces a la vez), se ignora'); return; }
     // Módulo notificaciones: el usuario acaba de escribir, se abre la ventana de 24 h; se sueltan los avisos que esperaban
-    if (user) void flushPending(user.id, this.now());
+    if (user) void flushPending(user.id, this.now()).catch(() => undefined);
     if (this.d.transport.markRead && msg.channel === 'meta') await this.d.transport.markRead(msg.id).catch(() => undefined);
     if (!user) {
       user = await this.admit(msg);
@@ -102,8 +122,9 @@ export class Bot {
     }
 
     const [accounts, idx, rules] = await Promise.all([listAccounts(db, user.id), categoryIndex(db, user.id), listRules(db, user.id)]);
-    // usuario pre-registrado (modo cerrado) que escribe por primera vez: se le saluda y se arranca el registro sin consumir su mensaje
-    if (!accounts.length && (await countWaOut(db, msg.phone)) === 0) {
+    // usuario pre-registrado (modo cerrado) que escribe por primera vez, o cuyo registro por chat venció (7 días) sin terminar:
+    // se le saluda y se arranca el registro sin consumir su mensaje. Sin cuentas no hay dónde anotar nada.
+    if (!accounts.length && !user.onboarded_at) {
       const first = await startOnboarding(db, user, { skipName: user.name !== 'Nuevo' && user.name.length >= 2, webUrl: this.webOnboardingUrl() });
       return this.send(msg.phone, user.id, first);
     }
@@ -201,7 +222,7 @@ export class Bot {
 
   // ---------- entendimiento ----------
   private async understand(ctx: Ctx, input: { text?: string; image?: { data: string; mime: string } }): Promise<Understanding> {
-    const context = { categories: ctx.idx.all.filter((c) => c.kind === 'gasto').map((c) => ctx.idx.label(c.id)), accounts: ctx.accounts.map((a) => a.name), today: ctx.today };
+    const context = { categories: ctx.idx.all.filter((c) => c.kind === 'gasto' && !ctx.idx.isHidden(c)).map((c) => ctx.idx.label(c.id)), accounts: ctx.accounts.map((a) => a.name), today: ctx.today };
     if (this.d.gemini) {
       const g = await this.d.gemini.understand(input, context);
       if (g) return g;
@@ -301,7 +322,7 @@ export class Bot {
         const pa = await createPendingAction(this.d.db, ctx.user.id, 'cantidad', { prepared: p, quantity: item.quantity });
         return this.reply(ctx, {
           text: `¿Fueron ${F.S(p.amount_cents)} en total por ${item.quantity} ${p.merchant?.toLowerCase() ?? 'unidades'}?`,
-          buttons: [{ id: `pa:${pa.id}:total`, title: `Sí, ${F.N(p.amount_cents)} en total` }, { id: `pa:${pa.id}:cada`, title: `No, ${F.N(p.amount_cents)} cada uno` }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
+          buttons: [{ id: `pa:${pa.id}:total`, title: `Sí, ${F.N(p.amount_cents)} total` }, { id: `pa:${pa.id}:cada`, title: `No, ${F.N(p.amount_cents)} c/u` }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
         });
       }
       if (p.type === 'transferencia' && !p.to_account_id) {
@@ -805,6 +826,22 @@ export class Bot {
 
   async send(phone: string, userId: string | null, msg: OutMessage): Promise<void> {
     if (msg.buttons && msg.buttons.length > MAX_BUTTONS) msg.buttons = msg.buttons.slice(0, MAX_BUTTONS);
+    // Límites de Meta: 4096 en texto plano, 1024 en el cuerpo de botones y listas. Si el texto pasa, va en partes
+    // y los botones salen al final con un cuerpo corto; así nada se corta a la mitad (ej. /novedades).
+    const interactive = !!(msg.buttons?.length || msg.list?.rows.length);
+    const max = interactive ? MAX_BODY_INTERACTIVE : MAX_BODY_TEXT;
+    if (Array.from(msg.text).length > max) {
+      const parts = splitText(msg.text, MAX_BODY_TEXT);
+      // el último trozo lleva los botones o la lista, así que debe caber en 1024
+      if (interactive) { const last = parts.pop()!; parts.push(...splitText(last, MAX_BODY_INTERACTIVE)); }
+      const tail = parts.pop()!;
+      for (const part of parts) await this.sendOne(phone, userId, { text: part });
+      return this.sendOne(phone, userId, { ...msg, text: tail });
+    }
+    return this.sendOne(phone, userId, msg);
+  }
+
+  private async sendOne(phone: string, userId: string | null, msg: OutMessage): Promise<void> {
     let provider_id: string | undefined;
     let error: string | undefined;
     try {
@@ -815,7 +852,8 @@ export class Bot {
     }
     await logWaMessage(this.d.db, {
       user_id: userId, phone, direction: 'out', wa_id: provider_id ?? null, kind: msg.list ? 'list' : msg.buttons?.length ? 'interactive' : 'text', body: msg.text,
-      payload: { text: msg.text, buttons: msg.buttons ?? null, list: msg.list ?? null, options: optionsOf(msg), transport: this.d.transport.name, error: error ?? null }
+      // si no salió, no se guardan opciones: un "1" posterior no debe mapear a botones que el usuario nunca vio
+      payload: { text: msg.text, buttons: msg.buttons ?? null, list: msg.list ?? null, options: error ? null : optionsOf(msg), transport: this.d.transport.name, error: error ?? null }
     });
   }
 }

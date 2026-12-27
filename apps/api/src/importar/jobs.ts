@@ -112,7 +112,7 @@ async function pdfText(file: Buffer): Promise<string | null> {
 
 async function readImages(app: FastifyInstance, user: UserRow, batchId: string, rows: ImportRow[], pending: { msg: WaChatMessage; row_index: number }[], images: Map<string, () => Buffer>, ctx: PreviewCtx, g: GeminiClient, msgs: WaChatMessage[]): Promise<void> {
   const db = app.db;
-  const context = { categories: ctx.idx.all.filter((c) => c.kind === 'gasto').map((c) => ctx.idx.label(c.id)), accounts: ctx.accounts.map((a) => a.name), today: '' };
+  const context = { categories: ctx.idx.all.filter((c) => c.kind === 'gasto' && !ctx.idx.isHidden(c)).map((c) => ctx.idx.label(c.id)), accounts: ctx.accounts.map((a) => a.name), today: '' };
   const gap = Math.ceil(60000 / IMAGES_PER_MIN);
   let done = 0;
   for (const p of pending) {

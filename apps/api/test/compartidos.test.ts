@@ -135,7 +135,7 @@ describe('compartidos · espacios', () => {
     expect(r2.status).toBe(201);
     expect(r2.body.loan).toMatchObject({ borrower_name: 'Brenda', amount_cents: 22900, status: 'pendiente' });
     const t2 = (await j('GET', `/api/transactions?period=hoy`, HB)).body.items.find((t: { id: string }) => t.id === r2.body.transaction_id);
-    expect(t2.category.name).toBe('Préstamos otorgados');
+    expect(t2.category.name).toBe('Préstamo otorgado');
 
     const c3 = await j('POST', `/api/compartidos/spaces/${spaceId}/cards`, HB, { account_id: credito.id, person_name: 'Tía', mode: 'preguntar' });
     const ask = await j('POST', `/api/compartidos/cards/${c3.body.id}/consumos`, HB, { amount_cents: 5000 });

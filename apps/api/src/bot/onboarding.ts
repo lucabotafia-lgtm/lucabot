@@ -70,6 +70,8 @@ export function banksInText(text: string): BankDef[] {
 const INGRESO_BTNS = [{ id: 'ob:ingreso:fijo', title: 'Fijo' }, { id: 'ob:ingreso:varia', title: 'Varía' }];
 const GREETING = /^(h+o+l+a+\w*|holi+s?|buen[ao]s?( d[ií]as| tardes| noches)?|hey+|hi+|hello|ok+|oka?y|si+|s[ií]|no+|web|enlace|link|gracias|listo|ya|dale|hola que tal|que tal|alo+)$/;
 const DESPUES = /^(despues|después|luego|no se|no sé|skip|saltar|paso|omitir|mas tarde|más tarde)$/;
+// En el paso "inicio" un texto suelto se toma como el nombre; estas frases no lo son ("hola lucabot", "cómo funciona esto", "quiero empezar")
+const NOT_A_NAME = /^(hola|holi|buenas|buenos|hey|hi|hello|como|cómo|que|qué|quiero|puedo|necesito|cuanto|cuánto|donde|dónde|ayuda|empezar|empecemos|comenzar|gracias|ok|dale|listo|si|sí|no)\b/;
 
 export function ingresoMessage(name: string, prefix?: string): OutMessage {
   return { text: `${prefix ? prefix + '\n' : ''}Mucho gusto, ${name} 🙌\n¿Tu ingreso es fijo o varía mes a mes?`, buttons: INGRESO_BTNS };
@@ -167,7 +169,7 @@ async function advance(a: Advance): Promise<OutMessage> {
     await deletePendingAction(db, user.id, pa.id);
     await createPendingAction<OnboardingState>(db, user.id, ONBOARDING_KIND, next, TTL);
   };
-  const finish = async () => { await deletePendingAction(db, user.id, pa.id); };
+  const finish = async () => { await deletePendingAction(db, user.id, pa.id); await updateUser(db, user.id, { onboarded_at: a.now.toISOString() }); };
   const stepMsg = (prefix?: string): Promise<OutMessage> | OutMessage => currentQuestion(db, user, st, prefix);
 
   // ---- "la última respuesta manda": botones de pasos anteriores que llegan tarde ----
@@ -192,7 +194,7 @@ async function advance(a: Advance): Promise<OutMessage> {
 
   if (st.step === 'inicio') {
     const quiereChat = isBtn('modo') || /^(por aqui|por aquí|aqui|aquí|chat|por chat|por el chat|whatsapp|por whatsapp)$/.test(t);
-    const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !GREETING.test(t);
+    const nameLike = !input.buttonId && text.length >= 2 && text.length <= 40 && /^[\p{L}\p{M} '-]+$/u.test(text) && !GREETING.test(t) && !NOT_A_NAME.test(t);
     if (!quiereChat && !nameLike) {
       // Repite el enlace completo (nuevo, 24 h): el anterior pudo no llegar o haber vencido
       if (input.webUrl) {

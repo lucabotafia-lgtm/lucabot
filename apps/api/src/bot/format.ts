@@ -57,8 +57,11 @@ export function diaText(s: MonthSummary, todayRows: TxRow[], tz: string): string
     s.streak_days > 1 ? `🔥 ${s.streak_days} días seguidos en verde` : ''
   ].filter(Boolean);
   const gastos = todayRows.filter((r) => r.type === 'gasto');
-  if (gastos.length) lines.push('', ...gastos.map((r) => `· ${txLine(r, tz)}`));
+  // tope de filas: el cuerpo de un mensaje con botones no puede pasar de 1024 caracteres en Meta
+  const MAX = 15;
+  if (gastos.length) lines.push('', ...gastos.slice(0, MAX).map((r) => `· ${txLine(r, tz)}`));
   else lines.push('', 'Aún no registras gastos hoy.');
+  if (gastos.length > MAX) lines.push(`… y ${gastos.length - MAX} más (los ves todos en la web con /web)`);
   return lines.join('\n');
 }
 

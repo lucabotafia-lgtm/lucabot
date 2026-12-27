@@ -166,7 +166,7 @@ export const module: BotModule = {
       const amount = parseAmount(m[1]);
       if (amount && amount > 0) {
         const l = await crearPrestamo(db, ctx.user, { person: capital(m[2].trim()), direction: 'me_deben', amount_cents: Math.round(amount * 100), due_date: parseDeadline(m[3], today) }, 'whatsapp_texto', api.now());
-        await api.reply(ctx, { text: `🤝 Anotado: le prestaste ${S(l.amount_cents)} a *${l.person}*${l.due_date ? ` · te lo devuelve el ${dayLabel(l.due_date)}` : ''}.\nSalió de tu cuenta pero no cuenta como gasto de tu presupuesto. Cuando te pague, escríbeme "${l.person} me pagó ${N(l.amount_cents)}".`, buttons: [{ id: `metas:recordar:${l.id}`, title: 'Texto para recordarle' }] });
+        await api.reply(ctx, { text: `🤝 Anotado: le prestaste ${S(l.amount_cents)} a *${l.person}*${l.due_date ? ` · te lo devuelve el ${dayLabel(l.due_date)}` : ''}.\nSalió de tu cuenta pero no cuenta como gasto de tu presupuesto. Cuando te pague, escríbeme "${l.person} me pagó ${N(l.amount_cents)}".`, buttons: [{ id: `metas:recordar:${l.id}`, title: 'Texto para recordar' }] });
         return true;
       }
     }

@@ -5,6 +5,12 @@ import { renderNumbered } from './types.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
+/** Corta a `n` caracteres contando puntos de código (un emoji = 1), sin partir pares sustitutos: `String.slice` puede dejar medio emoji y Meta rechaza el mensaje */
+export function cut(s: string, n: number): string {
+  const cps = Array.from(s);
+  return cps.length <= n ? s : cps.slice(0, n).join('');
+}
+
 async function fetchJson(url: string, init: RequestInit, timeoutMs = 15000): Promise<{ ok: boolean; status: number; json: unknown }> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -35,8 +41,8 @@ export class MetaTransport implements Transport {
         type: 'interactive',
         interactive: {
           type: 'button',
-          body: { text: msg.text.slice(0, 1024) },
-          action: { buttons: msg.buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) }
+          body: { text: cut(msg.text, 1024) },
+          action: { buttons: msg.buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: cut(b.id, 256), title: cut(b.title, 20) } })) }
         }
       };
     } else if (msg.list?.rows.length) {
@@ -44,12 +50,12 @@ export class MetaTransport implements Transport {
         type: 'interactive',
         interactive: {
           type: 'list',
-          body: { text: msg.text.slice(0, 1024) },
-          action: { button: msg.list.button.slice(0, 20), sections: [{ title: 'Opciones', rows: msg.list.rows.slice(0, 10).map((r) => ({ id: r.id.slice(0, 200), title: r.title.slice(0, 24), ...(r.description ? { description: r.description.slice(0, 72) } : {}) })) }] }
+          body: { text: cut(msg.text, 1024) },
+          action: { button: cut(msg.list.button, 20), sections: [{ title: 'Opciones', rows: msg.list.rows.slice(0, 10).map((r) => ({ id: cut(r.id, 200), title: cut(r.title, 24), ...(r.description ? { description: cut(r.description, 72) } : {}) })) }] }
         }
       };
     } else {
-      body = { type: 'text', text: { body: msg.text.slice(0, 4096), preview_url: false } };
+      body = { type: 'text', text: { body: cut(msg.text, 4096), preview_url: false } };
     }
     const payload = JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...(isBsuid(phone) ? { recipient: phone } : { to: phone }), ...body });
     let r = await fetchJson(`${GRAPH}/${this.env.WA_PHONE_NUMBER_ID}/messages`, { method: 'POST', headers: this.headers(), body: payload });
@@ -93,7 +99,7 @@ export class TwilioTransport implements Transport {
     return 'Basic ' + Buffer.from(`${this.env.TWILIO_ACCOUNT_SID}:${this.env.TWILIO_AUTH_TOKEN}`).toString('base64');
   }
   async send(phone: string, msg: OutMessage) {
-    const params = new URLSearchParams({ From: this.env.TWILIO_WHATSAPP_FROM!, To: `whatsapp:+${phone}`, Body: renderNumbered(msg).slice(0, 1600) });
+    const params = new URLSearchParams({ From: this.env.TWILIO_WHATSAPP_FROM!, To: `whatsapp:+${phone}`, Body: cut(renderNumbered(msg), 1600) });
     const r = await fetchJson(`https://api.twilio.com/2010-04-01/Accounts/${this.env.TWILIO_ACCOUNT_SID}/Messages.json`, {
       method: 'POST', headers: { Authorization: this.auth(), 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString()
     });

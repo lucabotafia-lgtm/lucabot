@@ -1,10 +1,11 @@
 // Lógica de Compartidos que usan las rutas y el bot: detalle de un espacio, consumo con tarjeta adicional, textos de invitación.
 import {
   listSpaces, findSpace, listMembers, spaceBalance, listSpaceExpenses, listSharedAccounts, listSpaceBudgets, listSpaceGoals, listAdditionalCards,
-  cardMonthTotal, cardAverage3Months, listSpaceLoans, activeInvite, createSpaceInvite, createTx, findCategory, createCategory, listCategories, createSpaceLoan,
+  cardMonthTotal, cardAverage3Months, listSpaceLoans, activeInvite, createSpaceInvite, createTx, findCategory, listCategories, createSpaceLoan,
   partCents, todayYmd, monthInfo, formatMoney, type Db, type UserRow, type AdditionalCard, type CardMode, type SpaceMember
 } from '@lucabot/core';
 import { many } from '@lucabot/core';
+import { CAT } from '../modules/metas.js';
 
 export const S = (c: number) => formatMoney(c, { compact: true });
 
@@ -73,13 +74,13 @@ export async function ensureInvite(db: Db, spaceId: string, userId: string, invi
   return (await createSpaceInvite(db, spaceId, userId, invitedName)).code;
 }
 
-/** Categoría "Préstamos otorgados" del usuario (se crea una vez): donde cae lo que paga con su tarjeta y le van a devolver */
-export async function loanCategory(db: Db, userId: string): Promise<string> {
-  const cats = await listCategories(db, userId, 'gasto');
-  const hit = cats.find((c) => c.user_id === userId && /^prestamos? otorgados?$/i.test(c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
-  if (hit) return hit.id;
-  const c = await createCategory(db, userId, { kind: 'gasto', name: 'Préstamos otorgados', emoji: '🤝', nature: null, is_fixed: false });
-  return c.id;
+/**
+ * Categoría donde cae lo que paga con su tarjeta y le van a devolver: la base "Préstamo otorgado" (migración 0015), la misma
+ * que usa el módulo de préstamos. Es fija, así que no entra en la meta diaria ni en los topes. Antes se creaba una
+ * "Préstamos otorgados" propia del usuario (variable): quedaban dos categorías casi iguales y el consumo sí restaba del día.
+ */
+export async function loanCategory(_db: Db, _userId: string): Promise<string> {
+  return CAT.prestamoOtorgado;
 }
 
 export interface CardConsumoInput { amount_cents: number; merchant?: string | null; category_id?: string | null; occurred_at?: Date; mode?: CardMode | null; note?: string | null; wa_message_id?: string | null }
