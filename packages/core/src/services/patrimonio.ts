@@ -66,7 +66,8 @@ export function forecastPatrimonio(hist: { month: string; assets_cents: number; 
   const dA = slope('assets_cents'), dL = slope('liabilities_cents');
   const out = [] as { month: string; assets_cents: number; liabilities_cents: number; net_cents: number }[];
   for (let i = 1; i <= months; i++) {
-    const a = Math.max(0, last.assets_cents + dA * i); const l = Math.max(0, last.liabilities_cents + dL * i);
+    const sol = (c: number) => Math.round(c / 100) * 100; // en soles enteros
+    const a = Math.max(0, sol(last.assets_cents + dA * i)); const l = Math.max(0, sol(last.liabilities_cents + dL * i));
     out.push({ month: addMonths(last.month, i), assets_cents: a, liabilities_cents: l, net_cents: a - l });
   }
   return out;
