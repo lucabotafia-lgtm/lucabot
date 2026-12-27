@@ -16,8 +16,9 @@ export interface GoalExt extends Goal {
   created_at: string;
 }
 
+// metas creadas antes del módulo (solo monthly_cents, ritmo mensual): su aporte por periodo es el mensual
 const GOAL_COLS = `id, user_id, name, emoji, target_cents, saved_cents, deadline::text as deadline, priority, monthly_cents, account_id, is_active,
-  rhythm, period_cents, status, completed_at::text as completed_at, created_at::text as created_at`;
+  rhythm, (case when period_cents > 0 then period_cents when rhythm = 'mensual' then monthly_cents else 0 end) as period_cents, status, completed_at::text as completed_at, created_at::text as created_at`;
 
 export async function listGoalsExt(db: Db, userId: string, includeAll = true): Promise<GoalExt[]> {
   return many<GoalExt>(db, `select ${GOAL_COLS} from goals where user_id = $1 ${includeAll ? '' : "and status = 'activa'"} order by (status = 'completada'), priority, created_at`, [userId]);

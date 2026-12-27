@@ -4,7 +4,7 @@ import {
   listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts,
   listLoans, findLoan, createLoan, addLoanPayment, settleLoan, listLoanPayments, loanView, loansSummary,
   cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT,
-  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences,
+  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf,
   listAccounts, findAccount, createAccount, createTx, listConfirmedRows, toTx, principalAccount, savingsAccount,
   monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db
 } from '@lucabot/core';
@@ -249,9 +249,15 @@ export async function register(app: FastifyInstance): Promise<void> {
         credit_cut_day: z.number().int().min(1).max(31), credit_pay_day: z.number().int().min(1).max(31), last4: z.string().length(4).nullable().optional(), opening_debt_cents: cents.min(0).optional()
       }), req.body);
       const { opening_debt_cents, ...rest } = b;
-      const a = await createAccount(db, u.id, { ...rest, kind: 'gastar', type: 'credito', opening_balance_cents: -(opening_debt_cents ?? 0) });
+      const a = await createAccount(db, u.id, { ...rest, kind: 'gastar', type: 'credito', opening_balance_cents: 0 });
+      const today = todayYmd(new Date(), u.timezone);
+      if (opening_debt_cents && opening_debt_cents > 0) {
+        // la deuda que ya traía entra como consumo fechado en el último corte, así aparece en "a pagar este mes"
+        const lastCut = paymentStatementOf(addDays(today, 1), b.credit_cut_day);
+        await createTx(db, u.id, { type: 'gasto', amount_cents: opening_debt_cents, account_id: a.id, category_id: CAT.cuotasDeudas, merchant: 'Saldo inicial de tarjeta', note: 'Deuda al registrar la tarjeta', status: 'confirmada', source: 'web', occurred_at: atTime(lastCut, '23:00', u.timezone) });
+      }
       reply.code(201);
-      return buildCardView(a, await cardTransactions(db, u.id, a.id), todayYmd(new Date(), u.timezone), u.timezone);
+      return buildCardView((await findAccount(db, u.id, a.id))!, await cardTransactions(db, u.id, a.id), today, u.timezone);
     });
     r.post<{ Params: { id: string } }>('/api/metas/tarjetas/:id/pagar', async (req) => {
       const u = currentUser(req);

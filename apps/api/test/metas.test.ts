@@ -222,6 +222,7 @@ describe('tarjetas de crédito', () => {
     const r = await post('/api/metas/tarjetas', { name: 'Interbank Visa', bank: 'Interbank', credit_limit_cents: 300000, credit_cut_day: 10, credit_pay_day: 28, opening_debt_cents: 5000 });
     expect(r.account.type).toBe('credito');
     expect(r.debt_cents).toBe(5000);
+    expect(r.closed.pending_cents).toBe(5000); // la deuda inicial entra al corte cerrado
     expect((await get('/api/metas/tarjetas')).items.length).toBe(2);
   });
   it('resumen para las insignias del menú', async () => {

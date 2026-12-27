@@ -212,7 +212,7 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   const days: CalendarDay[] = [];
   for (let d = 1; d <= info.days_in_month; d++) {
     const date = `${info.month}-${String(d).padStart(2, '0')}`;
-    days.push({ date, day: d, color: d <= info.day ? s.day_colors[d - 1] ?? null : null, spent_cents: s.expense_by_day[d - 1] ?? 0, variable_cents: s.variable_by_day[d - 1] ?? 0, payments: payments.filter((p) => p.due === date) });
+    days.push({ date, day: d, color: d <= info.day && s.expense_cents > 0 ? s.day_colors[d - 1] ?? null : null, spent_cents: s.expense_by_day[d - 1] ?? 0, variable_cents: s.variable_by_day[d - 1] ?? 0, payments: payments.filter((p) => p.due === date) });
   }
   // atrasados: hasta 60 días hacia atrás, vencidos y sin pagar
   const back = await paymentsBetween(db, user, addDays(today, -60), addDays(today, -1), today, accounts);
@@ -230,7 +230,8 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
       const m = monthOf(d);
       let ms = cache.get(m);
       if (!ms) { ms = await summaryFn(m); cache.set(m, ms); }
-      c = ms.day_colors[dayOfMonth(d) - 1] ?? null;
+      // un mes sin ningún gasto registrado es "sin datos", no una racha perfecta
+      c = ms.expense_cents > 0 ? ms.day_colors[dayOfMonth(d) - 1] ?? null : null;
     }
     heat.push({ date: d, color: c });
   }
