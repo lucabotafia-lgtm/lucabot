@@ -68,3 +68,8 @@ Todo se hace desde el Chrome de LucaBot (Gmail lucabot.afia@gmail). Lo que dice 
 - 26/12 10:10: Render lucabot-api desplegado OK (health 200 con Supabase). Web: https://lucabot-web.vercel.app. Webhook Meta verificado y suscrito (messages). Usuarios reales creados en Supabase (Brandon 51946101031, Brenda 51902314198) con onboarding pendiente.
 - PENDIENTE: WA_ACCESS_TOKEN es temporal (24 h). Crear token permanente con usuario del sistema en business.facebook.com › Configuración › Usuarios del sistema, y reemplazarlo en Render.
 - 26/12 10:20: PRIMER MENSAJE REAL OK. Hizo falta suscribir la WABA a la app (POST /{WABA_ID}/subscribed_apps desde el Explorador de la API Graph); el panel de Meta no lo hizo solo. Lección: en el seed de usuarios reales, no dejar pending onboarding en paso 'nombre' (el primer "hola" se toma como nombre); nombre corregido a mano en SQL.
+
+### Identidad por BSUID (27 dic 2026)
+- Usuarios con **nombre de usuario de WhatsApp** llegan sin `from`: solo `from_user_id` (BSUID, ej. `PE.1653657059841050`). El bot usa el BSUID como dirección (`wa_messages.phone`) y responde con `recipient` en vez de `to`.
+- `users.wa_user_id` guarda el BSUID. Se enlaza solo cuando llega un mensaje con número y BSUID del mismo usuario; si el usuario solo manda BSUID (como Brenda), el enlace es manual: `update users set wa_user_id = 'PE.…' where phone = '519…'`.
+- Lección: un webhook que lanza excepción devolvía 500 y Meta lo reintentaba cada pocos segundos; ahora el parser nunca tira y se registra el cuerpo inesperado.

@@ -104,15 +104,16 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
         <div style={{ marginTop: 12 }}>
           <label className="lbl" htmlFor="e-q">Categoría</label>
           <input id="e-q" className="field" placeholder="Buscar categoría…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="chips" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>
+          <div className="chips" style={{ marginTop: 8 }}>
             {cats ? catsF.map((c) => <button key={c.id} aria-pressed={catId === c.id || (!q && selectedRoot?.id === c.id)} onClick={() => setCatId(c.id)}>{c.emoji} {c.name}{q && (c as { parent_name?: string }).parent_name ? <small className="muted"> · {(c as { parent_name?: string }).parent_name}</small> : null}</button>) : <Sk h={32} />}
             {cats && catsF.length === 0 && <small className="muted">Ninguna coincide con "{q}".</small>}
           </div>
           {!q && selectedRoot && (selectedRoot.children?.length ?? 0) > 0 && (
-            <div className="chips sub" style={{ marginTop: 8 }}>
+            <><div className="lbl" style={{ marginTop: 10, marginBottom: 4 }}>Subcategoría de {selectedRoot.name}</div>
+            <div className="chips sub" style={{ marginTop: 0 }}>
               <button aria-pressed={catId === selectedRoot.id} onClick={() => setCatId(selectedRoot.id)}>{selectedRoot.emoji} {selectedRoot.name} en general</button>
               {selectedRoot.children!.map((k) => <button key={k.id} aria-pressed={catId === k.id} onClick={() => setCatId(k.id)}>{k.emoji} {k.name}</button>)}
-            </div>
+            </div></>
           )}
         </div>
       )}

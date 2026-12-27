@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { closePool, getPool, listTx, findUserByPhone, lastWhatsappTx, todayYmd, addDays, createInvite, listAccounts, commitmentOccurrences, monthInfo, listRules, createUser } from '@lucabot/core';
-import { makeApp, reseed, cleanPhones, say, settle, login, auth, MemoryTransport, BRANDON } from './helpers.js';
+import { makeApp, reseed, cleanPhones, say, settle, login, auth, MemoryTransport, BRANDON, BRENDA } from './helpers.js';
 import { twilioSignature } from '../src/wa/inbound.js';
 import { createHmac } from 'node:crypto';
 
@@ -266,6 +266,32 @@ describe('acceso y webhooks', () => {
     // statuses se ignoran
     const st = await signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'secreto').update('{"entry":[{"changes":[{"value":{"statuses":[{}]}}]}]}').digest('hex') }, payload: '{"entry":[{"changes":[{"value":{"statuses":[{}]}}]}]}' });
     expect(st.statusCode).toBe(200);
+    await signed.close();
+  });
+
+  it('webhook de Meta con nombre de usuario (sin número, solo BSUID): se enlaza al usuario y se le responde por recipient', async () => {
+    const tr = new MemoryTransport(true);
+    const signed = await makeApp({ env: { WA_APP_SECRET: 'secreto', WEB_ONBOARDING: '0' }, transport: tr });
+    const BSUID = 'PE.1653657059841050';
+    // Brenda existe por teléfono pero su WhatsApp usa nombre de usuario: Meta no manda `from`, solo `from_user_id`
+    const mk = (id: string, text: string) => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: {
+      contacts: [{ profile: { name: 'Brenda', username: 'alizonvera' }, user_id: BSUID, country_code: 'PE' }],
+      messages: [{ from_user_id: BSUID, id, timestamp: '1798389177', type: 'text', text: { body: text } }] } }] }] });
+    const post = (body: string) => signed.inject({ method: 'POST', url: '/webhook/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'secreto').update(body).digest('hex') }, payload: body });
+    // antes de enlazar, no se puede saber quién es: en modo cerrado recibe el aviso de beta privada (no un 500)
+    const first = await post(mk('wamid.bs1', 'Holaaaaa'));
+    expect(first.statusCode).toBe(200);
+    await settle(signed);
+    expect(tr.sent.at(-1)?.phone).toBe(BSUID);
+    expect(tr.sent.at(-1)?.msg.text).toMatch(/beta privada/);
+    // Brandon enlaza el BSUID a la cuenta de Brenda (lo que hacemos a mano la primera vez)
+    await db().query('update users set wa_user_id = $1 where phone = $2', [BSUID, BRENDA]);
+    const second = await post(mk('wamid.bs2', 'hola'));
+    expect(second.statusCode).toBe(200);
+    await settle(signed);
+    const last = tr.sent.at(-1)!;
+    expect(last.phone).toBe(BSUID);
+    expect(last.msg.text).toMatch(/Soy \*LucaBot\*/);
     await signed.close();
   });
 

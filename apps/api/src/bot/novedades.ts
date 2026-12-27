@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.3.2 · 27 dic 2026*',
+  '· Si tu WhatsApp usa nombre de usuario (sin mostrar tu número), LucaBot ya te reconoce y te responde igual.',
+  '· En la web, las subcategorías tienen su propio título y la lista de categorías se ve completa.',
+  '',
   '*v0.3.1 · 27 dic 2026*',
   '· Al dejar un gasto Por clasificar, la lista de categorías sale de frente y, si eliges Comida, te pregunta cuál (Cafés, Antojos, Supermercado…).',
   '· Puedes escribir la categoría: "antojos" o "era comida" después del gasto.',

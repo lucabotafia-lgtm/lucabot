@@ -1,7 +1,7 @@
 // Cerebro de LucaBot: recibe un IncomingMessage, entiende, actúa y responde por el transporte.
 import {
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type Tx,
-  findUserByPhone, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, categoryIndex, listRules, createRule, bumpRule,
+  findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, categoryIndex, listRules, createRule, bumpRule,
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
@@ -66,6 +66,9 @@ export class Bot {
       return;
     }
     let user = await findUserByPhone(db, msg.phone);
+    if (!user && msg.waUserId) user = await findUserByWaUserId(db, msg.waUserId);
+    // enlaza el BSUID la primera vez que lo vemos (usuarios con nombre de usuario de WhatsApp no mandan su número)
+    if (user && msg.waUserId && user.wa_user_id !== msg.waUserId) user = (await updateUser(db, user.id, { wa_user_id: msg.waUserId })) ?? user;
     await logWaMessage(db, { user_id: user?.id ?? null, phone: msg.phone, direction: 'in', wa_id: msg.id, kind: msg.kind, body: msg.text ?? null, payload: stripImageData(msg.raw) });
     if (this.d.transport.markRead && msg.channel === 'meta') await this.d.transport.markRead(msg.id).catch(() => undefined);
     if (!user) {
@@ -106,11 +109,11 @@ export class Bot {
     const { db, env } = this.d;
     const mode = env.ACCESS_MODE;
     const name = (msg.profileName ?? '').trim().slice(0, 40) || 'Nuevo';
-    if (mode === 'abierto') return createUser(db, { phone: msg.phone, name });
+    if (mode === 'abierto') return createUser(db, { phone: msg.phone, name, wa_user_id: msg.waUserId ?? null });
     if (mode === 'invitacion') {
       const text = (msg.text ?? '').trim();
       const already = (await countWaOut(db, msg.phone)) > 0;
-      if (text && (await redeemInvite(db, text))) return createUser(db, { phone: msg.phone, name });
+      if (text && (await redeemInvite(db, text))) return createUser(db, { phone: msg.phone, name, wa_user_id: msg.waUserId ?? null });
       await this.send(msg.phone, null, { text: already ? INVITE_BAD : INVITE_TEXT });
       return null;
     }

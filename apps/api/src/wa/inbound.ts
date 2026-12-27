@@ -8,7 +8,7 @@ export function normalizePhone(raw: string | undefined | null): string {
 
 // ---------- Meta ----------
 interface MetaMessage {
-  id: string; from: string; timestamp?: string; type: string;
+  id: string; from?: string; from_user_id?: string; timestamp?: string; type: string;
   text?: { body: string };
   image?: { id: string; mime_type?: string; caption?: string; _data?: string };
   audio?: { id: string; mime_type?: string };
@@ -18,15 +18,21 @@ interface MetaMessage {
 
 export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'): IncomingMessage[] {
   const out: IncomingMessage[] = [];
-  const b = body as { entry?: { changes?: { field?: string; value?: { messages?: MetaMessage[]; contacts?: { wa_id: string; profile?: { name?: string } }[]; statuses?: unknown[] } }[] }[] };
+  const b = body as { entry?: { changes?: { field?: string; value?: { messages?: MetaMessage[]; contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[]; statuses?: unknown[] } }[] }[] };
   for (const entry of b?.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value;
       if (!v?.messages?.length) continue; // statuses y otros eventos se ignoran
-      const names = new Map((v.contacts ?? []).map((c) => [c.wa_id, c.profile?.name]));
+      const contacts = v.contacts ?? [];
+      const nameOf = (m: MetaMessage) => {
+        const c = contacts.find((x) => (m.from && x.wa_id === m.from) || (m.from_user_id && x.user_id === m.from_user_id));
+        return c?.profile?.name ?? c?.profile?.username;
+      };
       for (const m of v.messages) {
-        if (!m || typeof m !== 'object' || !m.from || !m.id) continue; // eventos sin remitente (errores, ecos): se ignoran
-        const base = { id: m.id, phone: normalizePhone(m.from), profileName: names.get(m.from), timestamp: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), channel, raw: m } as const;
+        if (!m || typeof m !== 'object' || !m.id || (!m.from && !m.from_user_id)) continue; // eventos sin remitente: se ignoran
+        // Con nombre de usuario de WhatsApp, Meta no manda el número: la dirección es el BSUID y se responde con `recipient`
+        const phone = m.from ? normalizePhone(m.from) : m.from_user_id!;
+        const base = { id: m.id, phone, waUserId: m.from_user_id, profileName: nameOf(m), timestamp: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), channel, raw: m } as const;
         if (m.type === 'text' && m.text) out.push({ ...base, kind: 'text', text: m.text.body });
         else if (m.type === 'image' && m.image) out.push({ ...base, kind: 'image', text: m.image.caption, image: { id: m.image.id, mime: m.image.mime_type ?? 'image/jpeg', caption: m.image.caption, data: m.image._data } });
         else if (m.type === 'audio') out.push({ ...base, kind: 'audio' });
@@ -81,3 +87,6 @@ export function verifyTwilioSignature(url: string, params: Record<string, string
   const b = Buffer.from(header);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** BSUID de Meta: dos letras de país, punto y dígitos (ej. PE.1653657059841050). Se envía con `recipient`, no con `to`. */
+export function isBsuid(address: string): boolean { return /^[A-Z]{2}(\.[A-Z]+)?\.\d+$/.test(address); }

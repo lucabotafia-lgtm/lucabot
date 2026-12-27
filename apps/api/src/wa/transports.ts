@@ -1,3 +1,4 @@
+import { isBsuid } from './inbound.js';
 import type { Env } from '../env.js';
 import type { IncomingImage, OutMessage, Transport } from './types.js';
 import { renderNumbered } from './types.js';
@@ -51,7 +52,7 @@ export class MetaTransport implements Transport {
       body = { type: 'text', text: { body: msg.text.slice(0, 4096), preview_url: false } };
     }
     const r = await fetchJson(`${GRAPH}/${this.env.WA_PHONE_NUMBER_ID}/messages`, {
-      method: 'POST', headers: this.headers(), body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, ...body })
+      method: 'POST', headers: this.headers(), body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...(isBsuid(phone) ? { recipient: phone } : { to: phone }), ...body })
     });
     if (!r.ok) throw new Error(`Meta respondió ${r.status}: ${JSON.stringify(r.json).slice(0, 300)}`);
     const id = (r.json as { messages?: { id: string }[] })?.messages?.[0]?.id;

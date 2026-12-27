@@ -15,7 +15,8 @@ export interface IncomingImage { id: string; mime: string; caption?: string; dat
 
 export interface IncomingMessage {
   id: string;                 // id del proveedor (idempotencia)
-  phone: string;              // E.164 sin '+', como users.phone
+  phone: string;              // E.164 sin '+', como users.phone; si Meta no manda número (usuario con nombre de usuario), aquí va el BSUID (ej. PE.1653…)
+  waUserId?: string;          // BSUID de Meta (business-scoped user id) cuando viene
   profileName?: string;
   kind: 'text' | 'image' | 'audio' | 'interactive' | 'other';
   text?: string;
