@@ -84,6 +84,17 @@ const MAX_BODY_TEXT = 4096;         // Meta: cuerpo de un mensaje de texto
 const MAX_BODY_INTERACTIVE = 1024;  // Meta: cuerpo de botones y listas
 const FOTO_PENDIENTE_MIN = 120;     // una foto sin monto espera 2 h a que llegue el gasto que la completa
 
+/** Mensaje entero que solo es saludo, risa, agradecimiento o llamado. null si puede ser otra cosa. */
+export function charlaCorta(cmd: string): OutMessage | null {
+  const t = cmd.replace(/[^a-zñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const ayuda = { text: '¡Hola! 👋 Aquí estoy. Mándame un gasto como "café 12 con yape", una foto o un audio.', buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }, { id: 'q:menu', title: 'Menú' }] };
+  if (/\d/.test(cmd) || !t) return null;
+  if (/^(h+o+l+i+s*|h+o+l+a+s+|h+o+l+a{2,}|a+l+o+|(h+o+l+[ai]+s* )?l+u+c+a+s*b+o+t+|h+o+l+[ai]+s* l+u+c+a+|responde|contesta|estas ahi|sigues ahi)$/.test(t)) return ayuda;
+  if (/^(x+d+|(ja|je|ji|jo|ha){2,}j?|l+o+l+)$/.test(t)) return { text: '😄' };
+  if (/^(muchas )?gracias+( lucabot| luca)?$/.test(t)) return { text: '¡De nada! 🙌' };
+  return null;
+}
+
 /** Parte un texto en trozos de hasta `max` puntos de código, cortando por párrafo o línea cuando se puede */
 export function splitText(text: string, max: number): string[] {
   const out: string[] = [];
@@ -257,6 +268,9 @@ export class Bot {
 
     // módulo asistente (R7.8): "no me preguntes para registrar gastos, pero sí para mover plata"
     const perm = await aplicarPermisosFrase(this.d.db, ctx.user.id, text); if (perm) return this.reply(ctx, { text: perm });
+
+    // saludos y charla corta ("holis", "xd", "lucaboooot", "gracias"): se contestan, nunca son un gasto ni un "no entendí"
+    const charla = charlaCorta(cmd); if (charla) return this.reply(ctx, charla);
 
     // Mi billetera: "bbva débito" o "black" muestra esa tarjeta
     const tarjeta = await detallePorNombre(ctx, text, this.moduleApi()); if (tarjeta) return this.reply(ctx, tarjeta);
@@ -1117,7 +1131,7 @@ export class Bot {
       type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null,
       note: text, status: 'por_confirmar', source: 'whatsapp_texto', wa_message_id: ctx.msg.id, occurred_at: this.now()
     });
-    return this.reply(ctx, { text: `${prefix} Lo dejé *Por confirmar* con tu texto para que no se pierda. Si era un gasto, escríbelo así: "café 12 con yape".cut(`, buttons: [{ id: 'q:pendientes', title: 'Ver pendientes' }, { id: 'q:menu', title: 'Menú' }] });
+    return this.reply(ctx, { text: `${prefix} Lo dejé *Por confirmar* con tu texto para que no se pierda. Si era un gasto, escríbelo así: "café 12 con yape".`, buttons: [{ id: 'q:pendientes', title: 'Ver pendientes' }, { id: 'q:menu', title: 'Menú' }] });
   }
 
   // ---------- salida ----------

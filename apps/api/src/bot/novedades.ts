@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.10.2 · 28 dic 2026*',
+  '· Si me saludas, te ríes o me agradeces, te contesto normal. Eso nunca se anota como gasto.',
+  '',
   '*v0.10.1 · 28 dic 2026* · la billetera por secciones',
   '· Débito, crédito, Yape y Plin, ahorro y efectivo, en ese orden. Tu saldo y tu crédito disponible salen separados: el crédito nunca suma.',
   '· El ahorro vive dentro de la tarjeta de su banco y no suma a tu disponible. En la web puedes apartar plata en un chanchito 🐷.',

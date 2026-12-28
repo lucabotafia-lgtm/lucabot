@@ -110,6 +110,15 @@ describe('WhatsApp', () => {
   });
 });
 
+describe('charla corta', () => {
+  it('saludos, risas y gracias se contestan y no crean movimientos', async () => {
+    await createAccount(db, u.id, { name: 'Efectivo', type: 'efectivo', kind: 'gastar' });
+    for (const t of ['Holis', 'Xd', 'Lucaboooottt', 'Responde', 'jajaja', 'gracias', 'holaaa']) expect((await say(app, TEL, { text: t })).text, t).not.toMatch(/No entendí|monto/);
+    expect((await db.query('select 1 from transactions where user_id = $1', [u.id])).rowCount).toBe(0);
+    expect((await say(app, TEL, { text: 'holis café 12' })).text).toContain('12');
+  });
+});
+
 describe('secciones y chanchito', () => {
   it('ahorro dentro de su banco sin sumar, aparte si no hay débito, y el orden de secciones', async () => {
     const mk = (x: object) => createAccount(db, u.id, x as never);
