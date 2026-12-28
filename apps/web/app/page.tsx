@@ -267,7 +267,7 @@ function PlataCard({ h }: { h: Home }) {
       </div>
       {cuentas.length > 0 && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-          {cuentas.map((a) => <Link key={a.id} href="/billetera" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={22} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
+          {cuentas.map((a) => <Link key={a.id} href="/billetera" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={30} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
         </div>
       )}
       <small className="muted" style={{ display: "block", marginTop: 6 }}>El Total no incluye inversiones ni deudas: eso vive en <Link href="/patrimonio" className="link">Patrimonio ›</Link></small>

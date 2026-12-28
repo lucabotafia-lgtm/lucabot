@@ -229,7 +229,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           {accounts ? (
             <div className="chips">
               {accounts.filter((a) => tab !== "ingreso" || a.type !== "credito").map((a) => (
-                <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={18} /> {a.name}</button>
+                <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>
               ))}
             </div>
           ) : <Sk h={32} />}
@@ -241,7 +241,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
             {accounts ? (
               <div className="chips pur">
                 {accounts.filter((a) => a.id !== accId).map((a) => (
-                  <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={18} /> {a.name}{a.purpose === "guardar" ? " · ahorro" : ""}</button>
+                  <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}{a.purpose === "guardar" ? " · ahorro" : ""}</button>
                 ))}
               </div>
             ) : <Sk h={32} />}

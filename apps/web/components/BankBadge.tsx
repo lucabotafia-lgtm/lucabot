@@ -1,20 +1,20 @@
 "use client";
 
-// Inicial(es) por banco con su color aproximado. Sin logos (son marcas): cuando el dueño entregue archivos oficiales,
-// basta con poner la ruta en `logo_url` del estilo correspondiente y se muestra la imagen en vez de la inicial.
+// Logo de cada banco (archivos que entregó el dueño, en public/bancos): fondo blanco en modo claro y de color en modo oscuro.
+// Lo que no tiene logo (efectivo, ahorro sin banco, otros bancos) usa sus iniciales. Los logos son marcas de cada banco.
 
-export type BankStyle = { text: string; bg: string; fg?: string; logo_url?: string | null };
+export type BankStyle = { text: string; bg: string; fg?: string; logo?: string };
 
 const STYLES = {
-  bcp:        { text: "BCP", bg: "#F27405", logo_url: null },
-  bbva:       { text: "BB",  bg: "#072146", logo_url: null },
-  interbank:  { text: "IB",  bg: "#00A650", logo_url: null },
-  scotiabank: { text: "SB",  bg: "#EC111A", logo_url: null },
-  yape:       { text: "Y",   bg: "#742284", logo_url: null },
-  plin:       { text: "P",   bg: "#00B4E6", logo_url: null },
-  efectivo:   { text: "S/",  bg: "#1B5E3A", logo_url: null },
-  ahorro:     { text: "A",   bg: "#0F766E", logo_url: null },
-  otro:       { text: "?",   bg: "#6B7280", logo_url: null },
+  bcp:        { text: "BCP", bg: "#00337F", logo: "bcp" },
+  bbva:       { text: "BB",  bg: "#001491", logo: "bbva" },
+  interbank:  { text: "IB",  bg: "#00713A", logo: "interbank" },
+  scotiabank: { text: "SB",  bg: "#ED3729", logo: "scotiabank" },
+  yape:       { text: "Y",   bg: "#751A94", logo: "yape" },
+  plin:       { text: "P",   bg: "#0A6F8F", logo: "plin" },
+  efectivo:   { text: "S/",  bg: "#1B5E3A" },
+  ahorro:     { text: "A",   bg: "#0F766E" },
+  otro:       { text: "?",   bg: "#6B7280" },
 } satisfies Record<string, BankStyle>;
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -36,12 +36,18 @@ export function BankBadge({ account, size = 32, title }: { account: { name: stri
   const s = bankStyle(account);
   const font = s.text.length >= 3 ? size * 0.3 : s.text.length === 2 ? size * 0.38 : size * 0.46;
   const style: React.CSSProperties = {
-    width: size, height: size, borderRadius: "50%", background: s.bg, color: s.fg ?? "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center",
+    width: size, height: size, borderRadius: Math.round(size * 0.26), background: s.bg, color: s.fg ?? "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center",
     fontWeight: 800, fontSize: font, letterSpacing: s.text.length >= 3 ? "-.02em" : 0, flex: "none", fontFamily: "var(--display)", lineHeight: 1, overflow: "hidden",
   };
-  if (s.logo_url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <span style={{ ...style, background: "var(--panel-2)" }} title={title ?? account.name} aria-label={account.name}><img src={s.logo_url} alt={account.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /></span>;
+  if (s.logo) {
+    return (
+      <span className="bk-logo" style={{ width: size, height: size, borderRadius: Math.round(size * 0.26) }} title={title ?? account.name} aria-label={account.name} role="img">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="bk-claro" src={`/bancos/${s.logo}-claro.png`} alt="" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="bk-oscuro" src={`/bancos/${s.logo}-oscuro.png`} alt="" />
+      </span>
+    );
   }
   return <span style={style} title={title ?? account.name} aria-label={account.name} role="img">{s.text}</span>;
 }

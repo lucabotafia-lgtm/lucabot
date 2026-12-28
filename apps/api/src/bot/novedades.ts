@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.10.3 · 28 dic 2026* · los logos de tus bancos',
+  '· En la web, cada tarjeta lleva el color y el logo de su banco. También los ves en Home, Transacciones y al anotar un gasto.',
+  '',
   '*v0.10.2 · 28 dic 2026*',
   '· Si me saludas, te ríes o me agradeces, te contesto normal. Eso nunca se anota como gasto.',
   '',

@@ -253,9 +253,9 @@ function montoTx(t: Tx) {
 
 /** Medio de pago con la inicial del banco en vez de emoji (módulo cuentas) */
 function Medio({ t }: { t: Tx }) {
-  if (t.type === "transferencia") return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{t.account && <BankBadge account={t.account} size={14} />}{t.account?.name} → {t.to_account && <BankBadge account={t.to_account} size={14} />}{t.to_account?.name}</span>;
+  if (t.type === "transferencia") return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{t.account && <BankBadge account={t.account} size={22} />}{t.account?.name} → {t.to_account && <BankBadge account={t.to_account} size={22} />}{t.to_account?.name}</span>;
   if (!t.account) return <>—</>;
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><BankBadge account={t.account} size={14} />{t.account.name}</span>;
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><BankBadge account={t.account} size={22} />{t.account.name}</span>;
 }
 
 function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {

@@ -229,11 +229,11 @@ function FormAMano({ que, bank, all, onDone }: { que: Que; bank: string | null; 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 6 }}>
         {opciones.map((c) => (
           <button key={c.key} onClick={() => { setPick(c); setNombre(""); }} aria-pressed={item?.key === c.key} className="tile" style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", background: item?.key === c.key ? "var(--teal-s)" : "var(--panel)", borderColor: item?.key === c.key ? "var(--teal)" : "var(--line)", opacity: tengo.has(c.name.toLowerCase()) ? .55 : 1 }}>
-            <BankBadge account={c} size={28} /><span style={{ fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
+            <BankBadge account={c} size={34} /><span style={{ fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
           </button>
         ))}
         <button onClick={() => setPick("otra")} aria-pressed={pick === "otra"} className="tile" style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", background: pick === "otra" ? "var(--teal-s)" : "var(--panel)", borderColor: pick === "otra" ? "var(--teal)" : "var(--line)" }}>
-          <BankBadge account={{ name: nombre || "Otra" }} size={28} /><span style={{ fontSize: 13, fontWeight: 600 }}>Otro banco…</span>
+          <BankBadge account={{ name: nombre || "Otra" }} size={34} /><span style={{ fontSize: 13, fontWeight: 600 }}>Otro banco…</span>
         </button>
       </div></>}
       {pick && (

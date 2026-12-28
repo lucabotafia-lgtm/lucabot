@@ -6,33 +6,55 @@ import { apiBilletera, type Tarjeta } from "@/lib/api.billetera";
 import { apiCuentas, type Cuenta } from "@/lib/api.cuentas";
 import { fechaCorta, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
+import { bankStyle } from "@/components/BankBadge";
 import { ModoCuentas } from "@/components/ModoCuentas";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useIsPC, useToast } from "@/components/ui";
 import { Agregar, EditarCuenta, plata, type Que } from "./Hojas";
 
-/** Color por banco, con contraste para texto blanco. Sin logos: son marcas de los bancos. */
+/** Fondo de cada tarjeta: el color de su banco (a la izquierda calza con el fondo del logo). El crédito se va a negro; la de BBVA es negra. */
+const FONDO: Record<string, [debito: string, credito: string]> = {
+  bbva: ["#001491", "linear-gradient(120deg, #111, #2B2F36)"],
+  bcp: ["#00337F", "linear-gradient(100deg, #00337F 45%, #0B1220)"],
+  interbank: ["linear-gradient(100deg, #00BF45 45%, #00713A 78%)", "linear-gradient(100deg, #00BF45 40%, #06301C 78%)"],
+  scotiabank: ["#ED3729", "linear-gradient(100deg, #ED3729 45%, #5E0D10 85%)"],
+  yape: ["#751A94", "#751A94"],
+  plin: ["linear-gradient(100deg, #05A3A4 12%, #0A6F8F 40%)", "#0A6F8F"],
+};
+/** Logo ancho para la tarjeta (siempre el de fondo de color, en claro y en oscuro) y su alto en px. */
+const LOGO: Record<string, [src: string, alto: number]> = { bbva: ["/bancos/bbva-tarjeta.png", 17], bcp: ["/bancos/bcp-tarjeta.png", 19], interbank: ["/bancos/interbank-tarjeta.svg", 22], scotiabank: ["/bancos/scotiabank-tarjeta.png", 17] };
+const marca = (c: Tarjeta) => bankStyle({ name: c.title, bank: c.bank, type: c.kind }).logo ?? null;
 function colorDe(c: Tarjeta): string {
-  const n = `${c.bank ?? ""} ${c.title}`.toLowerCase();
-  if (c.kind === "ahorro" && !c.bank) return "#4A3F86";
-  if (c.kind === "credito") return /bcp/.test(n) ? "#8A3B12" : /interbank/.test(n) ? "#14532D" : /scotiabank/.test(n) ? "#8E1016" : "#2B2F36";
-  if (/yape/.test(n)) return "#6B2A7D";
-  if (/plin/.test(n)) return "#0A6F8F";
-  if (/bbva/.test(n)) return "#2B7F86";
-  if (/bcp/.test(n)) return "#B85400";
-  if (/interbank/.test(n)) return "#00713A";
-  if (/scotiabank/.test(n)) return "#B3141B";
+  const m = marca(c);
+  if (m) return FONDO[m]![c.kind === "credito" ? 1 : 0];
+  if (c.kind === "credito") return "#2B2F36";
   if (c.kind === "efectivo") return "#5A6572";
   if (c.kind === "ahorro") return "#4A3F86";
   return "#4B5B8C";
+}
+/** El nombre sin el banco, que ya lo dice el logo: "BBVA débito" → "Débito". */
+function sinBanco(c: Tarjeta, m: string): string {
+  const t = c.title.replace(new RegExp(`\\b${m}\\b`, "i"), "").replace(/\s+/g, " ").trim();
+  return t ? t[0]!.toUpperCase() + t.slice(1) : "";
 }
 const saldo = (c: Tarjeta) => (c.credit ? (c.credit.debt_cents > 0 ? `debes ${soles(c.credit.debt_cents)}` : "sin deuda") : soles(c.balance_cents));
 const extra = (c: Tarjeta) => (c.credit ? ([c.credit.available_cents !== null ? `te quedan ${soles(Math.max(0, c.credit.available_cents))}` : "", c.credit.due_cents > 0 && c.credit.pay_date ? `paga el ${fechaCorta(c.credit.pay_date)}` : ""].filter(Boolean).join(" · ")) : [c.usd_cents ? `+ ${plata(c.usd_cents, "USD")}` : "", c.savings_cents ? `ahorro ${soles(c.savings_cents)}` : ""].filter(Boolean).join(" · "));
 const SECCIONES: [Tarjeta["kind"], string][] = [["debito", "Tarjetas de débito"], ["credito", "Tarjetas de crédito"], ["billetera", "Yape y Plin"], ["ahorro", "Ahorro"], ["efectivo", "Efectivo"]];
 
 function Plastico({ c, on = false, i = 0, onClick }: { c: Tarjeta; on?: boolean; i?: number; onClick?: () => void }) {
+  const m = marca(c);
+  const logo = m ? LOGO[m] : undefined;
+  const nombre = m && logo ? sinBanco(c, m) : c.title;
   const cont = (
     <>
-      <span style={{ minWidth: 0 }}><b>{c.title}</b>{c.last4 ? <span style={{ opacity: .85 }}> ·{c.last4}</span> : null}<br /><small>{c.subtitle}</small></span>
+      <span style={{ minWidth: 0, display: "flex", gap: 9 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {m && !logo && <img src={`/bancos/${m}-oscuro.png`} alt="" width={36} height={36} style={{ borderRadius: 9, flex: "none" }} />}
+        <span style={{ minWidth: 0 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {logo && <img className="bl-logo" src={logo[0]} alt={c.bank ?? c.title} style={{ height: logo[1] }} />}
+          <b>{nombre}</b>{c.last4 ? <span style={{ opacity: .85 }}> ·{c.last4}</span> : null}{logo && (nombre || c.last4) ? <small> · {c.subtitle}</small> : <><br /><small>{c.subtitle}</small></>}
+        </span>
+      </span>
       <span style={{ textAlign: "right", flex: "none" }}><b className="tnum" style={{ whiteSpace: "nowrap" }}>{saldo(c)}</b><br /><small>{extra(c)}</small></span>
     </>
   );

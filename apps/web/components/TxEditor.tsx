@@ -137,7 +137,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div style={{ marginTop: 12 }}>
         <div className="lbl" style={{ marginBottom: 6 }}>Cuenta</div>
         <div className="chips">
-          {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={18} /> {a.name}</button>) : <Sk h={32} />}
+          {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>) : <Sk h={32} />}
         </div>
       </div>
 

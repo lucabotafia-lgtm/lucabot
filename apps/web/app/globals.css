@@ -456,3 +456,18 @@ button.bl-card:hover { transform: translateY(-3px); }
 .bl-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
 .bl-barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
 .bl-barra i { display: block; height: 100%; border-radius: 99px; }
+
+/* logos de bancos: fondo blanco en claro, de color en oscuro */
+.bk-logo { display: inline-block; flex: none; overflow: hidden; background: #fff; position: relative; vertical-align: middle; }
+.bk-logo::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; }
+.bk-logo img { display: block; width: 100%; height: 100%; max-width: none; }
+.bk-logo .bk-oscuro { display: none; }
+:root[data-theme="dark"] .bk-logo .bk-claro { display: none; }
+:root[data-theme="dark"] .bk-logo .bk-oscuro { display: block; }
+:root[data-theme="dark"] .bk-logo::after { border: 0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bk-logo .bk-claro { display: none; }
+  :root:not([data-theme="light"]) .bk-logo .bk-oscuro { display: block; }
+  :root:not([data-theme="light"]) .bk-logo::after { border: 0; }
+}
+.bl-logo { display: block; width: auto; max-width: none; margin-bottom: 5px; }
