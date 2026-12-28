@@ -3,7 +3,7 @@
 import type { OutMessage, IncomingMessage } from '../../wa/types.js';
 import type { Db, UserRow, Account, CategoryIndex, Rule } from '@lucabot/core';
 
-export interface BotCtx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string }
+export interface BotCtx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean }
 export interface BotApi {
   db: Db;
   now(): Date;
@@ -33,5 +33,6 @@ import { module as reportes } from './reportes.js';
 import { module as notificaciones } from './notificaciones.js';
 import { module as compartidos } from './compartidos.js';
 import { module as onboarding } from './onboarding.js';
+import { module as frases } from './frases.js';
 
-export const BOT_MODULES: BotModule[] = [onboarding, cuentas, metas, reportes, notificaciones, compartidos];
+export const BOT_MODULES: BotModule[] = [onboarding, cuentas, metas, reportes, notificaciones, compartidos, frases];

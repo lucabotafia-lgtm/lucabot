@@ -1,6 +1,7 @@
 // Textos del bot: mismo vocabulario del Preview (Libre para gastar, Hoy, Compromisos pendientes, Por confirmar, Por clasificar)
 import {
-  formatMoney, colorEmoji, monthLabel, dayLabel, timeLabel, todayYmd, type MonthSummary, type TxRow, type UserRow, type Tx
+  formatMoney, colorEmoji, monthLabel, dayLabel, timeLabel, todayYmd, budgetItems, forecastView, creditSpentPct, type MonthSummary, type TxRow, type UserRow, type Tx,
+  type SubscriptionsView, type UpcomingView, type HormigaReport, type BudgetItem
 } from '@lucabot/core';
 import type { OutMessage } from '../wa/types.js';
 
@@ -72,11 +73,14 @@ export function sieteDiasText(user: UserRow, days: { day: string; spent: number 
   return lines.join('\n');
 }
 
-export function mesText(s: MonthSummary): string {
+export function mesText(s: MonthSummary, extra?: { hormiga?: HormigaReport | null }): string {
   const top = [...s.spent_by_category.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, amt]) => {
     const c = s.idx.get(id);
     return `· ${c ? `${c.emoji} ${c.name}` : '❔ Por clasificar'} ${S(amt)}`;
   });
+  const credit = creditSpentPct(s);
+  const f = forecastView(s);
+  const h = extra?.hormiga;
   return [
     `📊 *${capital(monthLabel(s.info.month))}* · día ${s.info.day} de ${s.info.days_in_month}`,
     `Ingresos: ${S(s.income_cents)}`,
@@ -90,8 +94,129 @@ export function mesText(s: MonthSummary): string {
     s.status.detail,
     ``,
     `Presupuesto usado: ${s.budget_total_cents > 0 ? Math.round((s.expense_cents / s.budget_total_cents) * 100) : 0} % (${S(s.expense_cents)} de ${S(s.budget_total_cents)})`,
+    ...(s.expense_cents > 0 ? [`💳 Con tarjeta: ${credit} % de lo gastado`] : []),
+    ...(h && h.count ? [`🐜 Hormiga: ${S(h.total_cents)} en ${h.count} gastos chicos (${h.pct_of_expense} %)`] : []),
+    ...(s.info.days_left > 0 && s.income_cents > 0 ? [`🔮 A este ritmo cierras con ${S(f.libre_end_cents)} libres y ahorras ${S(f.saving_projected_cents)}`] : []),
     ...(top.length ? ['', 'Top 3:', ...top] : [])
   ].join('\n');
+}
+
+/** /mes solo tarjeta: lo gastado con tarjetas de crédito este mes, por tarjeta */
+export function mesTarjetaText(s: MonthSummary): string {
+  const cards = s.accounts.filter((a) => a.type === 'credito');
+  if (!cards.length) return '💳 No tienes tarjetas de crédito registradas, así que todo este mes fue con débito, billetera o efectivo.';
+  const lines = [`💳 *${capital(monthLabel(s.info.month))} · solo tarjeta*`];
+  let total = 0;
+  for (const c of cards) { const v = s.spent_by_account.get(c.id) ?? 0; total += v; lines.push(`· ${c.name}: ${S(v)}`); }
+  lines.push(`Total con tarjeta: *${S(total)}* (${creditSpentPct(s)} % de tus gastos del mes)`);
+  if (s.expense_cents > 0 && creditSpentPct(s) >= 50) lines.push('Más de la mitad va a la tarjeta: lo que pagues en la fecha de pago ya está contado en tus compromisos.');
+  return lines.join('\n');
+}
+
+/** /mes vs mes anterior: comparación de ingresos, gastos y ahorro */
+export function mesVsText(cur: MonthSummary, prev: MonthSummary): string {
+  const d = (a: number, b: number) => { const diff = a - b; const pct = b > 0 ? Math.round((diff / b) * 100) : null; return `${diff >= 0 ? '+' : '−'}${S(Math.abs(diff))}${pct !== null ? ` (${diff >= 0 ? '+' : ''}${pct} %)` : ''}`; };
+  // el mes anterior completo contra lo que va de este: se compara también con el mismo día del mes anterior
+  const dayPrev = prev.expense_by_day.slice(0, cur.info.day).reduce((x, y) => x + y, 0);
+  const lines = [
+    `📊 *${capital(monthLabel(cur.info.month))} vs ${monthLabel(prev.info.month)}*`,
+    `Gastos: ${S(cur.expense_cents)} vs ${S(prev.expense_cents)} → ${d(cur.expense_cents, prev.expense_cents)}`,
+    `Al día ${cur.info.day} del mes pasado llevabas ${S(dayPrev)}: ${cur.expense_cents <= dayPrev ? 'vas mejor 🟢' : `vas ${S(cur.expense_cents - dayPrev)} arriba 🟡`}`,
+    `Ingresos: ${S(cur.income_cents)} vs ${S(prev.income_cents)}`,
+    `Ahorro: ${S(cur.income_cents - cur.expense_cents)} vs ${S(prev.income_cents - prev.expense_cents)}`
+  ];
+  const topCur = [...cur.spent_by_category.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (topCur.length) {
+    lines.push('', 'Por categoría:');
+    for (const [id, amt] of topCur) { const c = cur.idx.get(id); const p = prev.spent_by_category.get(id) ?? 0; lines.push(`· ${c ? `${c.emoji} ${c.name}` : '❔ Por clasificar'}: ${S(amt)} vs ${S(p)}`); }
+  }
+  return lines.join('\n');
+}
+
+/** /presupuesto: topes del mes con semáforo y 50/30/20 */
+export function presupuestoText(s: MonthSummary, incomeVariable: boolean, regla: { necesidad: number; gusto: number; ahorro: number } | null): string {
+  const b = budgetItems(s, incomeVariable);
+  if (!b.items.length) return '🎯 Aún no tienes topes. Escríbeme *"armar presupuesto"* y te propongo uno con la regla 50/30/20, o ponlos en la web (Presupuestos).';
+  const emo = (i: BudgetItem) => (i.color === 'rojo' ? '🔴' : i.color === 'amarillo' ? '🟡' : '🟢');
+  const lines = [`🎯 *Presupuesto · ${capital(monthLabel(s.info.month))}* · ${b.pct} % usado (${S(b.used_cents)} de ${S(b.total_cents)})`];
+  for (const i of b.items.slice(0, 12)) lines.push(`${emo(i)} ${i.category.emoji} ${i.category.name}: ${S(i.used_cents)} de ${S(i.limit_cents)} (${i.pct} %)${i.category.is_fixed ? '' : ` · ${i.message.toLowerCase()}`}`);
+  if (b.items.length > 12) lines.push(`… y ${b.items.length - 12} más en la web`);
+  if (regla) lines.push('', `⚖️ 50/30/20 real: ${regla.necesidad} / ${regla.gusto} / ${regla.ahorro} (necesidades / gustos / ahorro)`);
+  lines.push('', 'Para mover un tope: *"tope comida 500"*.');
+  return lines.join('\n');
+}
+
+/** /inicio: resumen del Home (Libre, Hoy, pendientes, compromisos) */
+export function inicioText(s: MonthSummary, name: string, saludo: string, compromisos: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean }[], sugerencias: number): string {
+  const pend = compromisos.filter((c) => !c.paid).slice(0, 3);
+  const lines = [
+    `${saludo}, ${name} 👋`,
+    `🟢 *Libre para gastar*: *${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
+    hoyLine(s),
+    `${colorEmoji(s.status.color)} ${s.status.title}`
+  ];
+  if (s.pending.total) lines.push(`📝 ${s.pending.total} pendiente${s.pending.total === 1 ? '' : 's'}: ${s.pending.por_confirmar} por confirmar · ${s.pending.por_clasificar} por clasificar`);
+  if (s.card_payment) lines.push(`💳 ${s.card_payment.name}: ${S(s.card_payment.amount_cents)} ${s.card_payment.due_in_days <= 0 ? 'vence hoy' : `en ${s.card_payment.due_in_days} día${s.card_payment.due_in_days === 1 ? '' : 's'}`}`);
+  if (pend.length) lines.push(`📅 Próximos: ${pend.map((c) => `${c.emoji} ${c.name} ${S(c.amount_cents)} (${dayLabel(c.next_due)})`).join(' · ')}`);
+  if (sugerencias) lines.push(`💡 ${sugerencias} sugerencia${sugerencias === 1 ? '' : 's'} nueva${sugerencias === 1 ? '' : 's'} del coach`);
+  lines.push(`💰 Disponible ${S(s.money.disponible_cents)} · Ahorrado ${S(s.money.ahorrado_cents)}`);
+  return lines.join('\n');
+}
+
+/** /forecast: cierre estimado del mes */
+export function forecastText(s: MonthSummary): string {
+  const f = forecastView(s);
+  if (s.info.days_left <= 0) return `🔮 El mes ya cerró: gastaste ${S(s.expense_cents)} y te quedaron ${S(s.libre_cents)} libres.`;
+  const lines = [
+    `🔮 *Cierre estimado · ${capital(monthLabel(s.info.month))}*`,
+    `Ritmo actual: ${S(f.ritmo_per_day_cents)} por día en gasto variable (día ${s.info.day} de ${s.info.days_in_month})`,
+    `Gasto proyectado: *${S(f.expense_projected_cents)}*${s.budget_total_cents > 0 ? ` de ${S(s.budget_total_cents)} de presupuesto (${Math.round((f.expense_projected_cents / s.budget_total_cents) * 100)} %)` : ''}`,
+    `Libre al cierre: *${S(f.libre_end_cents)}*${f.libre_end_cents < 0 ? ' 🔴 te pasarías' : f.libre_end_cents < s.libre_per_day_cents * 3 ? ' 🟡 justo' : ' 🟢'}`,
+    s.income_cents > 0 ? `Ahorro proyectado: ${S(f.saving_projected_cents)} (${Math.round((f.saving_projected_cents / s.income_cents) * 100)} % del ingreso)` : 'Aún no registras ingresos este mes.'
+  ];
+  if (f.libre_end_cents < 0) lines.push('', `Para cerrar en cero: baja a ${S(Math.max(0, Math.round((s.libre_cents) / Math.max(1, s.info.days_left))))} por día desde hoy.`);
+  return lines.join('\n');
+}
+
+/** /registro: cómo registrar */
+export function registroText(): string {
+  return [
+    '✍️ *Cómo registrar*',
+    '· Gasto: "café 12" · "gasté 40 en taxi" · "almuerzo 25 con yape"',
+    '· Varios: "café 12, taxi 18 y almuerzo 25 con la tarjeta"',
+    '· Cantidad: "2 polos a 30" → te pregunto si es total o c/u',
+    '· Dólares: "50 dólares audífonos con la bbva"',
+    '· Cuotas: "tele 1200 en 12 cuotas con la tarjeta"',
+    '· Ingreso: "me pagaron 3500 sueldo" · Ahorro: "pasé 500 a ahorro"',
+    '· Tarjeta: "pagué 1000 de la black" · Cajero: "saqué 200 del cajero"',
+    '· Préstamos: "le presté 150 a María" · "María me pagó 50"',
+    '· Compromiso: "compromiso alquiler 1400 el 21" · "netflix subió a 35"',
+    '· Foto del voucher 📸 (Yape, Plin, POS, boleta)',
+    '',
+    'Corrige al toque: "no, eran 30" · "era de ayer" · "cambia el uber a 20" · "era con efectivo" · "deshacer".',
+    'Para clasificar varios pendientes: "1 comida, 2 ropa, 3 transporte" (los números de /pendientes).'
+  ].join('\n');
+}
+
+/** /suscripciones (R7.4 lado chat) */
+export function suscripcionesText(v: SubscriptionsView): string {
+  if (!v.items.length) return '📺 No encontré suscripciones ni recurrentes. Agrégalas como compromiso: *"compromiso netflix 35 el 17"*.';
+  const lines = [`📺 *Suscripciones y recurrentes* · ${S(v.monthly_cents)} al mes · *${S(v.annual_cents)} al año*`];
+  for (const i of v.items.slice(0, 10)) lines.push(`· ${i.emoji} ${i.name}: ${S(i.monthly_cents)}/mes${i.due_day ? ` (día ${i.due_day})` : ''} → ${S(i.annual_cents)}/año`);
+  if (v.items.length > 10) lines.push(`… y ${v.items.length - 10} más`);
+  lines.push('', 'Para cambiar una: *"netflix subió a 35"*. Para pausarla: *"pausa netflix"*.');
+  return lines.join('\n');
+}
+
+/** "qué pagos vienen" (R7.5 lado chat) */
+export function proximosPagosText(v: UpcomingView, today: string): string {
+  if (!v.items.length) return `📅 No tienes pagos pendientes entre hoy y el ${dayLabel(v.until)}.`;
+  const lines = [`📅 *Próximos 30 días* (hasta el ${dayLabel(v.until)}) · ${v.items.length} pagos · *${S(v.total_cents)}*`];
+  for (const i of v.items.slice(0, 10)) lines.push(`· ${i.next_due === today ? 'hoy' : dayLabel(i.next_due)} · ${i.emoji} ${i.name} · ${S(i.amount_cents)}`);
+  if (v.items.length > 10) lines.push(`… y ${v.items.length - 10} más`);
+  lines.push('', `Los 3 más grandes: ${v.top3.map((t) => `${t.name} ${S(t.amount_cents)}`).join(' · ')}`);
+  if (v.alcanza !== null) lines.push(v.alcanza ? `✅ Tu ingreso del mes (${S(v.income_cents)}) los cubre; te quedan ${S(v.income_cents - v.total_cents)} para lo demás.` : `⚠️ Tu ingreso del mes (${S(v.income_cents)}) no alcanza para todos: faltan ${S(v.total_cents - v.income_cents)}.`);
+  return lines.join('\n');
 }
 
 export function pendientesText(s: MonthSummary, rows: TxRow[], tz: string, webUrl: string): string {
@@ -99,8 +224,9 @@ export function pendientesText(s: MonthSummary, rows: TxRow[], tz: string, webUr
   const pcl = rows.filter((r) => r.status === 'por_clasificar');
   const lines = [`📝 *Pendientes* · ${s.pending.total}`];
   lines.push(`Por confirmar: ${pc.length}`, ...pc.slice(0, 5).map((r) => `· ${dayLabel(todayYmdOf(r, tz))} ${txLine(r, tz, false)}${r.note ? ` ("${r.note}")` : ''}`));
-  lines.push(`Por clasificar: ${pcl.length}`, ...pcl.slice(0, 5).map((r) => `· ${dayLabel(todayYmdOf(r, tz))} ${txLine(r, tz, false)}`));
-  if (s.pending.total) lines.push('', `Los resuelves con un toque en ${webUrl} (pide el enlace con /web).`);
+  lines.push(`Por clasificar: ${pcl.length}`, ...pcl.slice(0, 10).map((r, i) => `${i + 1}. ${dayLabel(todayYmdOf(r, tz))} ${txLine(r, tz, false)}`));
+  if (pcl.length) lines.push('Clasifícalos aquí mismo: *"1 comida, 2 ropa"* (número y categoría).');
+  if (s.pending.total) lines.push('', `También con un toque en ${webUrl} (pide el enlace con /web).`);
   else lines[0] = '✅ *Pendientes* · nada por confirmar ni clasificar.';
   return lines.join('\n');
 }
@@ -122,16 +248,13 @@ export function menuMessage(): OutMessage {
   return {
     text: [
       '📋 *Menú*',
-      '/saldo · Tu plata hoy y Libre para gastar',
-      '/dia · Hoy: gastado vs meta',
-      '/7dias · Últimos 7 días',
-      '/mes · Resumen del mes',
-      '/libre · Libre para gastar',
-      '/pendientes · Por confirmar y Por clasificar',
-      '/compromisos · Próximos pagos',
-      '/web · Enlace a tu panel',
-      '/cuentas · Tus cuentas y saldos · "saldo yape 350"',
-      '/ingreso · Fijo o variable y monto',
+      '/inicio · Tu día en un vistazo · /saldo · Tu plata hoy',
+      '/dia · Hoy · /7dias · Últimos 7 días · /mes · El mes',
+      '/libre · Libre para gastar · /pendientes · Por confirmar',
+      '/compromisos · Próximos pagos · /suscripciones · Al año',
+      '/presupuesto · Topes 🔴🟡🟢 · /forecast · Cierre estimado',
+      '/registro · Cómo anotar · /web · Enlace a tu panel',
+      '/cuentas · Cuentas y saldos · /ingreso · Fijo o variable',
       '/novedades · Qué cambió',
       '',
       'O escríbeme el gasto: "café 12 con yape".'

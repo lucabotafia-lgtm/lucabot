@@ -6,7 +6,8 @@ import {
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
   createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo,
-  getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase
+  getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase, monthLabel,
+  getDiscreet, maskAmounts, maskDigits, markEditedFromWhatsapp, cardsView, cardInterestEstimate, cardTea, listCommitments, subscriptionsView, upcomingPaymentsView, reporteHormiga, reporteRegla, repRange, listSuggestions, greeting, addMonths, monthOf
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
 import { NOVEDADES } from './novedades.js';
@@ -17,7 +18,7 @@ import { isBsuid } from '../wa/inbound.js';
 import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './modules/compartidos.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
-import { parseByRules, norm } from './rules-parser.js';
+import { parseByRules, norm, isConfigPhrase } from './rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
@@ -50,7 +51,7 @@ interface Prepared {
   rule_id?: string;
 }
 
-interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string }
+interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean }
 
 // ---- payloads de pending_actions (validación mínima con zod: el kind y los campos que de verdad se usan; el resto pasa tal cual) ----
 const PendingKind = z.enum(['registrar_multi', 'duplicado', 'persona', 'cantidad', 'compromiso_monto', 'confirmar_lote', 'pregunta_monto', 'foto_pendiente']);
@@ -162,7 +163,7 @@ export class Bot {
       const first = await startOnboarding(db, user, { skipName: user.name !== 'Nuevo' && user.name.length >= 2, webUrl: this.webOnboardingUrl() });
       return this.send(msg.phone, user.id, first);
     }
-    const ctx: Ctx = { user, accounts, idx, rules, msg, tz: user.timezone, today: todayYmd(this.now(), user.timezone) };
+    const ctx: Ctx = { user, accounts, idx, rules, msg, tz: user.timezone, today: todayYmd(this.now(), user.timezone), discreet: await getDiscreet(db, user.id).catch(() => false) };
     try {
       await this.dispatch(ctx);
     } catch (e) {
@@ -259,7 +260,10 @@ export class Bot {
       case 'confirmar': return this.confirmByText(ctx, u.confirm ?? 'si');
       case 'corregir': return u.correction ? this.correct(ctx, u.correction) : this.saveUnparsed(ctx, 'No entendí qué corregir.');
       case 'registrar': return u.items.length ? this.registerItems(ctx, u.items, source) : this.saveUnparsed(ctx);
-      default: return this.saveUnparsed(ctx);
+      default:
+        // frase de configuración que ningún módulo atendió: se explica, no se guarda como gasto "por confirmar"
+        if (isConfigPhrase(text)) return this.reply(ctx, { text: 'Eso parece un ajuste, no un gasto, pero no lo entendí del todo 🤔 Prueba: "compromiso alquiler 1400 el 21", "netflix subió a 35", "tope comida 500", "cierre del día a las 22" o /registro para ver más.', buttons: [{ id: 'q:registro', title: 'Cómo registrar' }, { id: 'q:menu', title: 'Menú' }] });
+        return this.saveUnparsed(ctx);
     }
   }
 
@@ -270,7 +274,7 @@ export class Bot {
       const g = await this.d.gemini.understand(input, context);
       if (g) return g;
     }
-    if (input.text) return parseByRules(input.text, ctx.accounts.map((a) => a.name));
+    if (input.text) return parseByRules(input.text, ctx.accounts.map((a) => a.name), ctx.accounts.filter((a) => a.type === 'credito' && a.is_active).map((a) => a.name));
     return { intent: 'otro', items: [], source: 'reglas' };
   }
 
@@ -336,7 +340,7 @@ export class Bot {
     const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
     return {
       type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ? cleanMerchant(stripSymbols(item.merchant)) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
+      merchant: item.merchant ? (item.type === 'transferencia' ? stripSymbols(item.merchant) : cleanMerchant(stripSymbols(item.merchant))) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id
     };
   }
@@ -374,6 +378,9 @@ export class Bot {
   private async proposeCommitment(ctx: Ctx, item: Item, source: Prepared['source']): Promise<boolean> {
     const hit = await this.matchingCommitment(ctx, item.merchant!);
     if (!hit || hit.amount <= 0) return false;
+    // "netflix subió a 35 · Solo este mes" sin tabla de overrides: el módulo frases dejó el monto del mes como acción pendiente
+    const mes = await latestPendingAction<{ commitment_id?: string; period?: string; amount_cents?: number }>(this.d.db, ctx.user.id, 'compromiso_mes');
+    if (mes && mes.payload.commitment_id === hit.o.id && mes.payload.period === hit.o.period && typeof mes.payload.amount_cents === 'number' && mes.payload.amount_cents > 0) hit.amount = mes.payload.amount_cents;
     const pa = await createPendingAction(this.d.db, ctx.user.id, 'compromiso_monto', { item, source, commitment_id: hit.o.id, period: hit.o.period, amount_cents: hit.amount });
     await this.reply(ctx, {
       text: `${hit.o.emoji} ${hit.o.name} está pendiente este mes por ${F.S(hit.amount)}. ¿Lo registro con ese monto?`,
@@ -491,10 +498,19 @@ export class Bot {
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
     if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
+    // R7.2 lado chat: pago (parcial o total) a una tarjeta de crédito → saldo que queda, fecha e interés estimado
+    let cardButton: Button | null = null;
+    if (tx.type === 'transferencia' && row.to_account_id && ctx.accounts.find((a) => a.id === row.to_account_id)?.type === 'credito') {
+      const notice = await this.cardPaymentNotice(ctx, row.to_account_id, row).catch(() => null);
+      if (notice) { extra.push(...notice.lines); cardButton = notice.button; }
+    }
+    if (tx.currency === 'USD' && row.fx_rate) extra.push(`Tasa usada: ${Number(row.fx_rate).toFixed(2)} (referencial). Si te cobraron otra, toca "Otra tasa".`);
     const text = prefix ? F.registeredText(tx, p.label, F.hoyLine(s), extra).replace(/^✅ /, prefix) : F.registeredText(tx, p.label, F.hoyLine(s), extra);
     if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
+    if (tx.currency === 'USD') buttons.push({ id: `fr:fx:${tx.id}`, title: 'Otra tasa' });
+    if (cardButton) buttons.push(cardButton);
     await this.reply(ctx, { text, buttons });
     // Módulo compartidos: si la cuenta es una tarjeta adicional o una cuenta compartida, pregunta quién/cómo
     if (tx.type === 'gasto' && tx.status === 'confirmada') {
@@ -504,6 +520,31 @@ export class Bot {
         else { const qSh = await sharedAccountQuestion(this.d.db, ctx.user.id, row.account_id, row.id, row.merchant, row.amount_home_cents); if (qSh) await this.reply(ctx, qSh); }
       } catch (e) { this.d.log.warn({ err: (e as Error).message }, 'compartidos: pregunta tras registrar falló'); }
     }
+  }
+
+  /** Tras pagar una tarjeta: cuánto queda del cierre, cuándo vence, interés estimado; si cubrió el cierre, marca pagado el compromiso "pago de tarjeta" */
+  private async cardPaymentNotice(ctx: Ctx, cardId: string, row: TxRow): Promise<{ lines: string[]; button: Button | null } | null> {
+    const cards = await cardsView(this.d.db, ctx.user, this.now());
+    const c = cards.find((x) => x.account.id === cardId);
+    if (!c) return null;
+    const due = c.closed?.pending_cents ?? 0;
+    const lines: string[] = [];
+    let button: Button | null = null;
+    if (due > 0 && c.closed) {
+      const days = Math.max(1, Math.round((new Date(`${c.closed.pay_date}T12:00:00Z`).getTime() - this.now().getTime()) / 86400000));
+      const tea = cardTea(c.account);
+      const interest = cardInterestEstimate(due, tea, 30);
+      lines.push(`💳 ${c.account.name}: pago parcial. Quedan *${F.S(due)}* del cierre, vencen el ${dayLabel(c.closed.pay_date)}${days <= 7 ? ` (en ${days} día${days === 1 ? '' : 's'})` : ''}.`);
+      if (interest > 0) lines.push(`Si no lo cubres, el banco cobra intereses: ≈ ${F.S(interest)} al mes (TEA ${tea} %${tea === 60 ? ' de referencia' : ''}).`);
+      button = { id: `fr:tarj:resto:${c.account.id}`, title: 'Pagar el resto' };
+    } else {
+      // cubrió el cierre: el compromiso "pago de tarjeta" (monto 0 apuntando a la tarjeta) queda pagado
+      const info = monthInfo(this.now(), ctx.tz);
+      const occ = await commitmentOccurrences(this.d.db, ctx.user.id, info.first, info.last);
+      for (const o of occ) if (!o.paid && o.account_id === cardId && o.amount_cents === 0) { await payCommitment(this.d.db, ctx.user.id, o.id, o.period, row.id); lines.push(`✅ ${o.name} marcado como pagado`); }
+      lines.push(c.debt_cents > 0 ? `💳 ${c.account.name} al día con el cierre 🎉 Deuda total ${F.S(c.debt_cents)} (consumos del ciclo actual y cuotas).` : `💳 ${c.account.name} en cero 🎉`);
+    }
+    return { lines, button };
   }
 
   /** "🟡 Comida al 80 %" cuando la categoría cruza el 70 % o el 90 % del tope del mes con este gasto */
@@ -575,7 +616,7 @@ export class Bot {
   /** Texto que es solo una categoría ("antojos", "ponlo en antojos", "era comida"): la aplica al último gasto por clasificar */
   private async categoryByText(ctx: Ctx, text: string): Promise<boolean> {
     const t = norm(text);
-    if (t.length > 60 || /\d/.test(t)) return false;
+    if (t.length > 60 || /\d/.test(t) || t.startsWith('/')) return false;
     const last = await lastWhatsappTx(this.d.db, ctx.user.id, 6);
     if (!last || last.type !== 'gasto' || last.status !== 'por_clasificar') return false;
     const cats = ctx.idx.all.filter((c) => c.kind === 'gasto');
@@ -828,10 +869,21 @@ export class Bot {
       what = `ahora salió de ${acc.name}`;
     }
     if (!updated) return this.reply(ctx, { text: 'No pude aplicar la corrección.' });
+    // R7.6: queda la huella de la corrección por chat (antes / después / fecha) para la etiqueta "corregido por WhatsApp"
+    const antes = { amount_cents: row.amount_cents, occurred_at: row.occurred_at.toISOString(), category_id: row.category_id, account_id: row.account_id };
+    const despues = { amount_cents: updated.amount_cents, occurred_at: updated.occurred_at.toISOString(), category_id: updated.category_id, account_id: updated.account_id };
+    await markEditedFromWhatsapp(db, ctx.user.id, updated.id, { antes, despues, fecha: this.now().toISOString() }).catch(() => undefined);
     const s = await monthSummary(db, ctx.user, this.now());
     const name = updated.merchant ?? updated.cat_name ?? 'El movimiento';
     const lines = [`✏️ ${name} ${what}.`];
-    if (updated.type === 'gasto' && updated.status === 'confirmada') lines.push(F.hoyLine(s));
+    if (updated.type === 'gasto' && updated.status === 'confirmada') {
+      lines.push(F.hoyLine(s));
+      // efecto en el presupuesto de la categoría
+      const root = s.idx.root(updated.category_id);
+      const limit = root ? s.budgets.get(root.id) : undefined;
+      if (root && limit) { const used = s.spent_by_category.get(root.id) ?? 0; const pct = Math.round((used / limit) * 100); lines.push(`${colorEmoji(color(pct, ctx.user.income_variable))} ${root.name}: ${F.S(used)} de ${F.S(limit)} (${pct} %)`); }
+      lines.push(`🟢 Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
+    }
     return this.reply(ctx, { text: lines.join('\n'), buttons: [{ id: `undo:${updated.id}`, title: 'Deshacer' }] });
   }
 
@@ -886,7 +938,54 @@ export class Bot {
         const top = [...byCat.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, amount]) => ({ name: ctx.idx.get(id)?.name ?? 'Por clasificar', amount }));
         return this.reply(ctx, { text: F.sieteDiasText(ctx.user, days, total, top), buttons: [{ id: 'q:mes', title: 'Ver mes' }] });
       }
-      case 'mes': return this.reply(ctx, { text: F.mesText(await monthSummary(db, ctx.user, now)), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:compromisos', title: 'Compromisos' }] });
+      case 'mes': {
+        const s = await monthSummary(db, ctx.user, now);
+        const hormiga = await reporteHormiga(db, ctx.user, 'mes', now, null, undefined, ctx.idx).catch(() => null);
+        return this.reply(ctx, { text: F.mesText(s, { hormiga }), buttons: [{ id: 'q:mes_tarjeta', title: 'Solo tarjeta' }, { id: 'q:mes_vs', title: 'vs mes anterior' }, { id: 'fr:metas', title: 'Mis metas' }] });
+      }
+      case 'mes_tarjeta': return this.reply(ctx, { text: F.mesTarjetaText(await monthSummary(db, ctx.user, now)), buttons: [{ id: 'q:mes', title: 'Ver mes' }] });
+      case 'mes_vs': {
+        const cur = await monthSummary(db, ctx.user, now);
+        const prev = await monthSummary(db, ctx.user, now, addMonths(monthOf(ctx.today), -1));
+        return this.reply(ctx, { text: F.mesVsText(cur, prev), buttons: [{ id: 'q:mes', title: 'Ver mes' }, { id: 'q:forecast', title: 'Cierre estimado' }] });
+      }
+      case 'inicio': {
+        const s = await monthSummary(db, ctx.user, now);
+        const items = await upcomingCommitments(db, ctx.user, 30, now);
+        const nuevas = (await listSuggestions(db, ctx.user.id).catch(() => [])).filter((x) => x.status === 'nueva').length;
+        const buttons: Button[] = [];
+        if (s.pending.total) buttons.push({ id: 'q:pendientes', title: 'Confirmar pendientes' });
+        if (nuevas) buttons.push({ id: 'fr:asesor:sug', title: 'Ver sugerencias' });
+        const card = s.card_payment ? ctx.accounts.find((a) => a.type === 'credito' && a.name === s.card_payment!.name) : null;
+        if (card && s.card_payment!.amount_cents > 0) buttons.push({ id: `metas:tarjeta:pagar:${card.id}`, title: `Pagar ${card.name.replace(/^cr[ée]dito\s+/i, '')}`.slice(0, 20) });
+        for (const b of [{ id: 'q:saldo', title: 'Saldo' }, { id: 'q:dia', title: 'Hoy' }, { id: 'q:mes', title: 'Mes' }]) if (buttons.length < 3) buttons.push(b);
+        return this.reply(ctx, { text: F.inicioText(s, ctx.user.name, greeting(ctx.user.name, now, ctx.tz).text.split(',')[0], items, nuevas), buttons });
+      }
+      case 'presupuesto': {
+        const s = await monthSummary(db, ctx.user, now);
+        const regla = await reporteRegla(db, ctx.user, repRange('mes', undefined, now, ctx.tz), null, ctx.idx).catch(() => null);
+        const parts = regla?.parts ?? [];
+        const r = regla && regla.income_cents > 0 ? { necesidad: parts[0]?.real_pct ?? 0, gusto: parts[1]?.real_pct ?? 0, ahorro: parts[2]?.real_pct ?? 0 } : null;
+        return this.reply(ctx, { text: F.presupuestoText(s, ctx.user.income_variable, r), buttons: [{ id: 'q:ayuda_tope', title: 'Ajustar un tope' }, { id: 'q:regla', title: 'Ver 50/30/20' }, { id: 'q:forecast', title: 'Cierre estimado' }] });
+      }
+      case 'ayuda_tope': return this.reply(ctx, { text: `Dime la categoría y el monto: *"tope comida 500"* (desde este mes) o *"tope comida 500 este mes"* (solo este mes). Tus categorías: ${ctx.idx.roots('gasto').map((c) => c.name).join(', ')}.` });
+      case 'regla': {
+        const regla = await reporteRegla(db, ctx.user, repRange('mes', undefined, now, ctx.tz), null, ctx.idx);
+        const lines = [`⚖️ *50/30/20 · ${capital(monthLabel(monthOf(ctx.today)))}*`, ...regla.parts.map((p) => `· ${p.name}: ${F.S(p.amount_cents)} → ${p.real_pct} % (meta ${p.goal_pct} %)`), regla.income_cents > 0 ? `Sobre un ingreso de ${F.S(regla.income_cents)}.` : 'Registra tu ingreso del mes para calcular los porcentajes.', regla.tip ?? ''].filter(Boolean);
+        return this.reply(ctx, { text: lines.join('\n'), buttons: [{ id: 'q:presupuesto', title: 'Presupuesto' }] });
+      }
+      case 'forecast': return this.reply(ctx, { text: F.forecastText(await monthSummary(db, ctx.user, now)), buttons: [{ id: 'q:mes', title: 'Ver mes' }, { id: 'q:presupuesto', title: 'Presupuesto' }] });
+      case 'registro': return this.reply(ctx, { text: F.registroText(), buttons: [{ id: 'q:menu', title: 'Menú' }] });
+      case 'suscripciones': {
+        const list = await listCommitments(db, ctx.user.id);
+        const v = subscriptionsView(list, (cid) => norm(ctx.idx.root(cid)?.name ?? '') === 'suscripciones');
+        return this.reply(ctx, { text: F.suscripcionesText(v), buttons: [{ id: 'q:compromisos', title: 'Compromisos' }, { id: 'q:proximos_pagos', title: 'Qué pagos vienen' }] });
+      }
+      case 'proximos_pagos': {
+        const items = await upcomingCommitments(db, ctx.user, 30, now);
+        const v = upcomingPaymentsView(items, ctx.today, 30, ctx.user.monthly_income_cents ?? 0);
+        return this.reply(ctx, { text: F.proximosPagosText(v, ctx.today), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:suscripciones', title: 'Suscripciones' }] });
+      }
       case 'pendientes': {
         const s = await monthSummary(db, ctx.user, now);
         const rows = (await listTx(db, ctx.user.id, ctx.tz, { status: ['por_confirmar', 'por_clasificar'], limit: 20 })).rows;
@@ -933,6 +1032,7 @@ export class Bot {
 
   // ---------- salida ----------
   private async reply(ctx: Ctx, msg: OutMessage): Promise<void> {
+    if (ctx.discreet) msg = maskOutgoing(msg);
     return this.send(ctx.msg.phone, ctx.user.id, msg);
   }
 
@@ -970,6 +1070,15 @@ export class Bot {
   }
 }
 
+/** Modo discreto: montos ocultos en el texto, los títulos de botón y las filas de lista */
+function maskOutgoing(msg: OutMessage): OutMessage {
+  return {
+    ...msg, text: maskAmounts(msg.text),
+    ...(msg.buttons ? { buttons: msg.buttons.map((b) => ({ ...b, title: maskDigits(b.title) })) } : {}),
+    ...(msg.list ? { list: { ...msg.list, rows: msg.list.rows.map((r) => ({ ...r, title: maskDigits(r.title), ...(r.description ? { description: maskAmounts(r.description) } : {}) })) } } : {})
+  };
+}
+
 function moduleOffText(key: string): string {
   const def = MODULE_DEFS.find((d) => d.key === key);
   const label = def ? `${def.emoji} ${def.label}` : key;
@@ -985,6 +1094,7 @@ function stripImageData(raw: unknown): unknown {
 }
 
 export { formatMoney };
+const capital = F.capital;
 
 /** Quita el medio de pago del nombre del comercio: "Chisitos Yape" → "Chisitos", "con bcp" → "" */
 const PAY_WORDS = /\b(con\s+)?(yape|plin|bcp|bbva|interbank|scotiabank|scotia|efectivo|cash|tarjeta|debito|débito|credito|crédito|tunki|lemon|agora|ágora)\b/giu;

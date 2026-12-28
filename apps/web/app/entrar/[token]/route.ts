@@ -6,7 +6,7 @@ import { SESSION_COOKIE, cookieOptions, isDemo, serverApiUrl } from "@/lib/sessi
 export async function GET(req: NextRequest, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
   const nextParam = req.nextUrl.searchParams.get("next") ?? "/";
-  const safeNext = /^\/[a-zA-Z0-9/_-]*$/.test(nextParam) ? nextParam : "/";
+  const safeNext = /^\/(?!\/)[a-zA-Z0-9/_\-?=&.%,:]*$/.test(nextParam) ? nextParam : "/"; // permite ?t=…&q=… (asistente, PDF), nunca //otro-dominio
   const home = new URL(safeNext, req.url);
   const vencido = new URL("/entrar/vencido", req.url);
 

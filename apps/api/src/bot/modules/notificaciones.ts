@@ -35,9 +35,9 @@ export const module: BotModule = {
     if (sil) { if (await togglePref(ctx, api, sil[sil.length - 1], false)) return true; }
     const act = t.match(/^(activa(r)?|prende(r)?|enciende|manda(me)?|vuelve a mandar)\s+(el |la |los |las |mi |mis )?(.+)$/);
     if (act) { if (await togglePref(ctx, api, act[act.length - 1], true)) return true; }
-    const hora = t.match(/^(cierre|cierra|ci[eé]rrame) (el )?d[ií]a a las? (\d{1,2})/);
+    const hora = t.match(/^(cierre|cierra|ci[eé]rrame|manda(?:me)? el cierre|pon el cierre|cambia el cierre)\s+(?:el |del |de )?d[ií]a\s+a\s+las?\s+(\d{1,2})/);
     if (hora) {
-      const h = Number(hora[3]);
+      const h = Number(hora[2]);
       if (h < 18 || h > 23) { await api.reply(ctx, { text: 'El cierre del día va entre las 18:00 y las 23:00. Dime una hora en ese rango, por ejemplo "cierre del día a las 22".' }); return true; }
       await setPrefs(api.db, ctx.user.id, { cierre_dia: true, cierre_dia_hora: h });
       await api.db.query('update users set day_close_hour = $2 where id = $1', [ctx.user.id, h]);
@@ -145,7 +145,13 @@ async function progreso(ctx: BotCtx, api: BotApi, cmd: string) {
   const [points, s, settings] = await Promise.all([totalPoints(api.db, ctx.user.id), monthSummary(api.db, ctx.user, now), getUserSettings(api.db, ctx.user.id)]);
   const lg = leagueFor(points);
   if (cmd === 'racha') {
-    await api.reply(ctx, { text: `🔥 ${s.streak_days} ${s.streak_days === 1 ? 'día' : 'días'} seguidos en verde · récord ${Math.max(settings.streak_record, s.streak_days)}.\nEste mes: ${s.day_colors.filter((c) => c === 'verde').length} de ${s.info.day} días en verde.` });
+    // patrón por día de la semana: en qué día se rompe más la racha (días rojos del mes por día de semana)
+    const DOW = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    const rojos = new Map<number, number>();
+    for (let d = 1; d <= s.info.day; d++) if (s.day_colors[d - 1] === 'rojo') { const w = new Date(`${s.info.month}-${String(d).padStart(2, '0')}T12:00:00Z`).getUTCDay(); rojos.set(w, (rojos.get(w) ?? 0) + 1); }
+    const peor = [...rojos.entries()].sort((a, b) => b[1] - a[1])[0];
+    const patron = peor ? `Patrón: los ${DOW[peor[0]]} son tu día flojo (${peor[1]} en rojo este mes).` : 'Sin días en rojo este mes 💪';
+    await api.reply(ctx, { text: `🔥 ${s.streak_days} ${s.streak_days === 1 ? 'día' : 'días'} seguidos en verde · récord ${Math.max(settings.streak_record, s.streak_days)}.\nEste mes: ${s.day_colors.slice(0, s.info.day).filter((c) => c === 'verde').length} de ${s.info.day} días en verde.\n${patron}`, buttons: [{ id: 'notif:reto:verdes', title: 'Reto: 7 verdes' }, { id: 'notif:web:/gamificacion', title: 'Ver todo' }] });
     return;
   }
   if (cmd === 'medallas') {

@@ -1,7 +1,8 @@
 // Salida del entendimiento (Gemini o parser de respaldo)
 import { z } from 'zod';
 
-export const QueryKinds = ['saldo', 'dia', 'mes', '7dias', 'libre', 'pendientes', 'compromisos', 'menu', 'web', 'ayuda'] as const;
+// Ronda de completitud (frente bot): inicio, presupuesto, forecast, suscripciones, proximos_pagos, registro y mes_tarjeta / mes_vs (variantes de /mes)
+export const QueryKinds = ['saldo', 'dia', 'mes', '7dias', 'libre', 'pendientes', 'compromisos', 'menu', 'web', 'ayuda', 'inicio', 'presupuesto', 'forecast', 'suscripciones', 'proximos_pagos', 'registro', 'mes_tarjeta', 'mes_vs', 'ayuda_tope', 'regla'] as const;
 export type QueryKind = (typeof QueryKinds)[number];
 
 export const ItemSchema = z.object({

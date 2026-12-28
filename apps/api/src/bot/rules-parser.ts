@@ -14,7 +14,15 @@ const COMMANDS: [RegExp, QueryKind][] = [
   [/^\/?(libre|cuanto me queda|que me queda|libre para gastar|cuanto puedo gastar)$/, 'libre'],
   [/^\/?(pendientes|por confirmar|por clasificar)$/, 'pendientes'],
   [/^\/?(compromisos|pagos|que debo pagar|que tengo que pagar|proximos pagos)$/, 'compromisos'],
-  [/^\/?(menu|menú|opciones|start|inicio|comandos|funciones|help)$/, 'menu'],
+  [/^\/?(inicio|resumen de hoy|como estoy|como estoy hoy)$/, 'inicio'],
+  [/^\/?(presupuesto|presupuestos|mis topes|topes|mi presupuesto|como voy con el presupuesto|cuanto me queda de tope)$/, 'presupuesto'],
+  [/^\/?(forecast|pronostico|proyeccion|como cierro el mes|cuanto me va a quedar|cierre estimado)$/, 'forecast'],
+  [/^\/?(suscripciones|mis suscripciones|recurrentes)$/, 'suscripciones'],
+  [/^\/?(que pagos vienen|que pagos se vienen|proximos 30 dias|que viene|que tengo que pagar este mes|pagos que vienen)$/, 'proximos_pagos'],
+  [/^\/?(registro|como registro|como registro un gasto|como anoto|como se registra)$/, 'registro'],
+  [/^(solo tarjeta|solo con tarjeta|con tarjeta|mes solo tarjeta)$/, 'mes_tarjeta'],
+  [/^(vs mes anterior|vs el mes anterior|comparado con el mes anterior|como voy comparado con el mes anterior|como voy este mes comparado con el anterior|comparame con el mes pasado|vs (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre))$/, 'mes_vs'],
+  [/^\/?(menu|menú|opciones|start|comandos|funciones|help)$/, 'menu'],
   [/^\/$/, 'menu'],
   [/^\/?(web|link|enlace|entrar|pagina|dashboard)$/, 'web'],
   [/^\/?(ayuda|help|hola|holi|buenas|buenos dias|buenas tardes|buenas noches|hi|hey|que haces|que puedes hacer)$/, 'ayuda']
@@ -48,6 +56,20 @@ function titleCase(s: string): string {
 // Módulo cuentas: nombres de cuentas del usuario ("BCP sueldo", "BCP ahorro") para que "con bcp sueldo" se entienda entero.
 // parseByRules los recibe por llamada; se guardan aquí mientras dura esa llamada (el parser es síncrono).
 let userAccountRe: RegExp | null = null;
+// Frente bot: nombres (y palabras propias) de las tarjetas de crédito del usuario, para "pagué 1000 de la black"
+let userCreditAlts: string[] = [];
+const GENERIC_CARD_WORDS = new Set(['credito', 'tarjeta', 'visa', 'mastercard', 'amex', 'cuenta']);
+function creditAlternatives(creditNames: string[], allNames: string[]): string[] {
+  const credit = creditNames.map((n) => norm(stripSymbols(n))).filter(Boolean);
+  const others = allNames.map((n) => norm(stripSymbols(n))).filter((n) => !credit.includes(n));
+  const alts = new Set<string>(credit);
+  for (const c of credit) for (const w of c.split(' ')) {
+    if (w.length < 3 || GENERIC_CARD_WORDS.has(w)) continue;
+    // una palabra sirve de alias solo si ninguna otra cuenta (no tarjeta) la usa: "bbva" no vale si también hay "Débito BBVA"
+    if (!others.some((o) => o.split(' ').includes(w))) alts.add(w);
+  }
+  return [...alts].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+}
 function accountNamesRe(names: string[]): RegExp | null {
   const alts = [...new Set(names.map((n) => norm(stripSymbols(n))).filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return alts.length ? new RegExp(`\\b(?:con|en|desde|por|de)\\s+(?:la\\s+|el\\s+|mi\\s+)?(${alts.join('|')})\\b`, 'g') : null;
@@ -116,9 +138,17 @@ function expenseItem(segment: string, sharedAccount: string | null, sharedDate: 
   };
 }
 
-export function parseByRules(input: string, accountNames: string[] = []): Understanding {
+export function parseByRules(input: string, accountNames: string[] = [], creditNames: string[] = []): Understanding {
   userAccountRe = accountNamesRe(accountNames);
-  try { return parseByRulesInner(input); } finally { userAccountRe = null; }
+  userCreditAlts = creditAlternatives(creditNames, accountNames);
+  try { return parseByRulesInner(input); } finally { userAccountRe = null; userCreditAlts = []; }
+}
+
+// Frases de configuración o de consulta que llevan un número pero NO son un gasto (las atiende el módulo "frases" antes de llegar aquí;
+// esta guarda evita que el parser de respaldo las convierta en gasto si llegan por otro camino)
+const CONFIG_RE = /^(compromiso|pago fijo|gasto fijo|recurrente)\b|\b(subio|bajo|cambio|ahora cuesta|ahora es|ahora son)\s+a?\s*(?:s\/\.?\s*)?\d|^(cierre|cierra|cierrame)\s+(?:el|del)?\s*dia\s+a\s+las?\s+\d|\bmenores?\s+(?:a|de|que)\s+(?:s\/\.?\s*)?\d|\bmayores?\s+(?:a|de|que)\s+(?:s\/\.?\s*)?\d|^(modo discreto|mostrar|mostrar montos)$|\bde\s+\w+\s+con\s+(?:la\s+)?\w+\s+en\s+pdf\b|\ben\s+pdf\b|^tope\s+(?:de\s+)?[a-z ]+\s+\d|^tengo\s+(?:una?|unos?)\s+.+\s+de\s+(?:s\/\.?\s*)?\d/;
+export function isConfigPhrase(text: string): boolean {
+  return CONFIG_RE.test(norm(text).replace(/[¿?¡!]/g, '').trim());
 }
 
 function parseByRulesInner(input: string): Understanding {
@@ -129,6 +159,8 @@ function parseByRulesInner(input: string): Understanding {
   // comandos y consultas
   for (const [re, kind] of COMMANDS) if (re.test(text)) return u({ intent: 'consulta', query: { kind } });
   if (text.startsWith('/')) return u({ intent: 'ayuda' });
+  // frases de configuración con número: nunca son un gasto
+  if (isConfigPhrase(text)) return u({ intent: 'otro' });
 
   // deshacer
   if (/^(deshacer|deshace|undo|borra(?:r|lo)? (?:el |lo )?ultimo|elimina(?:r|lo)? (?:el |lo )?ultimo|cancela(?:r|lo)? (?:el |lo )?ultimo|borra eso|borralo|eliminalo|quitalo|cancelalo|borrar|eliminar)$/.test(text)) return u({ intent: 'deshacer' });
@@ -168,6 +200,13 @@ function parseByRulesInner(input: string): Understanding {
     const amountStr = /^\d/.test(m[1] ?? '') ? m[1] : m[2];
     const which = /^\d/.test(m[1] ?? '') ? m[2] : m[1];
     return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(amountStr), currency: 'PEN', merchant: 'Pago de tarjeta', to_account_hint: which ? `tarjeta ${which}` : 'tarjeta', account_hint: null }] });
+  }
+  // "pagué 1000 de la black" · "pagué 1000 a la black con el bcp" · "pago black 1000": el nombre es una tarjeta de crédito del usuario (R7.2)
+  if (userCreditAlts.length) {
+    const cards = userCreditAlts.join('|');
+    m = text.match(new RegExp(`^(?:pague|pago|abone|amortice)\\s+(?:s\\/\\.?\\s*)?([\\d.,]+)(?:\\s*soles)?\\s+(?:de|a|en)\\s+(?:la\\s+|mi\\s+|el\\s+)?(?:tarjeta\\s+)?(${cards})(?:\\s+(?:con|desde)\\s+(?:la\\s+|el\\s+|mi\\s+)?(.+))?$`))
+      ?? (() => { const x = text.match(new RegExp(`^(?:pague|pago|abone)\\s+(?:la\\s+|mi\\s+|el\\s+)?(?:tarjeta\\s+)?(${cards})\\s+(?:s\\/\\.?\\s*)?([\\d.,]+)(?:\\s*soles)?(?:\\s+(?:con|desde)\\s+(?:la\\s+|el\\s+|mi\\s+)?(.+))?$`)); return x ? [x[0], x[2], x[1], x[3]] as unknown as RegExpMatchArray : null; })();
+    if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: 'Pago de tarjeta', to_account_hint: `tarjeta ${m[2]}`, account_hint: m[3] ?? null }] });
   }
 
   // ingreso
