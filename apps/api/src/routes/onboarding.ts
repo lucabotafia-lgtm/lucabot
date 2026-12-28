@@ -1,7 +1,7 @@
 // Ronda 3 · Bienvenida web: GET /api/onboarding (estado y catálogo) · POST /api/onboarding (guarda todo, cierra el registro y avisa por WhatsApp)
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { listAccounts, createAccount, updateAccount, createCommitment, listCommitments, updateUser, findUserById, monthSummary, formatMoney, toUser, listCategories, getOnboardingExtras, setOnboardingExtras, budgetTotalForMonth, todayYmd, PERFILES, METAS, listGoals } from '@lucabot/core';
+import { setCuentasModo, listAccounts, createAccount, updateAccount, createCommitment, listCommitments, updateUser, findUserById, monthSummary, formatMoney, toUser, listCategories, getOnboardingExtras, setOnboardingExtras, budgetTotalForMonth, todayYmd, PERFILES, METAS, listGoals } from '@lucabot/core';
 import { badRequest } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { BANKS, ONBOARDING_KIND, pendingOnboarding } from '../bot/onboarding.js';
@@ -27,6 +27,7 @@ const body = z.object({
   commitments: z.array(z.object({ name: z.string().trim().min(1).max(60), amount_cents: z.coerce.number().int().positive(), due_day: z.coerce.number().int().min(1).max(31) })).default([]),
   email: z.string().trim().email().max(120).nullable().optional(),
   // Ronda final (módulo onboarding): perfil, celular de contacto (solo BSUID), presupuesto 50/30/20 y meta principal
+  cuentas_modo: z.enum(['practico', 'detallado']).optional(),
   profile: perfilSchema.nullable().optional(),
   contact_phone: z.string().trim().regex(/^\d{8,15}$/, 'Celular inválido: solo dígitos, con código de país (519…)').nullable().optional(),
   budget: z.object({ items: z.array(presupuestoItemSchema).min(1) }).nullable().optional(),
@@ -69,6 +70,7 @@ export async function onboardingRoutes(app: FastifyInstance) {
       email: d.email ?? null, onboarded_at: new Date().toISOString()
     });
     // perfil (oculta categorías globales que no aplican) y celular de contacto (solo si entró por BSUID)
+    if (d.cuentas_modo) await setCuentasModo(app.db, u.id, d.cuentas_modo);
     if (d.profile) await guardarPerfil(app.db, u.id, d.profile);
     if (d.contact_phone !== undefined && !phoneIsDigits(u.phone)) await setOnboardingExtras(app.db, u.id, { contact_phone: d.contact_phone });
     // cuentas: crea las nuevas, ajusta el saldo de las que ya existían con el mismo nombre

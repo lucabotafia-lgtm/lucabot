@@ -42,6 +42,7 @@ export type GoalOut = { id: string; name: string; emoji: string; target_cents: n
 export type OnboardingInput = {
   name: string; income_variable: boolean; monthly_income_cents?: number | null; pay_day?: number | null;
   accounts: { key?: string; name?: string; type?: Account["type"]; balance_cents: number }[];
+  cuentas_modo?: "practico" | "detallado";
   commitments: { name: string; amount_cents: number; due_day: number }[];
   email?: string | null;
   profile?: Perfil | null;

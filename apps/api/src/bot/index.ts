@@ -1,7 +1,7 @@
 // Cerebro de LucaBot: recibe un IncomingMessage, entiende, actúa y responde por el transporte.
 import {
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type Tx,
-  findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, findAccount, categoryIndex, listRules, createRule, bumpRule,
+  resolveCard, saveCardLabel, expandLast4, findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, findAccount, categoryIndex, listRules, createRule, bumpRule,
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
@@ -52,7 +52,7 @@ interface Prepared {
   rule_id?: string;
 }
 
-interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; fromAudio?: boolean }
+interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; cardAsk?: { label: string; options: Account[] } | null; fromAudio?: boolean }
 
 // ---- payloads de pending_actions (validación mínima con zod: el kind y los campos que de verdad se usan; el resto pasa tal cual) ----
 const PendingKind = z.enum(['registrar_multi', 'duplicado', 'persona', 'cantidad', 'compromiso_monto', 'confirmar_lote', 'pregunta_monto', 'foto_pendiente']);
@@ -215,7 +215,7 @@ export class Bot {
     if (msg.kind === 'interactive' && msg.button) return this.handleButton(ctx, msg.button.id);
     if (msg.kind === 'image') return this.handleImage(ctx);
 
-    const text = (msg.text ?? '').trim();
+    const text = expandLast4((msg.text ?? '').trim(), ctx.accounts);
     if (!text) return this.reply(ctx, F.menuMessage());
 
     // módulos apagados (Configuración › Módulos): el comando no se atiende, se dice cómo prenderlo. Las rutas API no se bloquean.
@@ -305,9 +305,34 @@ export class Bot {
       return this.reply(ctx, { text: '📸 Recibí la foto y la dejé *Por confirmar*. Escríbeme el monto y el comercio (ej. "Plaza Vea 85 con la tarjeta") y lo completo.' });
     }
     const u = await this.understand(ctx, { text: img.caption, image: media });
-    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, withCaption(u.items, img.caption), 'whatsapp_foto');
+    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, withCaption(u.items, img.caption)), 'whatsapp_foto');
     await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
     return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
+  }
+
+  /** Captura con nombre de tarjeta ("BBVA COMPRAS"): lo que el usuario escribió manda; si no, el nombre aprendido; si no se sabe, se anota y se pregunta una vez */
+  private async resolveCardItem(ctx: Ctx, items: Item[]): Promise<Item[]> {
+    ctx.cardAsk = null;
+    if (items.length !== 1 || items[0].type !== 'gasto') return items;
+    const it = items[0];
+    const dicho = expandLast4(it.caption ?? '', ctx.accounts).match(/\b(?:con|desde)\s+(?:(?:la|el|mi)\s+)?(.+)$/i)?.[1];
+    const porTexto = dicho ? matchAccount(ctx.accounts, dicho) : null;
+    if (porTexto) return [{ ...it, account_hint: porTexto.name }];
+    if (!it.card_label) return items;
+    const r = await resolveCard(this.d.db, ctx.user.id, it.card_label, ctx.accounts).catch(() => null);
+    if (!r) return items;
+    if (r.status === 'ok') return [{ ...it, account_hint: r.account.name }];
+    ctx.cardAsk = { label: it.card_label.trim().slice(0, 40), options: r.options.slice(0, 10) };
+    return [{ ...it, account_hint: r.provisional?.name ?? it.account_hint }];
+  }
+
+  /** Tras registrar: "¿qué cuenta es BBVA COMPRAS?" (solo la primera vez que aparece ese nombre) */
+  private async askCard(ctx: Ctx, ask: { label: string; options: Account[] }, row: TxRow): Promise<void> {
+    const pa = await createPendingAction(this.d.db, ctx.user.id, 'tarjeta_nombre', { tx_id: row.id, label: ask.label }, 60 * 24 * 7);
+    await this.reply(ctx, {
+      text: `💳 Es la primera vez que veo la tarjeta *${ask.label}*. ¿De qué cuenta sale? Lo recuerdo para las próximas.\n\nPor ahora lo dejé en ${ctx.accounts.find((a) => a.id === row.account_id)?.name ?? 'tu cuenta principal'}.`,
+      list: { button: 'Elegir cuenta', rows: ask.options.map((a) => ({ id: `tarjnom:${pa.id}:${a.id}`, title: a.name, description: a.type === 'credito' ? 'Tarjeta de crédito' : a.last4 ? `Termina en ${a.last4}` : undefined })) }
+    });
   }
 
   /** Foto sin monto: movimiento de S/ 0 por confirmar + acción pendiente "foto_pendiente" (2 h) para que el siguiente gasto con monto lo complete en vez de crear otro */
@@ -408,6 +433,7 @@ export class Bot {
   }
 
   private async registerPrepared(ctx: Ctx, items: Item[], source: Prepared['source']): Promise<void> {
+    const ask = ctx.cardAsk; ctx.cardAsk = null;
     const prepared: Prepared[] = [];
     for (const it of items) prepared.push(await this.prepare(ctx, it, source));
 
@@ -460,7 +486,9 @@ export class Bot {
         });
       }
       const tx = await this.insert(ctx, p);
-      return this.replyRegistered(ctx, tx, p);
+      await this.replyRegistered(ctx, tx, p);
+      if (ask) await this.askCard(ctx, ask, tx);
+      return;
     }
 
     // varios → confirmar en lote (se avisa de los que parecen duplicados)
@@ -704,6 +732,15 @@ export class Bot {
       if (!row) return this.reply(ctx, { text: 'Ese movimiento ya no existe.' });
       const page = kind === 'catp' ? Number(b) || 0 : 0;
       return this.reply(ctx, { text: `¿En qué categoría va ${row.merchant ?? 'este gasto'} · ${F.S(row.amount_home_cents)}?`, list: this.categoryList(ctx, row, page) });
+    }
+    if (kind === 'tarjnom') {
+      const pa = await getPendingAction<{ tx_id: string; label: string }>(db, ctx.user.id, a);
+      const acc = ctx.accounts.find((x) => x.id === b);
+      if (!pa || !acc) return this.reply(ctx, { text: 'Esa pregunta ya venció. La próxima captura con esa tarjeta te vuelvo a preguntar.' });
+      await saveCardLabel(db, ctx.user.id, pa.payload.label, acc.id);
+      const row = await updateTx(db, ctx.user.id, pa.payload.tx_id, { account_id: acc.id });
+      await deletePendingAction(db, ctx.user.id, pa.id);
+      return this.reply(ctx, { text: `✅ *${pa.payload.label}* → ${acc.name}. Desde ahora esas capturas van directo ahí.${row ? `\n${row.merchant ?? 'Tu gasto'} · ${F.S(row.amount_home_cents)} quedó en ${acc.name}.` : ''}` });
     }
     if (kind === 'setcat') {
       const cat = ctx.idx.get(b);

@@ -4,6 +4,7 @@
 // Pasos: Hola → Tú → Perfil → Cuentas → Saldos → Ingreso → Pagos fijos → Presupuesto 50/30/20 → Meta → Correo (y celular si entró por BSUID) → Listo.
 // Reabrir un paso para usuarios ya registrados: /bienvenida?paso=presupuesto o ?paso=meta (muestra solo ese paso y Listo).
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { ElegirModo } from "@/components/ModoCuentas";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiOnboarding, type CatalogItem, type MetaTipo, type OnboardingState, type OnboardingSummary, type Perfil, type Propuesta } from "@/lib/api.onboarding";
 import { soles } from "@/lib/format";
@@ -59,6 +60,7 @@ function Bienvenida() {
   const [busy, setBusy] = useState(false);
   const [resumen, setResumen] = useState<OnboardingSummary | null>(null);
   const [resumenReabrir, setResumenReabrir] = useState<{ budget_total_cents?: number; goal?: { emoji: string; name: string; target_cents: number; monthly_cents: number } } | null>(null);
+  const [modoCuentas, setModoCuentas] = useState<"practico" | "detallado">("practico");
   const [toast, show] = useToast();
 
   useEffect(() => {
@@ -145,6 +147,7 @@ function Bienvenida() {
         accounts: sel.map((s) => ({ key: s.key, name: s.key ? undefined : s.name, type: s.key ? undefined : s.type, balance_cents: toCents(s.balance) })),
         commitments: fijosValidos.map((f) => ({ name: f.name.trim(), amount_cents: toCents(f.amount), due_day: Math.min(31, Math.max(1, Number(f.day) || 1)) })),
         email: correo.trim() || null,
+        cuentas_modo: modoCuentas,
         profile: perfil,
         contact_phone: st?.ask_phone ? (celular.replace(/\D/g, "") || null) : undefined,
         budget: usaPresupuesto && itemsPresupuesto.some((x) => x.limit_cents > 0) ? { items: itemsPresupuesto.filter((x) => x.limit_cents > 0).map((x) => ({ category_id: x.category_id, limit_cents: x.limit_cents })) } : null,
@@ -253,6 +256,9 @@ function Bienvenida() {
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="btn sm" onClick={addOtra}>Agregar</button><button className="btn sm ghost" onClick={() => setOtra(false)}>Cancelar</button></div>
             </div>
           )}
+          <h3 style={{ margin: "18px 0 0", fontSize: 15 }}>¿Cómo quieres llevar tus cuentas?</h3>
+          <ElegirModo modo={modoCuentas} onPick={setModoCuentas} />
+          <p className="hint">Puedes cambiarlo después en Más › Cuentas.</p>
         </>
       )}
 

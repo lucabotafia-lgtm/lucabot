@@ -1,5 +1,5 @@
 import type { BotModule, BotCtx, BotApi } from './index.js';
-import { createCategory, listCategories, normalizeText, type Category, type CategoryKind } from '@lucabot/core';
+import { getCuentasModo, setCuentasModo, listCardLabels, createCategory, listCategories, normalizeText, type Category, type CategoryKind } from '@lucabot/core';
 import { norm } from '../rules-parser.js';
 
 // Módulo "cuentas" en WhatsApp: categorías propias por chat. Solo este módulo edita este archivo.
@@ -73,6 +73,19 @@ export const module: BotModule = {
   name: 'cuentas',
   async handleText(ctx, text, api) {
     const t = norm(text);
+    const modo = t.match(/^\/?(?:(?:quiero|pon|ponme|cambia|cambiar|pasa|pasar|activa|activar|usar)\s+(?:a\s+|en\s+|al\s+|el\s+)?)?modo\s+(practico|detallado|de cuentas|cuentas)$/);
+    if (modo) {
+      if (modo[1] === 'practico' || modo[1] === 'detallado') await setCuentasModo(api.db, ctx.user.id, modo[1]);
+      const cur = await getCuentasModo(api.db, ctx.user.id);
+      const names = new Map(ctx.accounts.map((a) => [a.id, a.name]));
+      const labels = await listCardLabels(api.db, ctx.user.id);
+      const link = await api.loginLink(ctx.user.id, '/cuentas');
+      const txt = cur === 'detallado'
+        ? `🔎 *Modo Detallado*: cada cuenta va por separado y su saldo cuadra con tu banco. La primera vez que vea una tarjeta nueva en una captura, te pregunto de qué cuenta sale y lo recuerdo.\n\nCrea tus cuentas con su número, por ejemplo "BBVA 1234", para escribirme "café 12 con la 1234":\n${link}`
+        : '⚡ *Modo Práctico*: una cuenta por banco y casi sin preguntas. Tus tarjetas de crédito siguen aparte, porque es plata que todavía debes.';
+      await api.reply(ctx, { text: `${txt}${labels.length ? `\n\nTarjetas que ya reconozco:\n${labels.map((l) => `· ${l.label} → ${names.get(l.account_id) ?? 'cuenta'}`).join('\n')}` : ''}\n\nPara cambiar escribe *${cur === 'detallado' ? 'modo práctico' : 'modo detallado'}*.` });
+      return true;
+    }
     if (/^\/?(categorias|mis categorias|ver categorias|lista de categorias)$/.test(t)) { await listar(ctx, api); return true; }
     const parsed = parseNewCategory(text);
     if (parsed) { await nuevaCategoria(ctx, parsed, api); return true; }

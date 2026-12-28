@@ -8,6 +8,7 @@ import type { Account } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
 import { BankBadge } from "@/components/BankBadge";
+import { ModoCuentas } from "@/components/ModoCuentas";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 
 const TIPO: Record<Account["type"], string> = { billetera: "billetera", debito: "débito", efectivo: "efectivo", credito: "crédito", ahorro: "ahorro", inversion: "inversión" };
@@ -52,6 +53,8 @@ export default function Cuentas() {
   return (
     <div className="fade-up">
       <PageTitle extra={<Link href="/mas" className="link">‹ Más</Link>}>Cuentas</PageTitle>
+
+      {data && <ModoCuentas cuentas={all} onMsg={show} />}
 
       {data?.yape && (
         <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 10, padding: "10px 14px" }}>

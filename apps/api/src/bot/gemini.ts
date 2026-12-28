@@ -12,7 +12,7 @@ Hoy es ${ctx.today} (zona America/Lima). Recibes un mensaje de texto o la foto d
 {
   "intent": "registrar" | "consulta" | "corregir" | "deshacer" | "confirmar" | "ayuda" | "otro",
   "items": [ { "type": "gasto"|"ingreso"|"transferencia", "amount": number|null, "currency": "PEN", "merchant": string|null,
-               "category_hint": string|null, "account_hint": string|null, "to_account_hint": string|null,
+               "category_hint": string|null, "account_hint": string|null, "card_label": string|null, "to_account_hint": string|null,
                "date_hint": "hoy"|"ayer"|"YYYY-MM-DD"|null, "time_hint": "HH:mm"|null, "installments": number|null, "operation_number": string|null, "note": string|null } ],
   "query": { "kind": "saldo"|"dia"|"mes"|"7dias"|"libre"|"pendientes"|"compromisos"|"menu"|"web"|"ayuda"|"inicio"|"presupuesto"|"forecast"|"suscripciones"|"proximos_pagos"|"registro"|"mes_tarjeta"|"mes_vs" } | null,
   "correction": { "field": "amount"|"date"|"category"|"account", "value": string, "target": string|null } | null,
@@ -31,6 +31,7 @@ Reglas:
 - category_hint debe ser una de estas etiquetas, la más probable: ${ctx.categories.join(' | ')}. Si no estás seguro, null.
 - account_hint: una de estas cuentas si se menciona o se deduce (ej. el banco del voucher): ${ctx.accounts.join(' | ')}. Si no, null.
 - En fotos de vouchers (Yape, Plin, BCP, BBVA, Interbank, POS, boletas): extrae monto, comercio o destinatario, fecha y hora, medio de pago (banco/app) y número de operación. Un voucher de Yape/Plin a una persona es un gasto salvo que diga que recibiste dinero. Fecha en formato YYYY-MM-DD.
+- card_label: solo en capturas de Wallet / Apple Pay / Google Pay o vouchers que muestran el NOMBRE de la tarjeta (ej. "BBVA COMPRAS", "BBVA Signature", "Visa Débito BCP"): cópialo tal cual, sin dígitos. Si solo sale el banco sin nombre de tarjeta, es Yape/Plin o no hay foto, null.
 - El medio de pago (Yape, Plin, BCP, BBVA, efectivo, tarjeta) va SOLO en account_hint, nunca dentro de merchant: "chisitos 2 yape" → merchant "Chisitos", account_hint "yape".
 - Si el mensaje es solo el nombre de una categoría o dice "era X" / "ponlo en X" con X una categoría, es corregir category con value X.
 - Nunca inventes montos. Responde únicamente el JSON, sin texto adicional.`;

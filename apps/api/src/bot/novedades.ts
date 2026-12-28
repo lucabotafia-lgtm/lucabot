@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.9.3 · 27 dic 2026* · tus cuentas a tu manera',
+  '· *Modo Práctico* (una cuenta por banco) o *Modo Detallado* (cada cuenta aparte). Escribe "modo detallado" o cámbialo en Más › Cuentas.',
+  '· Capturas de Wallet: reconozco el nombre de la tarjeta. Si no sé de qué cuenta sale, pregunto una vez y lo recuerdo.',
+  '· "café 12 con la 1234": entiendo la cuenta por sus últimos 4 dígitos. El crédito siempre va aparte del débito.',
+  '',
   '*v0.9.2 · 27 dic 2026*',
   '· Lo que escribes junto a la foto manda: captura de Metro + "regalo mamá" va a Regalos, y tu texto queda como nota.',
   '· Cambiar un gasto a Regalos ya no hace que ese comercio vaya siempre a Regalos.',

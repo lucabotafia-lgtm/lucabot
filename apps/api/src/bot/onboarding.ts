@@ -142,6 +142,7 @@ export async function resumenInicial(db: Db, user: UserRow, now: Date): Promise<
     s.commitments_pending_cents ? `📌 Compromisos pendientes del mes: ${S(s.commitments_pending_cents)}` : '',
     `✅ *Libre para gastar: ${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
     '',
+    '⚡ Estás en *modo Práctico*: una cuenta por banco. Si quieres llevar cada cuenta por separado, escribe *modo detallado*.',
     'Mándame tu primer gasto: *café 12 con yape*. También puedes escribir /saldo, /web o /menu.',
     ofrecePresupuesto ? '\n¿Te armo un presupuesto 50/30/20 con lo que me diste?' : ''
   ].filter((l) => l !== '');

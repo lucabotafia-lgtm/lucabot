@@ -1,7 +1,7 @@
 // Frente home · "Foto del recibo" desde la web (A.5 #9): usa el mismo lector del bot (Gemini visión + categorizador por reglas).
 // Sin Gemini, el movimiento queda Por confirmar con S/ 0 y nota "Foto de voucher (pendiente de leer)", igual que por WhatsApp.
 import type { FastifyInstance } from 'fastify';
-import { categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
+import { categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import { categorize, pickAccount, withCaption } from '../bot/categorize.js';
 import { stripSymbols } from '../bot/rules-parser.js';
@@ -38,7 +38,8 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   const amount_cents = toCents(item.amount!);
   const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
   const fx_rate = currency === 'USD' ? app.env.FX_USD_PEN : null;
-  const account = (input.account_id ? accounts.find((a) => a.id === input.account_id) : null) ?? (item.type === 'transferencia' ? null : pickAccount(item, accounts));
+  const card = !input.account_id && item.card_label && item.type === 'gasto' ? await resolveCard(db, user.id, item.card_label, accounts).catch(() => null) : null;
+  const account = (input.account_id ? accounts.find((a) => a.id === input.account_id) : null) ?? (card?.status === 'ok' ? card.account : card?.provisional ?? null) ?? (item.type === 'transferencia' ? null : pickAccount(item, accounts));
   const cat = item.type === 'transferencia' ? { category: null } : categorize(item, idx, rules);
   const day = parseDateHint(item.date_hint, today) ?? today;
   const occurred = item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint) ? atTime(day, item.time_hint, tz) : day === today ? now : atTime(day, '12:00', tz);

@@ -16,5 +16,6 @@ export * from './services/planes.js';
 export * from './services/gamificacion.js';
 export * from './services/modulos.js';
 export * from './services/asistente.js';
+export * from './services/cuentas-modo.js';
 export * from './services/presupuestos-mes.js';
 export * from './services/bot-chat.js';

@@ -41,6 +41,9 @@ const DEMO_CATALOGO: CatalogoItem[] = [
   { key: "tc_bcp", name: "Crédito BCP", bank: "BCP", type: "credito", kind: "gastar", logo_url: null }, { key: "tc_bbva", name: "Crédito BBVA", bank: "BBVA", type: "credito", kind: "gastar", logo_url: null },
 ];
 
+export interface ModoCuentas { modo: "practico" | "detallado"; tarjetas: { id: string; label: string; account_id: string }[] }
+let demoModo: ModoCuentas = { modo: "practico", tarjetas: [] };
+
 export const apiCuentas = {
   // ---- categorías ----
   categorias(kind?: "gasto" | "ingreso"): Promise<{ items: CategoriaFull[]; rules: Regla[] }> {
@@ -72,6 +75,11 @@ export const apiCuentas = {
     if (IS_DEMO) { const i = demoReglas.findIndex((x) => x.id === id); if (i >= 0) demoReglas.splice(i, 1); return d({ ok: true }); }
     return call("DELETE", `/api/cuentas/reglas/${id}`);
   },
+  // ---- modo Práctico / Detallado ----
+  modo(): Promise<ModoCuentas> { return IS_DEMO ? d(demoModo) : call("GET", "/api/cuentas/modo"); },
+  setModo(modo: ModoCuentas["modo"]): Promise<ModoCuentas> { if (IS_DEMO) { demoModo = { ...demoModo, modo }; return d(demoModo); } return call("PUT", "/api/cuentas/modo", { modo }); },
+  cambiarTarjeta(id: string, account_id: string): Promise<ModoCuentas> { return IS_DEMO ? d(demoModo) : call("PATCH", `/api/cuentas/tarjetas/${id}`, { account_id }); },
+  olvidarTarjeta(id: string): Promise<ModoCuentas> { return IS_DEMO ? d(demoModo) : call("DELETE", `/api/cuentas/tarjetas/${id}`); },
   // ---- cuentas ----
   cuentas(): Promise<{ items: Cuenta[]; yape: YapeAviso }> {
     if (IS_DEMO) return d({ items: demoCuentas, yape: demoCuentas.some((a) => a.name === "Yape" && !a.linked_to) ? { yape_id: "a_yape", bcp_id: "a_bcp", bcp_name: "Débito BCP" } : null });

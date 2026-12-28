@@ -12,6 +12,7 @@ export const ItemSchema = z.object({
   merchant: z.string().nullable().optional(),
   category_hint: z.string().nullable().optional(),
   account_hint: z.string().nullable().optional(),
+  card_label: z.string().nullable().optional(),            // nombre de la tarjeta tal como sale en la captura ("BBVA COMPRAS")
   to_account_hint: z.string().nullable().optional(),
   date_hint: z.string().nullable().optional(),             // 'hoy' | 'ayer' | 'YYYY-MM-DD' | 'dd/mm'
   time_hint: z.string().nullable().optional(),             // 'HH:mm'

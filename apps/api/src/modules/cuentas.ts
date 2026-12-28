@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  listCategories, buildTree, findCategory, createCategory, categoryIndex, updateCategory, setCategoryHidden, reorderCategories, categoryUsage, deleteOwnCategory,
+  getCuentasModo, setCuentasModo, listCardLabels, saveCardLabel, deleteCardLabel, listCategories, buildTree, findCategory, createCategory, categoryIndex, updateCategory, setCategoryHidden, reorderCategories, categoryUsage, deleteOwnCategory,
   listRules, updateRuleCategory, deleteRule, listAccounts, findAccount, createAccount, updateAccount, reorderAccounts, linkedChildren, normalizeText,
   type Account, type Category
 } from '@lucabot/core';
@@ -144,6 +144,27 @@ export async function register(app: FastifyInstance): Promise<void> {
     });
 
     // ---------- cuentas ----------
+    // Modo Práctico / Detallado y tarjetas reconocidas
+    const modoView = async (userId: string) => ({ modo: await getCuentasModo(app.db, userId), tarjetas: (await listCardLabels(app.db, userId)).map((l) => ({ id: l.id, label: l.label, account_id: l.account_id })) });
+    r.get('/api/cuentas/modo', async (req) => modoView(currentUser(req).id));
+    r.put('/api/cuentas/modo', async (req) => {
+      const u = currentUser(req);
+      await setCuentasModo(app.db, u.id, parse(z.object({ modo: z.enum(['practico', 'detallado']) }), req.body).modo);
+      return modoView(u.id);
+    });
+    r.patch<{ Params: { id: string } }>('/api/cuentas/tarjetas/:id', async (req) => {
+      const u = currentUser(req);
+      const l = (await listCardLabels(app.db, u.id)).find((x) => x.id === req.params.id);
+      if (!l) throw notFound('Tarjeta no encontrada');
+      if (!(await saveCardLabel(app.db, u.id, l.label, parse(z.object({ account_id: uuid }), req.body).account_id))) throw badRequest('Esa cuenta no existe');
+      return modoView(u.id);
+    });
+    r.delete<{ Params: { id: string } }>('/api/cuentas/tarjetas/:id', async (req) => {
+      const u = currentUser(req);
+      if (!(await deleteCardLabel(app.db, u.id, parse(uuid, req.params.id)))) throw notFound('Tarjeta no encontrada');
+      return modoView(u.id);
+    });
+
     r.get('/api/cuentas/catalogo', async () => ({ items: accountCatalog() }));
 
     r.get('/api/cuentas', async (req) => {
