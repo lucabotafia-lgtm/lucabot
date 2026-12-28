@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiMetas, aCentavos, type CardView, type CardsResponse } from "@/lib/api.metas";
@@ -77,7 +78,7 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
           <b className="tnum">{soles(c.debt_cents)} ›</b>
         </div>
       ))}
-      {data.items.some((c) => c.by_person.length > 1) && data.items.map((c) => c.by_person.length > 1 ? <div key={`p-${c.account.id}`} style={{ fontSize: 11, color: "var(--muted)", padding: "2px 0 6px 24px" }}>{c.account.name} · ciclo actual: {c.by_person.map((p) => `${p.person === "yo" ? "🙋 tú" : `👤 ${p.person}`} ${soles(p.amount_cents).replace("S/. ", "")}`).join(" · ")}</div> : null)}
+      {data.items.some((c) => c.by_person.length > 1) && data.items.map((c) => c.by_person.length > 1 ? <div key={`p-${c.account.id}`} style={{ fontSize: 11, color: "var(--muted)", padding: "2px 0 6px 24px" }}>{c.account.name} · ciclo actual: {c.by_person.map((p) => `${p.person === "yo" ? "🙋 tú" : `👤 ${p.person}`} ${soles(p.amount_cents).replace(`${sym()} `, "")}`).join(" · ")}</div> : null)}
       <div className="row" style={{ border: 0, paddingTop: 8 }}><b>En tarjetas, por pagar este mes</b><b style={{ color: data.total_por_pagar_cents ? "var(--warn-t)" : undefined }}>{soles(data.total_por_pagar_cents)}</b></div>
       <div className="row" style={{ border: 0, padding: 0 }}><span>Cuotas ya comprometidas (todas)</span><b>{soles(data.cuotas_mensuales_cents)} al mes</b></div>
       {data.interes_estimado_cents > 0 && <div className="row" style={{ border: 0, padding: 0 }}><span>Interés estimado si no pagas el total</span><b style={{ color: "var(--bad)" }}>{soles(data.interes_estimado_cents)}</b></div>}
@@ -241,10 +242,10 @@ function AltaSheet({ open, onClose, onDone }: { open: boolean; onClose: () => vo
         <div><label className="lbl">Día de pago</label><input className="field" inputMode="numeric" value={pago} onChange={(e) => setPago(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="5" /></div>
       </div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
-        <div><label className="lbl">Línea (S/.)</label><input className="field" inputMode="decimal" value={linea} onChange={(e) => setLinea(e.target.value)} placeholder="8000" /></div>
+        <div><label className="lbl">Línea ({sym()})</label><input className="field" inputMode="decimal" value={linea} onChange={(e) => setLinea(e.target.value)} placeholder="8000" /></div>
         <div><label className="lbl">Últimos 4 dígitos</label><input className="field" inputMode="numeric" value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0931" /></div>
       </div>
-      <label className="lbl" style={{ marginTop: 10 }}>Deuda actual (S/.)</label>
+      <label className="lbl" style={{ marginTop: 10 }}>Deuda actual ({sym()})</label>
       <input className="field" inputMode="decimal" value={deuda} onChange={(e) => setDeuda(e.target.value)} placeholder="0" />
       <p className="hint">Sin logos de bancos: la tarjeta se muestra con su inicial y un color. Si ya debes algo, ponlo aquí y luego usa “Sincerar” cuando llegue el estado de cuenta.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
@@ -289,7 +290,7 @@ function PagarSheet({ c, from, onClose, onDone }: { c: CardView | null; from: Ca
       <div className="mt-sub">¿Cuánto pagas? · del corte: {soles(due)}{c.debt_cents > due ? ` · deuda total ${soles(c.debt_cents)}` : ""}</div>
       <Opt k="total" title={due > 0 ? "Total del corte" : "Toda la deuda"} value={soles(due > 0 ? due : c.debt_cents)} text={due > 0 ? "Sin intereses. Recomendado." : "No hay corte pendiente: adelantas lo que debes (cuotas y ciclo en curso)."} />
       {due > 0 && minimo > 0 && minimo < due && <Opt k="minimo" title="Mínimo" value={soles(minimo)} bad text={`El resto (${soles(pm.carried)}) pasa al siguiente ciclo con ${c.next_cycle?.monthly_rate_pct ?? Math.round(rate * 10000) / 100} % mensual: ≈ ${soles(pm.interest)} de interés${nextPay ? `, ${soles(pm.total)} el ${fechaCorta(nextPay)}` : ""}.`} />}
-      <Opt k="otro" title="Otro monto" value={modo === "otro" && cents ? soles(cents) : "S/. ____"} bad text="Lo que no pagues genera interés sobre el saldo." />
+      <Opt k="otro" title="Otro monto" value={modo === "otro" && cents ? soles(cents) : `${sym()} ____`} bad text="Lo que no pagues genera interés sobre el saldo." />
       {modo === "otro" && <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="500" />}
       {modo === "otro" && cents > 0 && due > 0 && <p className="hint" style={{ color: p.carried > 0 ? "var(--warn-t)" : undefined }}>{p.carried > 0 ? `Pasan ${soles(p.carried)} al siguiente ciclo: ≈ ${soles(p.interest)} de interés, ${soles(p.total)}${nextPay ? ` el ${fechaCorta(nextPay)}` : ""}.` : "Cubre el corte completo ✓"}</p>}
       <label className="lbl" style={{ marginTop: 10 }}>Desde</label>
@@ -325,7 +326,7 @@ function AjustesSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () 
         <div><label className="lbl">TEA (%)</label><input className="field" inputMode="decimal" value={tea} onChange={(e) => setTea(e.target.value)} placeholder="45" /></div>
         <div><label className="lbl">Pago mínimo (% del revolvente)</label><input className="field" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="5" /></div>
       </div>
-      <p className="hint">TEA {tea || 0} % ≈ {Math.round((Math.pow(1 + (Number(tea) || 0) / 100, 1 / 12) - 1) * 10000) / 100} % al mes. El mínimo suma las cuotas del mes completas más ese % del resto (piso S/. 50).</p>
+      <p className="hint">TEA {tea || 0} % ≈ {Math.round((Math.pow(1 + (Number(tea) || 0) / 100, 1 / 12) - 1) * 10000) / 100} % al mes. El mínimo suma las cuotas del mes completas más ese % del resto (piso {sym()} 50).</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
     </Sheet>
@@ -354,7 +355,7 @@ function SincerarSheet({ c, onClose, onDone }: { c: CardView | null; onClose: ()
   return (
     <Sheet open={!!c} onClose={onClose} title="Sincerar saldo">
       <p className="mt-sub">¿Tu estado de cuenta dice otro total? Escríbelo y LucaBot registra la diferencia como un ajuste etiquetado, para que el “a pagar” cuadre con el banco.</p>
-      <label className="lbl">Total según el banco (S/.)</label>
+      <label className="lbl">Total según el banco ({sym()})</label>
       <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder={String(computed / 100)} />
       <div className="card" style={{ marginTop: 10 }}>
         <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Según LucaBot</span><b>{soles(computed)}</b></div>

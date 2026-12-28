@@ -13,6 +13,7 @@ import { portafolio } from './inversiones.js';
 import type { Account, UserRow } from '../types.js';
 import { addMonths, monthInfo, monthLabel, todayYmd } from '../dates.js';
 import { formatMoney } from '../money.js';
+import { home } from '../moneda.js';
 
 export interface NetWorthLine { key: string; name: string; emoji: string; amount_cents: number; kind: 'cuenta' | 'meta' | 'manual' | 'tarjeta' | 'prestamo' | 'cuotas' | 'inversion'; editable: boolean; id?: string; type?: string; note?: string | null; href?: string; origin?: string }
 
@@ -37,7 +38,7 @@ export interface Patrimonio {
 
 const TYPE_EMOJI: Record<string, string> = { inmueble: '🏠', vehiculo: '🛵', inversion: '📈', deposito: '🏦', otro_activo: '💎', prestamo: '🏦', deuda: '📉', otro_pasivo: '📉' };
 /** Cambio para mostrar en soles una cuenta en dólares */
-export const PATRIMONIO_FX = 3.75;
+export const patrimonioFx = () => home().fx;
 export function emojiPorTipo(type: string): string { return TYPE_EMOJI[type] ?? '💎'; }
 
 /** Activos y pasivos de hoy a partir de cuentas, metas, préstamos pendientes y manuales */
@@ -61,7 +62,7 @@ export function calcularPatrimonio(accounts: Account[], goals: { id: string; nam
     }
     if (a.balance_cents === 0) continue;
     const usd = a.currency === 'USD';
-    const soles = usd ? Math.round(a.balance_cents * PATRIMONIO_FX) : a.balance_cents;
+    const soles = usd ? Math.round(a.balance_cents * patrimonioFx()) : a.balance_cents;
     const line: NetWorthLine = { key: `acc:${a.id}`, name: usd ? `${a.name} (${formatMoney(Math.abs(a.balance_cents), { currency: 'USD' })})` : a.name, emoji: a.kind === 'guardar' ? '💜' : a.type === 'efectivo' ? '💵' : a.type === 'billetera' ? '📱' : '🏦', amount_cents: Math.abs(soles), kind: 'cuenta', editable: false };
     if (a.balance_cents > 0) { assets.push(line); detail[a.kind === 'guardar' ? 'ahorro' : 'cuentas'] += soles; }
     else { liabilities.push({ ...line, name: `${a.name} (sobregiro)` }); detail.manuales_pasivo += -soles; }

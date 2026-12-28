@@ -1,3 +1,4 @@
+import { homeOf } from '@lucabot/core';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -18,6 +19,7 @@ const schema = z.object({
   TWILIO_WHATSAPP_FROM: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  /** Solo para quien no puso su propio tipo de cambio y usa soles */
   FX_USD_PEN: z.coerce.number().positive().default(3.75),
   LOG_LEVEL: z.string().default('info')
 });
@@ -47,4 +49,9 @@ export function loadEnv(overrides: Partial<Record<keyof z.infer<typeof schema>, 
     devLogin: e.DEV_LOGIN === '1' && e.NODE_ENV !== 'production',
     hasGemini: Boolean(empty(e.GEMINI_API_KEY))
   };
+}
+
+/** Cuánto vale 1 dólar para esta persona: el suyo, o el de referencia de su moneda (en soles, el del servidor) */
+export function usdRate(u: { currency?: string | null; fx_usd?: number | null }, env: { FX_USD_PEN: number }): number {
+  return u.fx_usd || (u.currency ?? 'PEN') !== 'PEN' ? homeOf(u).fx : env.FX_USD_PEN;
 }

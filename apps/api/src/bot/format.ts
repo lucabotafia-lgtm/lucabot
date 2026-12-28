@@ -6,11 +6,12 @@ import {
 import type { OutMessage } from '../wa/types.js';
 
 export const S = (cents: number) => formatMoney(cents, { compact: true });
-const N = (cents: number) => formatMoney(cents, { compact: true }).replace('S/. ', '');
+const N = (cents: number) => formatMoney(cents, { compact: true }).replace(/^(-?)\D+/, '$1');
 
 export function hoyLine(s: MonthSummary): string {
   const t = s.today;
-  if (t.goal_cents <= 0) return `Hoy llevas ${S(t.spent_cents)} · aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te aviso antes de pasarte.`;
+  if (t.has_goal && t.goal_cents <= 0) return `Hoy llevas ${S(t.spent_cents)} 🔴 Ya usaste todo tu presupuesto variable del mes.`;
+  if (!t.has_goal) return `Hoy llevas ${S(t.spent_cents)} · aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te aviso antes de pasarte.`;
   return `Hoy llevas ${S(t.spent_cents)} de ${S(t.goal_cents)} ${colorEmoji(t.color)}`;
 }
 
@@ -52,9 +53,9 @@ export function txLine(t: TxRow, tz: string, withTime = true): string {
 export function diaText(s: MonthSummary, todayRows: TxRow[], tz: string): string {
   const t = s.today;
   const lines = [
-    t.goal_cents > 0 ? `${colorEmoji(t.color)} *Hoy* · ${dayLabel(s.info.today)}` : `📅 *Hoy* · ${dayLabel(s.info.today)}`,
+    t.has_goal ? `${colorEmoji(t.color)} *Hoy* · ${dayLabel(s.info.today)}` : `📅 *Hoy* · ${dayLabel(s.info.today)}`,
     t.goal_cents > 0 ? `Gastado: *${S(t.spent_cents)}* de ${S(t.goal_cents)} (${t.pct} %)` : `Gastado: *${S(t.spent_cents)}*`,
-    t.goal_cents <= 0 ? 'Aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te digo cuánto te queda por día.' : t.left_cents >= 0 ? `Te quedan ${S(t.left_cents)} para hoy` : `Te pasaste por ${S(-t.left_cents)}`,
+    !t.has_goal ? 'Aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te digo cuánto te queda por día.' : t.goal_cents <= 0 ? 'Ya usaste todo tu presupuesto variable del mes: lo de hoy sale de más.' : t.left_cents >= 0 ? `Te quedan ${S(t.left_cents)} para hoy` : `Te pasaste por ${S(-t.left_cents)}`,
     s.streak_days > 1 ? `🔥 ${s.streak_days} días seguidos en verde` : ''
   ].filter(Boolean);
   const gastos = todayRows.filter((r) => r.type === 'gasto');

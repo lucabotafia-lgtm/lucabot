@@ -1,8 +1,9 @@
 "use client";
 
+import { fijarMoneda, leerMoneda } from "@/lib/moneda";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Sheet } from "./Sheet";
 import { NuevoGastoForm } from "./NuevoGastoForm";
 import { IS_DEMO } from "@/lib/api";
@@ -59,7 +60,19 @@ export function Shell({ children }: { children: ReactNode }) {
   const [nuevo, setNuevo] = useState(false);
   const [preg, setPreg] = useState<string | undefined>(undefined);
   const [off, setOff] = useState<string[]>([]);
-  useEffect(() => { apiNotif.config().then((c) => setOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
+  const [cur, setCur] = useState("PEN"); // al cambiar, se vuelve a dibujar la pantalla con el símbolo nuevo
+  useEffect(() => {
+    const g = leerMoneda();
+    if (g && fijarMoneda(g)) setCur(`${g.code}:${g.fx_usd}`);
+    const cargar = () => apiNotif.config().then((c) => {
+      setOff(c.settings.modules_off ?? []);
+      const m = c.currencies?.find((x) => x.code === c.user.currency);
+      if (m) { const n = { ...m, fx_usd: c.user.fx_usd ?? m.fx_usd }; if (fijarMoneda(n)) setCur(`${n.code}:${n.fx_usd}`); }
+    }).catch(() => undefined);
+    void cargar();
+    window.addEventListener("lb:moneda", cargar);
+    return () => window.removeEventListener("lb:moneda", cargar);
+  }, []);
   const sinShell = path.startsWith("/entrar") || path.startsWith("/bienvenida");
   if (sinShell) return <>{children}</>;
   const visible = (key?: string) => !key || (HAVE.has(key) && isModuleOn(off, key));
@@ -92,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <AsistenteBarra onOpen={(t) => { setPreg(t); setAsk(true); }} />
           <OjoImportes />
         </header>
-        {children}
+        <Fragment key={cur}>{children}</Fragment>
       </div>
 
       <nav className="tabbar" aria-label="Secciones" style={{ gridTemplateColumns: `repeat(${mobile.length}, 1fr)` }}>

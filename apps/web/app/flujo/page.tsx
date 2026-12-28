@@ -1,5 +1,6 @@
 "use client";
 
+import { moneda } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
@@ -98,21 +99,21 @@ function Flujo() {
 /** F22 · Cierre de hoy: arriba del todo en Hoy, con los mismos números del semáforo y "¿Cómo se calculó?" */
 function CierreHoyCard({ c }: { c: CierreHoy }) {
   const [open, setOpen] = useState(false);
-  const colorTxt = c.color === "verde" ? "var(--ok)" : c.color === "amarillo" ? "var(--warn-t)" : "var(--bad)";
+  const colorTxt = !c.has_goal ? "var(--fg)" : c.color === "verde" ? "var(--ok)" : c.color === "amarillo" ? "var(--warn-t)" : "var(--bad)";
   return (
     <>
-      <div className="card" style={{ borderLeft: `4px solid ${colorVar(c.color)}` }}>
+      <div className="card" style={{ borderLeft: `4px solid ${c.has_goal ? colorVar(c.color) : "var(--line)"}` }}>
         <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
           <span className="lbl">🌙 Cierre de hoy · {c.date_label}</span>
           <small className="muted">{String(c.hour).padStart(2, "0")}:00</small>
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: colorTxt }} className="tnum">{soles(c.spent_cents)} <small style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>de {soles(c.goal_cents)}</small></div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: colorTxt }} className="tnum">{soles(c.spent_cents)} <small style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{c.has_goal ? `de ${soles(c.goal_cents)}` : "gastados"}</small></div>
             <div style={{ fontSize: 12 }}>
               {c.avg_day_cents > 0 ? <>Tu promedio diario del mes: <b>{soles(c.avg_day_cents)}</b>. Hoy {c.vs_avg_pct === null ? "" : c.vs_avg_pct < 0 ? <>gastaste <b>{-c.vs_avg_pct} % menos</b>.</> : c.vs_avg_pct === 0 ? <>vas <b>igual</b>.</> : <>gastaste <b>{c.vs_avg_pct} % más</b>.</>}</> : "Primer día con gasto del mes: desde mañana comparo contra tu promedio."}
             </div>
-            <div style={{ fontSize: 12, marginTop: 2 }}>{semaforoEmoji(c.color)} Día en {c.color} · 🔥 racha {c.streak_days} {c.streak_days === 1 ? "día" : "días"} · 🐜 {c.hormiga.count} {c.hormiga.count === 1 ? "hormiga" : "hormigas"}{c.hormiga.count ? ` (${soles(c.hormiga.amount_cents)})` : ""}</div>
+            <div style={{ fontSize: 12, marginTop: 2 }}>{c.has_goal ? <>{semaforoEmoji(c.color)} Día en {c.color}</> : "Sin meta diaria"} · 🔥 racha {c.streak_days} {c.streak_days === 1 ? "día" : "días"} · 🐜 {c.hormiga.count} {c.hormiga.count === 1 ? "hormiga" : "hormigas"}{c.hormiga.count ? ` (${soles(c.hormiga.amount_cents)})` : ""}</div>
           </div>
           <div style={{ textAlign: "center" }}>
             <div style={{ display: "flex", gap: 5, justifyContent: "center" }} aria-label="Esta semana">
@@ -159,9 +160,9 @@ function VistaRapida({ f, period }: { f: Flow; period: Per }) {
 function Estado({ f, cmp }: { f: Flow; cmp: boolean }) {
   const p = f.prev;
   return (
-    <div className="card" style={{ borderLeft: `4px solid ${colorVar(f.status.color)}`, padding: "10px 14px" }}>
+    <div className="card" style={{ borderLeft: `4px solid ${f.totals.budget_cents > 0 ? colorVar(f.status.color) : "var(--line)"}`, padding: "10px 14px" }}>
       <div className="row" style={{ border: 0, padding: 0, flexWrap: "wrap" }}>
-        <span><b>{semaforoEmoji(f.status.color)} {f.status.title}</b><br /><small className="muted">{f.status.detail}</small></span>
+        <span><b>{f.totals.budget_cents > 0 ? semaforoEmoji(f.status.color) : "📊"} {f.status.title}</b><br /><small className="muted">{f.status.detail}</small></span>
         <div style={{ display: "flex", gap: 14, fontSize: 12 }}>
           <span><small className="muted">Entró</small><br /><b style={{ color: "var(--ok)" }}>+{soles(f.totals.income_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.income_cents)}</small></>}</span>
           <span><small className="muted">Salió</small><br /><b style={{ color: "var(--bad)" }}>−{soles(f.totals.expense_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.expense_to_date_cents)}</small></>}</span>
@@ -197,12 +198,12 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
     const color = pct >= 90 ? "rojo" : pct >= 70 ? "amarillo" : "verde";
     return (
       <div className="card">
-        <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">{etiquetaDia(hoy())}</span><span className={`chip ${chipClass(color)}`}>{soles(f.totals.expense_cents)} de {soles(f.totals.budget_cents)} · {pct} %</span></div>
+        <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">{etiquetaDia(hoy())}</span>{f.totals.budget_cents > 0 && <span className={`chip ${chipClass(color)}`}>{soles(f.totals.expense_cents)} de {soles(f.totals.budget_cents)} · {pct} %</span>}</div>
         <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-          <HalfRing pct={pct} width={140} color={ringVar(color)} />
+          {f.totals.budget_cents > 0 && <HalfRing pct={pct} width={140} color={ringVar(color)} />}
           <div style={{ flex: 1, minWidth: 180 }}>
             <div className="kpi" style={{ fontSize: 26 }}><CountUp value={f.totals.expense_cents} format={(v) => soles(v)} /></div>
-            <small className="muted">{f.totals.budget_cents - f.totals.expense_cents >= 0 ? `Te quedan ${soles(f.totals.budget_cents - f.totals.expense_cents)} para hoy sin tocar lo de mañana.` : `Te pasaste por ${soles(f.totals.expense_cents - f.totals.budget_cents)}; mañana la meta baja un poco.`}</small>
+            <small className="muted">{f.totals.budget_cents <= 0 ? "Sin meta diaria: arma tu presupuesto y aparece aquí." : f.totals.budget_cents - f.totals.expense_cents >= 0 ? `Te quedan ${soles(f.totals.budget_cents - f.totals.expense_cents)} para hoy sin tocar lo de mañana.` : `Te pasaste por ${soles(f.totals.expense_cents - f.totals.budget_cents)}; mañana la meta baja un poco.`}</small>
             {cmp && f.prev && <><br /><small className="muted">{f.prev.label}: {soles(f.prev.totals.expense_cents)}.</small></>}
           </div>
         </div>
@@ -226,8 +227,8 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
     return (
       <div className="card">
         <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Gasto por día · 7 días</span><b>{soles(total)}</b></div>
-        <Bars bars={bars} overlay={overlay} goalLabel={`meta diaria ${soles(f.series[0]?.budget_cents ?? 0)}`} legend={[{ color: "var(--teal)", text: "dentro de meta" }, { color: "var(--bad)", text: "pasado" }]} />
-        <small className="muted">Promedio {soles(Math.round(total / Math.max(1, f.series.length)))} al día · {f.series.filter((s) => s.expense_cents > s.budget_cents).length} día(s) en rojo{total < f.totals.budget_cents ? ` · ${soles(f.totals.budget_cents - total)} bajo lo previsto` : ""}.</small>
+        <Bars bars={bars} overlay={overlay} goalLabel={`meta diaria ${soles(f.series[0]?.budget_cents ?? 0)}`} legend={f.totals.budget_cents > 0 ? [{ color: "var(--teal)", text: "dentro de meta" }, { color: "var(--bad)", text: "pasado" }] : undefined} />
+        <small className="muted">Promedio {soles(Math.round(total / Math.max(1, f.series.length)))} al día {f.totals.budget_cents > 0 ? ` · ${f.series.filter((s) => s.expense_cents > s.budget_cents).length} día(s) en rojo` : ""}{total < f.totals.budget_cents ? ` · ${soles(f.totals.budget_cents - total)} bajo lo previsto` : ""}.</small>
       </div>
     );
   }
@@ -245,7 +246,7 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
     const hastaHoy = today || f.series.length;
     return (
       <div className="card">
-        <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Gasto por semana · {f.label}</span><b>{soles(f.totals.expense_cents)} de {soles(f.totals.budget_cents)}</b></div>
+        <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Gasto por semana · {f.label}</span><b>{soles(f.totals.expense_cents)}{f.totals.budget_cents > 0 ? ` de ${soles(f.totals.budget_cents)}` : ""}</b></div>
         <Bars bars={semanas.bars} overlay={overlay} goalLabel="presupuesto de la semana" legend={[{ color: "var(--teal)", text: "gasto" }]} />
         <div style={{ overflowX: "auto", marginTop: 6 }}>
           <table className="mt" style={{ fontSize: 11, width: "100%" }}>
@@ -258,7 +259,7 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
           </table>
         </div>
         <div className="row" style={{ border: 0, padding: "8px 0 0", fontSize: 12 }}>
-          <span>Acumulado al día {hastaHoy}: <b>{soles(acumPts[hastaHoy - 1] ?? 0)}</b> <small className="muted">· presupuesto acumulado {soles(Math.round(diario * hastaHoy))}</small></span>
+          <span>Acumulado al día {hastaHoy}: <b>{soles(acumPts[hastaHoy - 1] ?? 0)}</b> {diario > 0 && <small className="muted">· presupuesto acumulado {soles(Math.round(diario * hastaHoy))}</small>}</span>
           {f.forecast_expense_cents !== undefined && <small className="muted">a este ritmo cierras en <b>{soles(f.forecast_expense_cents)}</b></small>}
         </div>
         {real.length > 0 && (
@@ -401,8 +402,8 @@ function Hormiga({ f, period }: { f: Flow; period: Per }) {
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🐜 Hormiga</span>{f.hormiga.count > 0 && <span className="chip c-warn">{soles(f.hormiga.amount_cents)}</span>}</div>
-      {f.hormiga.count === 0 ? <small className="muted">Sin gastos chicos {t}. Hormiga = gastos menores de S/. 15.</small> : (
-        <small className="muted">{f.hormiga.count} {f.hormiga.count === 1 ? "gasto menor" : "gastos menores"} de S/. 15 {t}. {period === "mes" ? `Al año serían ≈ ${num(f.hormiga.amount_cents * 12)}.` : "Suman más de lo que parece."}</small>
+      {f.hormiga.count === 0 ? <small className="muted">Sin gastos chicos {t}. Hormiga = gastos menores de {soles(moneda().hormiga_cents)}.</small> : (
+        <small className="muted">{f.hormiga.count} {f.hormiga.count === 1 ? "gasto menor" : "gastos menores"} de {soles(moneda().hormiga_cents)} {t}. {period === "mes" ? `Al año serían ≈ ${num(f.hormiga.amount_cents * 12)}.` : "Suman más de lo que parece."}</small>
       )}
     </div>
   );

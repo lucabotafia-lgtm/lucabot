@@ -288,7 +288,7 @@ function TuAnio({ year, pc }: { year: string; pc: boolean }) {
   if (q.error) return <ErrorCard msg={q.error} retry={q.refetch} />;
   if (!a) return <SkCard lines={6} tall />;
   if (!a.ready) return <Empty emoji="🎁" title={`Tu ${year} se arma con tus movimientos`} example="Con el primer mes registrado ya aparecen los 9 números del año y las tarjetas para compartir." />;
-  const mask = (v: string) => (ocultar ? v.replace(/S\/\.\s?[\d,.]+/g, "S/. ••••") : v);
+  const mask = (v: string) => (ocultar ? v.replace(/(S\/\.|US\$|\$|€|₲|Bs)\s?[\d,.]+/g, "$1 ••••") : v);
   const compartir = () => {
     const txt = [`Mi ${a.year} con LucaBot`, ...a.kpis.map((k) => `${k.title}: ${mask(k.value)} (${k.detail})`)].join("\n");
     window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");

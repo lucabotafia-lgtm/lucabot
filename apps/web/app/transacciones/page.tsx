@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -127,7 +128,7 @@ function Transacciones() {
       {porConfirmar.data && porConfirmar.data.count > 0 && (
         <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--warn)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}><b>🎙️ Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
-          <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace("S/. ", "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
+          <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace(`${sym()} `, "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8, marginTop: 8 }}>
             {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return n > 0 ? <button className="btn sm" onClick={confirmarTodos}>{n === 1 ? "Confirmar 1" : `Confirmar los ${n}`}</button> : <button className="btn sm ghost" onClick={() => setVerPend("por_confirmar")}>Revisar uno por uno</button>; })()}
             {(porConfirmar.data.items.some((t) => t.amount_cents > 0)) && <button className="btn sm ghost" onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>{verPend === "por_confirmar" ? "Ocultar" : "Revisar"}</button>}
@@ -145,7 +146,7 @@ function Transacciones() {
           <div className="row" style={{ border: 0, padding: 0 }}><b>📥 Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
           <small className="muted">Ya cuentan en tu Libre para gastar y en Flujo como "Sin clasificar". Tócalos para ordenarlos; el domingo LucaBot te los recuerda.</small>
           <div className="chips" style={{ marginTop: 6 }}>
-            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant} {soles(t.amount_cents).replace("S/. ", "")}</button>)}
+            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant} {soles(t.amount_cents).replace(`${sym()} `, "")}</button>)}
           </div>
         </div>
       )}

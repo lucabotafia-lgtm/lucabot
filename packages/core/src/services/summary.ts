@@ -139,8 +139,9 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   const curve = libreCurve(libre_month_start, variable_by_day, dayIdx);
   const rate = ritmoPorDia(variable, dayIdx);
   const curve_forecast = libreForecast(libre_cents, rate, dayIdx, dim);
-  const reds = redDays(budget_variable, variable_by_day, dayIdx, dim, user.income_variable);
-  const colors = dayColors(budget_variable, variable_by_day, dayIdx, dim, user.income_variable);
+  const conMeta = budget_variable > 0; // sin presupuesto variable no hay días buenos ni malos
+  const reds = !conMeta ? [] : redDays(budget_variable, variable_by_day, dayIdx, dim, user.income_variable);
+  const colors = !conMeta ? [] : dayColors(budget_variable, variable_by_day, dayIdx, dim, user.income_variable);
 
   // Hoy
   const spentToday = info.days_left > 0 ? variable_by_day[dayIdx - 1] : 0;
@@ -168,7 +169,7 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     variable_by_day, expense_by_day, income_by_day, spent_by_category, spent_by_account,
     commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending, goal_commitments: goalComm.items,
     libre_cents, libre_per_day_cents: per_day_cents, libre_month_start_cents: libre_month_start, libre_used_pct,
-    curve, curve_forecast, red_days: reds, day_colors: colors, streak_days: budget_total > 0 || today.goal_cents > 0 ? streak(colors) : 0, today, status, // sin presupuesto no hay nada que cumplir: no hay racha
+    curve, curve_forecast, red_days: reds, day_colors: colors, streak_days: streak(colors), today, status, // sin presupuesto no hay nada que cumplir: no hay racha
     pending: { ...pendingCounts, total: pendingCounts.por_confirmar + pendingCounts.por_clasificar },
     card_payment
   };

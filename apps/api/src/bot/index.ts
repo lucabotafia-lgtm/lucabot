@@ -5,13 +5,14 @@ import {
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
+  findUserById, entrada, salida, runHome,
   createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, cardDueByAccount, dayLabel, monthInfo,
   getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase, getAsistentePermisosExplicitos, monthLabel,
   getDiscreet, maskAmounts, maskDigits, markEditedFromWhatsapp, cardsView, cardInterestEstimate, cardTea, listCommitments, subscriptionsView, upcomingPaymentsView, upcomingPayments, reporteHormiga, reporteRegla, repRange, listSuggestions, greeting, addMonths, monthOf
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
 import { NOVEDADES } from './novedades.js';
-import type { Env } from '../env.js';
+import { usdRate, type Env } from '../env.js';
 import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types.js';
 import { optionsOf } from '../wa/types.js';
 import { cut } from '../wa/transports.js';
@@ -164,6 +165,13 @@ export class Bot {
       const first = await startOnboarding(db, user, { webUrl: this.webOnboardingUrl() });
       return this.send(msg.phone, user.id, first);
     }
+    if (msg.text) msg = { ...msg, text: entrada(msg.text, user) };
+    const u = user;
+    return runHome(u, () => this.turn(msg, u));
+  }
+
+  private async turn(msg: IncomingMessage, user: UserRow): Promise<void> {
+    const { db, log } = this.d;
     const onboarding = await pendingOnboarding(db, user.id);
     if (onboarding) {
       const out = await advanceOnboarding(db, user, onboarding, { text: msg.text, buttonId: msg.button?.id, webUrl: this.webOnboardingUrl() }, this.now());
@@ -397,7 +405,7 @@ export class Bot {
   private async prepare(ctx: Ctx, item: Item, source: Prepared['source']): Promise<Prepared> {
     const amount_cents = item.amount !== null ? toCents(item.amount) : 0;
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
-    const fx_rate = currency === 'USD' ? this.d.env.FX_USD_PEN : null;
+    const fx_rate = currency === 'USD' ? usdRate(ctx.user, this.d.env) : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
     const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
@@ -1141,6 +1149,8 @@ export class Bot {
   }
 
   async send(phone: string, userId: string | null, msg: OutMessage): Promise<void> {
+    const owner = userId ? await findUserById(this.d.db, userId).catch(() => null) : null;
+    if (owner && owner.currency !== 'PEN') msg = { ...msg, text: salida(msg.text, owner), ...(msg.buttons ? { buttons: msg.buttons.map((b) => ({ ...b, title: salida(b.title, owner) })) } : {}), ...(msg.list ? { list: { ...msg.list, rows: msg.list.rows.map((r) => ({ ...r, title: salida(r.title, owner), ...(r.description ? { description: salida(r.description, owner) } : {}) })) } } : {}) };
     if (msg.buttons && msg.buttons.length > MAX_BUTTONS) msg.buttons = msg.buttons.slice(0, MAX_BUTTONS);
     // Límites de Meta en títulos y filas, contando puntos de código: un `, 20)` aguas arriba puede dejar medio emoji de un nombre de cuenta o persona
     if (msg.buttons) msg.buttons = msg.buttons.map((b) => ({ ...b, title: cut(b.title, 20) }));

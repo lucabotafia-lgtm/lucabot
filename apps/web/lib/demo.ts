@@ -252,7 +252,7 @@ export function demoHome(): Home {
       curve, curve_forecast: fc, red_days: [3, 8, 11],
     },
     today: {
-      spent_cents: spentToday, goal_cents: goal, pct: pctToday, color: colorPct(pctToday), left_cents: goal - spentToday,
+      spent_cents: spentToday, goal_cents: goal, has_goal: true, pct: pctToday, color: colorPct(pctToday), left_cents: goal - spentToday,
       streak_days: 6,
       week: [
         { weekday: "L", color: "verde", is_today: false },

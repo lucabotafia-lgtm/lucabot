@@ -1,7 +1,8 @@
 // Frente home · "Foto del recibo" desde la web (A.5 #9): usa el mismo lector del bot (Gemini visión + categorizador por reglas).
 // Sin Gemini, el movimiento queda Por confirmar con S/ 0 y nota "Foto de voucher (pendiente de leer)", igual que por WhatsApp.
 import type { FastifyInstance } from 'fastify';
-import { categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
+import { entrada, categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
+import { usdRate } from '../env.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import { categorize, pickAccount, withCaption } from '../bot/categorize.js';
 import { stripSymbols } from '../bot/rules-parser.js';
@@ -31,13 +32,14 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   if (!gemini) return pendiente(input.caption ? `Foto: ${input.caption}` : 'Foto de voucher (pendiente de leer)', 'Guardé la foto como Por confirmar. Ponle monto y categoría para que entre a tu mes.');
 
   const context = { categories: idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c)).map((c) => idx.label(c.id)), accounts: accounts.map((a) => a.name), today };
+  if (input.caption) input = { ...input, caption: entrada(input.caption, user) };
   const u = await gemini.understand({ text: input.caption ?? undefined, image: { data: input.data, mime: input.mime } }, context);
   const item = u?.intent === 'registrar' ? withCaption(u.items, input.caption).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
   if (!item) return pendiente(input.caption ? `Foto: ${input.caption}` : 'Foto de voucher (no se pudo leer)', 'No logré leer el voucher. Lo dejé Por confirmar: ponle el monto y el comercio.');
 
   const amount_cents = toCents(item.amount!);
   const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
-  const fx_rate = currency === 'USD' ? app.env.FX_USD_PEN : null;
+  const fx_rate = currency === 'USD' ? usdRate(user, app.env) : null;
   const card = !input.account_id && item.card_label && item.type === 'gasto' ? await resolveCard(db, user.id, item.card_label, accounts).catch(() => null) : null;
   const account = (input.account_id ? accounts.find((a) => a.id === input.account_id) : null) ?? (card?.status === 'ok' ? card.account : card?.provisional ?? null) ?? (item.type === 'transferencia' ? null : pickAccount(item, accounts));
   const cat = item.type === 'transferencia' ? { category: null } : categorize(item, idx, rules);

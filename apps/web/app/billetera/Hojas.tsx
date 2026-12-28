@@ -1,11 +1,12 @@
 "use client";
 // Hojas de Mi billetera: editar una cuenta y + Agregar (a mano o con una captura de la app del banco).
+import { moneda, sym, symDe } from "@/lib/moneda";
 import { useEffect, useRef, useState } from "react";
 import { apiCuentas, type CatalogoItem, type Cuenta } from "@/lib/api.cuentas";
 import { apiBilletera, type Leida } from "@/lib/api.billetera";
 import { api } from "@/lib/api";
 import { reducirImagen } from "@/lib/api.home";
-import { dolares, soles } from "@/lib/format";
+import { capitalizar, dolares, soles } from "@/lib/format";
 import type { Account } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
@@ -101,7 +102,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
       {accion === "saldo" && (
         <>
           <div className="hint" style={{ marginBottom: 8 }}>{credito ? "¿Cuánto debes en total hoy, con cuotas incluidas?" : "¿Cuánto tienes ahí ahora mismo?"} LucaBot ajusta el saldo sin tocar tus movimientos.{a.linked_name ? ` Como está ligada, el ajuste cae en ${a.linked_name}.` : ""}{chanchitos.length ? ` Pon el saldo sin contar ${chanchitos.map((x) => `🐷 ${x.name} (${soles(x.balance_cents)})`).join(" ni ")}.` : ""}</div>
-          <label className="lbl" style={{ display: "block" }}>{credito ? "Deuda" : "Saldo"} ({a.currency === "USD" ? "US$" : "S/."})</label>
+          <label className="lbl" style={{ display: "block" }}>{credito ? "Deuda" : "Saldo"} ({symDe(a.currency)})</label>
           <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={() => run({ balance_cents: nuevoSaldo }, `✅ ${a.name}: ${credito ? "debes " : ""}${plata(Math.abs(nuevoSaldo) === nuevoSaldo || credito ? Math.abs(nuevoSaldo) : nuevoSaldo, a.currency)}`)} disabled={busy}>{busy ? "Guardando…" : "Guardar saldo"}</button>
@@ -112,7 +113,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
           <p className="hint" style={{ marginTop: 0 }}>LucaBot solo lo anota: no mueve nada en tu banco. {a.name} tiene {soles(a.balance_cents)}; lo que apartes baja de tu disponible.</p>
           <label className="lbl" style={{ display: "block" }}>Nombre</label>
           <input className="field" value={apodo} onChange={(e) => setApodo(e.target.value)} maxLength={60} />
-          <label className="lbl" style={{ display: "block", marginTop: 10 }}>¿Cuánto apartas? (S/.)</label>
+          <label className="lbl" style={{ display: "block", marginTop: 10 }}>¿Cuánto apartas? ({sym()})</label>
           <input className="field" inputMode="decimal" value={parte} onChange={(e) => setParte(e.target.value)} placeholder="0" />
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={() => void hacer(() => apiCuentas.crearChanchito(a.id, { name: apodo.trim(), amount_cents: aNum(parte) }), `🐷 ${apodo.trim()}: ${soles(aNum(parte))} apartados`)} disabled={busy || apodo.trim().length < 2 || aNum(parte) <= 0}>Apartar</button>
@@ -121,7 +122,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
       {accion === "mover" && madreChan && (
         <>
           <p className="hint" style={{ marginTop: 0 }}>{a.name} tiene {soles(a.balance_cents)} y {madreChan.name}, {soles(madreChan.balance_cents)}. LucaBot solo lo anota.</p>
-          <label className="lbl" style={{ display: "block" }}>Monto (S/.)</label>
+          <label className="lbl" style={{ display: "block" }}>Monto ({sym()})</label>
           <input className="field" inputMode="decimal" value={parte} onChange={(e) => setParte(e.target.value)} placeholder="0" />
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
@@ -265,7 +266,7 @@ function FormAMano({ que, bank, all, onDone }: { que: Que; bank: string | null; 
             <>
               <label className="lbl" style={{ display: "block", marginTop: 10 }}>¿Qué cuenta es?</label>
               <div className="seg" role="radiogroup">
-                {([["soles", "Soles"], ["dolares", "Dólares"], ["cts", "CTS"]] as const).map(([k, t]) => <button key={k} role="radio" aria-checked={clase === k} aria-pressed={clase === k} onClick={() => setClase(k)}>{t}</button>)}
+                {([["soles", capitalizar(moneda().plural)], ["dolares", "Dólares"], ["cts", "CTS"]] as const).filter(([k]) => (k === "dolares" ? moneda().code !== "USD" : k === "cts" ? moneda().code === "PEN" : true)).map(([k, t]) => <button key={k} role="radio" aria-checked={clase === k} aria-pressed={clase === k} onClick={() => setClase(k)}>{t}</button>)}
               </div>
               {clase !== "soles" && <p className="hint">Se ve en tu billetera, pero no suma a tu disponible.</p>}
             </>
@@ -281,7 +282,7 @@ function FormAMano({ que, bank, all, onDone }: { que: Que; bank: string | null; 
           )}
           {!madre && (
             <>
-              <label className="lbl" style={{ display: "block", marginTop: 10 }}>{tipoFinal === "credito" ? "Lo que debes hoy (S/.)" : `Saldo de hoy (${usd ? "US$" : "S/."})`}</label>
+              <label className="lbl" style={{ display: "block", marginTop: 10 }}>{tipoFinal === "credito" ? `Lo que debes hoy (${sym()})` : `Saldo de hoy (${usd ? "US$" : sym()})`}</label>
               <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" />
             </>
           )}
@@ -371,7 +372,7 @@ function Revisar({ leido, all, onCancel, onDone }: { leido: { bank: string | nul
             {abierta === n && (
               <div style={{ paddingBottom: 12, display: "grid", gap: 8, gridTemplateColumns: "1fr 1fr" }}>
                 <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Nombre</span><input className="field" value={i.name} maxLength={48} onChange={(e) => set(n, { name: e.target.value })} /></label>
-                <label><span className="lbl">{i.type === "credito" ? "Debes" : "Saldo"} ({i.currency === "USD" ? "US$" : "S/."})</span><input className="field" inputMode="decimal" value={i.txt} onChange={(e) => set(n, { txt: e.target.value })} /></label>
+                <label><span className="lbl">{i.type === "credito" ? "Debes" : "Saldo"} ({symDe(i.currency)})</span><input className="field" inputMode="decimal" value={i.txt} onChange={(e) => set(n, { txt: e.target.value })} /></label>
                 <label><span className="lbl">Tipo</span><select className="field" value={i.type} onChange={(e) => set(n, { type: e.target.value as Leida["type"], ...((e.target.value === "credito") !== (i.type === "credito") ? { account_id: null } : {}) })}>{(Object.keys(CLASE) as Leida["type"][]).map((k) => <option key={k} value={k}>{CLASE[k]}</option>)}</select></label>
               </div>
             )}

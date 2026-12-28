@@ -6,12 +6,13 @@ import { upsertSuggestion, listSuggestions, type AdvisorSuggestion } from '../db
 import { portafolio } from './inversiones.js';
 import type { UserRow } from '../types.js';
 import { formatMoney } from '../money.js';
-import { color } from '../calc.js';
+import { color, hormigaMax } from '../calc.js';
+import { home } from '../moneda.js';
 import { monthSummary, budgetItems, type MonthSummary } from './summary.js';
 import { addMonths, monthLabel, monthInfo } from '../dates.js';
 import { monthTotals } from '../db/reportes.js';
 import type { Simulation } from './simulacion.js';
-import { reporteHormiga, HORMIGA_UMBRAL_CENTS } from './reportes.js';
+import { reporteHormiga } from './reportes.js';
 import { contextoSimulacion, type SimContext } from './simulacion.js';
 
 const S = (c: number) => formatMoney(c, { compact: true });
@@ -46,8 +47,8 @@ export async function contextoAsesor(db: Db, user: UserRow, now = new Date()): P
 
 /** Instrucción del sistema para el Asesor */
 export function asesorSystemPrompt(contexto: string, today: string): string {
-  return `Eres el Asesor IA de LucaBot, coach de finanzas personales para Perú (soles, S/.). Hoy es ${today}.
-Hablas en español peruano, de tú, directo y corto (máximo 120 palabras), sin anglicismos ni listas largas. Usas SOLO los números del contexto; si falta un dato, lo dices y no lo inventas.
+  return `Eres el Asesor IA de LucaBot, coach de finanzas personales para ${home().code === 'PEN' ? 'Perú (soles, S/.)' : `Latinoamérica (su moneda: ${home().name}, ${home().symbol})`}. Hoy es ${today}.
+Hablas en español${home().code === 'PEN' ? ' peruano' : ' neutro'}, de tú, directo y corto (máximo 120 palabras), sin anglicismos ni listas largas. Usas SOLO los números del contexto; si falta un dato, lo dices y no lo inventas.
 No das consejos de inversión específicos ni prometes rendimientos. No juzgas: muestras qué pasa con los números y propones un paso concreto.
 Si preguntan si les alcanza algo, respondes con el impacto en el Libre, el fondo de emergencia y las metas, y recuerdas que la simulación completa está en "¿Me alcanza?".
 Contexto del usuario (privado, solo de esta persona):
@@ -81,7 +82,7 @@ export async function generarSugerencias(db: Db, user: UserRow, now = new Date()
       rule_key: 'hormiga_alta',
       title: `🐜 Hormiga de ${h.label}: ${S(h.total_cents)} en ${h.count} gastos chicos`,
       body: `Es el ${h.pct_of_expense} % de lo que gastaste. ${top ? `${top.name} pesa ${top.pct} %: si cortas la mitad, ahorras ≈ ${S(Math.round(top.amount_cents / 2))} al mes.` : ''}`,
-      how_calculated: `Suma de gastos de ${S(HORMIGA_UMBRAL_CENTS)} o menos del mes = ${S(h.total_cents)} (${h.count} movimientos) ÷ gasto total ${S(h.all_expense_cents)} = ${h.pct_of_expense} %. Se sugiere desde 5 gastos y S/. 200 o 15 % del gasto variable.`,
+      how_calculated: `Suma de gastos de ${S(hormigaMax())} o menos del mes = ${S(h.total_cents)} (${h.count} movimientos) ÷ gasto total ${S(h.all_expense_cents)} = ${h.pct_of_expense} %. Se sugiere desde 5 gastos y S/. 200 o 15 % del gasto variable.`,
       data: { total_cents: h.total_cents, count: h.count, pct: h.pct_of_expense }
     });
   }

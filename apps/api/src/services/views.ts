@@ -69,6 +69,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
     today: {
       spent_cents: s.today.spent_cents,
       goal_cents: s.today.goal_cents,
+      has_goal: s.today.has_goal,
       pct: s.today.pct,
       color: s.today.color,
       left_cents: s.today.left_cents,
@@ -337,15 +338,15 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
         date: today,
         date_label: `${DIA_NOMBRE[weekdayOf(today)]} ${dayOfMonth(today)}`,
         hour: user.day_close_hour ?? 21,
-        spent_cents: s.today.spent_cents, goal_cents: s.today.goal_cents, pct: s.today.pct, color: s.today.color, left_cents: s.today.left_cents,
+        spent_cents: s.today.spent_cents, has_goal: s.today.has_goal, goal_cents: s.today.goal_cents, pct: s.today.pct, color: s.today.color, left_cents: s.today.left_cents,
         avg_day_cents: avg, vs_avg_pct, streak_days: s.streak_days,
         hormiga: { count: hoyHormiga.length, amount_cents: hoyHormiga.reduce((t, r) => t + r.amount_home_cents, 0) },
         week: weekColors(s).map(({ weekday, color: c, is_today }) => ({ weekday, color: c, is_today })),
         how: [
           ['Gastado hoy', `${formatMoney(s.today.spent_cents, { compact: true })} · ${movs.length} ${movs.length === 1 ? 'movimiento' : 'movimientos'}${movs.length ? ` (${movs.slice(0, 3).map((m) => `${m.label} ${Math.round(m.amount_cents / 100)}`).join(', ')}${movs.length > 3 ? '…' : ''})` : ''}`],
-          ['Tope del día', `${formatMoney(s.today.goal_cents, { compact: true })} = presupuesto variable que queda ÷ ${Math.max(1, s.info.days_left)} días restantes`],
+          ...(!s.today.has_goal ? [['Tope del día', 'sin presupuesto variable: ponlo en Presupuestos y aparece tu meta']] : [['Tope del día', `${formatMoney(s.today.goal_cents, { compact: true })} = presupuesto variable que queda ÷ ${Math.max(1, s.info.days_left)} días restantes`]]),
           ['Promedio diario del mes', dayIdx > 1 ? `${formatMoney(avg, { compact: true })} = ${formatMoney(before, { compact: true })} gastados ÷ ${dayIdx - 1} días` : 'primer día del mes: todavía no hay promedio'],
-          ['Color', `${Math.round(s.today.spent_cents / 100)} ÷ ${Math.round(s.today.goal_cents / 100)} = ${s.today.pct} % → ${s.today.color} (${user.income_variable ? 'verde hasta 59 %' : 'verde hasta 69 %'})`],
+          ...(!s.today.has_goal ? [] : [['Color', `${Math.round(s.today.spent_cents / 100)} ÷ ${Math.round(s.today.goal_cents / 100)} = ${s.today.pct} % → ${s.today.color} (${user.income_variable ? 'verde hasta 59 %' : 'verde hasta 69 %'})`]]),
           ['Racha', s.streak_days > 0 ? `${s.streak_days} ${s.streak_days === 1 ? 'día seguido' : 'días seguidos'} en verde` : 'sin racha: hoy puede empezar una']
         ]
       };

@@ -1,5 +1,6 @@
 "use client";
 
+import { moneda, sym } from "@/lib/moneda";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, hoy } from "@/lib/api";
 import { apiHome, reducirImagen } from "@/lib/api.home";
@@ -10,7 +11,8 @@ import { Sk, chipClass, colorVar } from "./ui";
 import { BankBadge } from "./BankBadge";
 
 /** Tasas de referencia (K1.2): el usuario puede poner la que le cobró su banco; se guarda por movimiento en fx_rate. */
-const FX_REF: Record<"USD" | "EUR", number> = { USD: 3.78, EUR: 4.1 };
+/** Referencia: el dólar de tu configuración; el euro, a 1.067 dólares (28/12/2026) */
+const fxRef = (c: "USD" | "EUR") => Math.round(moneda().fx_usd * (c === "EUR" ? 1.067 : 1) * 100) / 100;
 type Cur = "PEN" | "USD" | "EUR";
 const CUOTAS = [0, 3, 6, 12, 24];
 
@@ -41,7 +43,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const [tab, setTab] = useState<TxType>(initialType);
   const [monto, setMonto] = useState("");
   const [cur, setCur] = useState<Cur>("PEN");
-  const [fx, setFx] = useState<string>(String(FX_REF.USD));
+  const [fx, setFx] = useState<string>(String(fxRef("USD")));
   const [fxEdit, setFxEdit] = useState(false);
   const [cuotas, setCuotas] = useState(0);
   const [foto, setFoto] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
@@ -79,7 +81,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const catEfectiva = catTouched ? catId : (sugerida?.id ?? catId);
   const catObj = catsKind.find((c) => c.id === catEfectiva);
   const cents = Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100);
-  const fxNum = cur === "PEN" ? 1 : parseFloat(fx.replace(",", ".")) || FX_REF[cur];
+  const fxNum = cur === "PEN" ? 1 : parseFloat(fx.replace(",", ".")) || fxRef(cur);
   const centsHome = cur === "PEN" ? cents : Math.round(cents * fxNum);
 
   const impacto = useMemo(() => {
@@ -114,7 +116,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
     rec.onresult = (e) => {
       const t = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
       // "café doce con yape" no trae número; "café 12" sí: el último número es el monto
-      const m = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:soles|sol|s\/\.?)?\s*$/i) ?? t.match(/(\d+(?:[.,]\d{1,2})?)/);
+      const m = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:soles|sol|s\/\.?|pesos?|bolivianos?|euros?|guaran[ií](?:es)?)?\s*$/i) ?? t.match(/(\d+(?:[.,]\d{1,2})?)/);
       if (m) { setMonto((m[1] ?? "").replace(",", ".")); setDesc(t.replace(m[0], "").replace(/\s+(con|en|por)\s*$/i, "").trim()); }
       else setDesc(t);
     };
@@ -175,7 +177,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
       <div style={{ textAlign: "center", padding: compact ? "6px 0 4px" : "12px 0 6px" }}>
         <label className="lbl" htmlFor="monto">Monto</label>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 8 }}>
-          <span className="kpi" style={{ fontSize: 22, color: "var(--muted)" }}>{cur === "PEN" ? "S/." : cur === "USD" ? "US$" : "€"}</span>
+          <span className="kpi" style={{ fontSize: 22, color: "var(--muted)" }}>{cur === "PEN" ? sym() : cur === "USD" ? "US$" : "€"}</span>
           <input
             id="monto" inputMode="decimal" autoComplete="off" placeholder="0" value={monto}
             onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))}
@@ -184,7 +186,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           />
         </div>
         <div className="chips" style={{ justifyContent: "center", marginTop: 8 }}>
-          {(["PEN", "USD", "EUR"] as const).map((c) => <button key={c} aria-pressed={cur === c} onClick={() => { setCur(c); if (c !== "PEN") setFx(String(FX_REF[c])); setFxEdit(false); }}>{c === "PEN" ? "S/. PEN" : c === "USD" ? "US$ USD" : "€ EUR"}</button>)}
+          {(["PEN", "USD", "EUR"] as const).filter((c) => c === "PEN" || c !== moneda().code).map((c) => <button key={c} aria-pressed={cur === c} onClick={() => { setCur(c); if (c !== "PEN") setFx(String(fxRef(c))); setFxEdit(false); }}>{c === "PEN" ? `${sym()} ${moneda().code}` : c === "USD" ? "US$ USD" : "€ EUR"}</button>)}
           <label className="chip c-line" style={{ cursor: "pointer", minHeight: 32 }}>
             📅 {fecha === isoLocal(hoy()).slice(0, 10) ? "Hoy" : fechaLarga(fecha)} ▾
             <input type="date" value={fecha} max={isoLocal(hoy()).slice(0, 10)} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha" style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
@@ -197,8 +199,8 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
             <span>Tipo de cambio</span>
             {fxEdit ? (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>S/. <input className="field" inputMode="decimal" aria-label="Tipo de cambio" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 80, minHeight: 32, padding: "4px 8px" }} /> <button className="btn sm ghost" onClick={() => setFxEdit(false)}>Listo</button></span>
-            ) : <b>S/. {fxNum.toFixed(2)} por {cur === "USD" ? "dólar" : "euro"} <button className="link" style={{ background: "none", border: 0, padding: 0, fontSize: 12 }} onClick={() => setFxEdit(true)}>✏️ editar</button></b>}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{sym()} <input className="field" inputMode="decimal" aria-label="Tipo de cambio" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 80, minHeight: 32, padding: "4px 8px" }} /> <button className="btn sm ghost" onClick={() => setFxEdit(false)}>Listo</button></span>
+            ) : <b>{sym()} {fxNum.toFixed(2)} por {cur === "USD" ? "dólar" : "euro"} <button className="link" style={{ background: "none", border: 0, padding: 0, fontSize: 12 }} onClick={() => setFxEdit(true)}>✏️ editar</button></b>}
           </div>
           <small className="muted">Tasa de referencia. Si tu banco te cobró otra, tócala y pon la tuya: se guarda con este movimiento.</small>
           {cents > 0 && <div className="row" style={{ border: 0, padding: "4px 0 0" }}><span>Se guarda como</span><b>{cur === "USD" ? "US$" : "€"} {(cents / 100).toFixed(2)} · {soles(centsHome)}</b></div>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, hoy } from "@/lib/api";
@@ -172,7 +173,7 @@ function LibreCard({ h }: { h: Home }) {
           note={`el ${m.days_in_month}: ${num(Math.round((m.curve_forecast.at(-1)?.libre_cents ?? 0) / 100) * 100)} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
       </Link>
       <Link href="/flujo?p=mes" className="row" style={{ borderTop: "1px solid var(--line)", borderBottom: 0, padding: "8px 0 0", marginTop: 6 }}>
-        <span><b>{semaforoEmoji(m.status.color)} {m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>
+        <span><b>{m.budget_total_cents > 0 ? semaforoEmoji(m.status.color) : "📊"} {m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>
         <span className="link">Flujo ›</span>
       </Link>
     </div>
@@ -189,13 +190,13 @@ function HoyCard({ h }: { h: Home }) {
       </div>
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="kpi" style={{ fontSize: 24 }}><CountUp value={t.spent_cents} format={(v) => soles(v)} /> <small style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", fontFamily: "var(--body)" }}>de {soles(t.goal_cents)}</small></div>
+          <div className="kpi" style={{ fontSize: 24 }}><CountUp value={t.spent_cents} format={(v) => soles(v)} /> <small style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", fontFamily: "var(--body)" }}>{t.has_goal ? `de ${soles(t.goal_cents)}` : "gastados"}</small></div>
           <div style={{ margin: "4px 0" }}>
-            <span className={`chip ${chipClass(t.color)}`}>{semaforoEmoji(t.color)} {t.color === "verde" ? "dentro de meta" : t.color === "amarillo" ? "cerca de la meta" : "pasado de la meta"}</span>
+            {!t.has_goal ? <span className="chip c-line">sin meta diaria</span> : <span className={`chip ${chipClass(t.color)}`}>{semaforoEmoji(t.color)} {t.color === "verde" ? "dentro de meta" : t.color === "amarillo" ? "cerca de la meta" : "pasado de la meta"}</span>}
           </div>
-          <small className="muted">{t.left_cents >= 0 ? `quedan ${soles(t.left_cents)} hoy` : `te pasaste por ${soles(-t.left_cents)}`}</small>
+          <small className="muted">{!t.has_goal ? "Arma tu presupuesto y te digo cuánto puedes gastar al día" : t.left_cents >= 0 ? `quedan ${soles(t.left_cents)} hoy` : `te pasaste por ${soles(-t.left_cents)}`}</small>
         </div>
-        <div style={{ flex: "none" }}><HalfRing pct={t.pct} width={112} color={ringVar(t.color)} label={`${t.pct} % de la meta de hoy`} /></div>
+        <div style={{ flex: "none" }} hidden={!t.has_goal}><HalfRing pct={t.pct} width={112} color={ringVar(t.color)} label={`${t.pct} % de la meta de hoy`} /></div>
       </div>
       <div className="row" style={{ border: 0, borderTop: "1px solid var(--line)", padding: "8px 0 0", marginTop: 6 }}>
         <small><b>🔥 {t.streak_days} {t.streak_days === 1 ? "día" : "días"}</b> en verde</small>
@@ -283,7 +284,7 @@ function CompromisosCard({ h }: { h: Home }) {
         <Link href="/calendario" className="link">ver todos ›</Link>
       </div>
       {h.commitments.length === 0 ? (
-        <Empty emoji="🧾" title="Sin compromisos este mes" example="Ej.: Alquiler S/. 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre." action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
+        <Empty emoji="🧾" title="Sin compromisos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre.`} action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
           <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{k.paid ? <small className="muted"> · pagado</small> : null}</span>

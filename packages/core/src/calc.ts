@@ -1,4 +1,5 @@
 // Cálculos puros del coach (sin base de datos). Todo en centavos.
+import { home } from './moneda.js';
 import { createHash } from 'node:crypto';
 import type { Color, MonthStatus, Nature } from './types.js';
 import { formatNumber } from './money.js';
@@ -44,6 +45,8 @@ export interface HoyResult {
   left_cents: number;
   pct: number;
   color: Color;
+  /** false = no hay presupuesto variable: no hay meta que cumplir (distinto de meta 0 por haberlo gastado todo) */
+  has_goal: boolean;
 }
 
 /** meta diaria = (presupuesto variable del mes − gastado variable hasta ayer) ÷ días que faltan (incluye hoy). Nunca negativa. */
@@ -58,7 +61,7 @@ export function hoy(presupuestoVariableCents: number, gastadoVariableHastaAyerCe
   const spent_cents = gastadoVariableHoyCents;
   const exact = goal_cents > 0 ? (spent_cents / goal_cents) * 100 : spent_cents > 0 ? 100 : 0;
   // el color sale del porcentaje exacto (69.6 % sigue verde); lo que se muestra va redondeado y en soles enteros
-  return { goal_cents, spent_cents, left_cents: floorSoles(goal_cents - spent_cents), pct: Math.round(exact), color: color(exact, incomeVariable) };
+  return { goal_cents, spent_cents, left_cents: floorSoles(goal_cents - spent_cents), pct: Math.round(exact), color: color(exact, incomeVariable), has_goal: presupuestoVariableCents > 0 };
 }
 
 // ---------- curva del Libre ----------
@@ -168,6 +171,12 @@ export function monthStatus(i: MonthStatusInput): MonthStatus & { forecast_spent
   else if (ratio <= 1.15) { c = 'amarillo'; title = 'Baja el ritmo'; }
   else { c = 'rojo'; title = 'Frena'; }
   const soles = (c: number) => formatNumber(Math.round(c / 100) * 100);
+  // sin presupuesto no hay "te pasaste": se compara contra lo que gana, y si tampoco lo dijo, no se juzga
+  if (i.budgetTotalCents <= 0) {
+    const con = i.incomeCents > 0;
+    return { color: con && saving < 0 ? 'amarillo' : 'verde', title: !con ? 'Aún sin presupuesto' : saving < 0 ? 'Vas a gastar más de lo que ganas' : 'Gastas menos de lo que ganas',
+      detail: con ? (saving >= 0 ? `a este ritmo ahorras ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`) : `llevas ${soles(i.spentCents)} gastados`, forecast_spent_cents: forecast, expected_to_date_cents: 0, diff_cents: 0 };
+  }
   const part1 = diff >= 0 ? `${soles(diff)} bajo presupuesto` : `${soles(-diff)} sobre presupuesto`;
   const part2 = saving >= 0 ? `a este ritmo ahorras ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`;
   return { color: c, title, detail: `${part1} · ${part2}`, forecast_spent_cents: forecast, expected_to_date_cents: expected, diff_cents: diff };
@@ -189,10 +198,11 @@ export function rule503020(byNature: Record<Nature, number>, incomeCents: number
 
 // ---------- hormiga ----------
 
-export const HORMIGA_MAX_CENTS = 1500; // gastos variables < S/. 15
+/** Tope de un gasto hormiga en la moneda de la persona (S/. 15 en soles) */
+export const hormigaMax = () => home().hormiga_cents;
 
 export function isHormiga(amountCents: number, isFixed: boolean): boolean {
-  return !isFixed && amountCents < HORMIGA_MAX_CENTS;
+  return !isFixed && amountCents < hormigaMax();
 }
 
 // ---------- dedupe ----------

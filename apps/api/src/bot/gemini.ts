@@ -1,4 +1,5 @@
 // Entendimiento con Gemini (texto y visión). Solo se usa si hay GEMINI_API_KEY; cualquier fallo cae al parser por reglas.
+import { home, entrada } from '@lucabot/core';
 import { UnderstandingSchema, LecturaCuentasSchema, type LecturaCuentas, type Understanding, type UnderstandContext } from './understanding.js';
 
 export interface GeminiClient {
@@ -9,6 +10,9 @@ export interface GeminiClient {
   readAccounts?(image: { data: string; mime: string }): Promise<LecturaCuentas | null>;
 }
 
+const entradaHome = (t: string) => entrada(t, { currency: home().code, fx_usd: home().fx });
+/** Quien no usa soles: en el JSON 'PEN' significa siempre la moneda principal de la persona */
+const MONEDA = () => { const h = home(); return h.code === 'PEN' ? '' : `\nIMPORTANTE, moneda: esta persona NO usa soles. Su moneda principal es ${h.name} (${h.code}, símbolo ${h.symbol}). Escribe "currency": "PEN" para todo monto en ${h.plural}${h.symbol === '$' ? ', y el símbolo "$" solo significa ' + h.plural : ''}. ${h.code === 'USD' ? 'Nunca uses "USD".' : 'Usa "USD" solo si dice claramente dólares o US$.'} "amount" va en esa moneda, sin convertir.`; };
 const SYSTEM = (ctx: UnderstandContext) => `Eres el motor de entendimiento de LucaBot, un coach de finanzas personales por WhatsApp para Perú (moneda soles, S/.).
 Hoy es ${ctx.today} (zona America/Lima). Recibes un mensaje de texto o la foto de un voucher/comprobante y devuelves SOLO un JSON con esta forma exacta:
 {
@@ -37,7 +41,7 @@ Reglas:
 - card_label: solo en capturas de Wallet / Apple Pay / Google Pay o vouchers que muestran el NOMBRE de la tarjeta (ej. "BBVA COMPRAS", "BBVA Signature", "Visa Débito BCP"): cópialo tal cual, sin dígitos. Si solo sale el banco sin nombre de tarjeta, es Yape/Plin o no hay foto, null.
 - El medio de pago (Yape, Plin, BCP, BBVA, efectivo, tarjeta) va SOLO en account_hint, nunca dentro de merchant: "chisitos 2 yape" → merchant "Chisitos", account_hint "yape".
 - Si el mensaje es solo el nombre de una categoría o dice "era X" / "ponlo en X" con X una categoría, es corregir category con value X.
-- Nunca inventes montos. Responde únicamente el JSON, sin texto adicional.`;
+- Nunca inventes montos. Responde únicamente el JSON, sin texto adicional.${MONEDA()}`;
 
 const LEER_CUENTAS = `Esta es una captura de la app de un banco (Perú). Si muestra la lista de cuentas o tarjetas del usuario con sus saldos, devuelve SOLO este JSON:
 {"bank": "BBVA"|"BCP"|"Interbank"|"Scotiabank"|otro|null, "accounts": [{"name": string, "last4": string|null, "currency": "PEN"|"USD", "balance": number, "type": "debito"|"cts"|"credito"|"ahorro"}]}
@@ -68,7 +72,7 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
         const text = (res.text ?? '').trim();
         (log.info ?? log.warn).call(log, { ms: Date.now() - t0, chars: text.length, model }, 'gemini: transcribió audio');
         if (!text || /\[inaudible\]/i.test(text)) return null;
-        return text.slice(0, 1000);
+        return entradaHome(text.slice(0, 1000));
       } catch (e) {
         log.warn({ err: (e as Error).message }, 'gemini: no pudo transcribir el audio');
         return null;
@@ -81,7 +85,7 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
         const t0 = Date.now();
         const res = await Promise.race([
           ai.models.generateContent({
-            model, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: image.mime, data: image.data } }, { text: LEER_CUENTAS }] }],
+            model, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: image.mime, data: image.data } }, { text: LEER_CUENTAS + MONEDA() }] }],
             config: { responseMimeType: 'application/json', temperature: 0, ...(/2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }
           }),
           new Promise<never>((_, rej) => setTimeout(() => rej(new Error('gemini timeout 30000 ms')), 30000))
@@ -89,6 +93,7 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
         const json = JSON.parse((res.text ?? '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim());
         const r = LecturaCuentasSchema.safeParse(json);
         (log.info ?? log.warn).call(log, { ms: Date.now() - t0, model, cuentas: r.success ? r.data.accounts.length : -1 }, 'gemini: leyó cuentas');
+        if (r.success && home().code === 'USD') for (const a of r.data.accounts) a.currency = 'PEN';
         return r.success && r.data.accounts.length ? r.data : null;
       } catch (e) {
         log.warn({ err: (e as Error).message }, 'gemini: no pudo leer las cuentas');
@@ -130,6 +135,7 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
           log.warn({ issues: parsed.error.issues.slice(0, 3) }, 'gemini devolvió un JSON fuera de forma');
           return null;
         }
+        if (home().code === 'USD') for (const it of parsed.data.items) it.currency = 'PEN'; // su moneda principal ya es el dólar
         return parsed.data;
       } catch (e) {
         log.warn({ err: (e as Error).message }, 'gemini falló; se usa el parser por reglas');

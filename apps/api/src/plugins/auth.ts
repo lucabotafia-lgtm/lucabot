@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { findSessionUser, findUserById, type UserRow } from '@lucabot/core';
+import { findSessionUser, findUserById, runHome, salida, type UserRow } from '@lucabot/core';
 import { unauthorized } from '../errors.js';
 
 declare module 'fastify' {
@@ -12,6 +12,9 @@ declare module 'fastify' {
 export function registerAuth(app: FastifyInstance) {
   app.decorateRequest('user', null);
   app.decorateRequest('sessionId', null);
+  // Moneda de la persona para todo lo que se calcule y se escriba en esta petición
+  app.addHook('preHandler', (req, _reply, done) => runHome(req.user, done));
+  app.addHook('onSend', async (req, _reply, payload) => (req.user && req.user.currency !== 'PEN' && typeof payload === 'string' ? salida(payload, req.user) : payload));
   app.addHook('onRequest', async (req) => {
     const h = req.headers.authorization;
     if (!h || !h.toLowerCase().startsWith('bearer ')) return;

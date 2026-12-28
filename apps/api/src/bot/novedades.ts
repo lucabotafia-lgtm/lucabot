@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.13.0 · 28 dic 2026* · Tu moneda principal',
+  '· Si no estás en Perú, LucaBot trabaja en tu moneda: peso mexicano, colombiano, chileno o argentino, boliviano, guaraní, dólar o euro. La reconoce por tu número y puedes cambiarla antes de anotar tu primer movimiento.',
+  '· Pon tu propio tipo de cambio: dime "el dólar está a 3.82" o cámbialo en Configuración, Perfil.',
+  '· Si todavía no tienes presupuesto, ya no te digo "Frena": comparo lo que gastas con lo que ganas.',
+  '· Cuando gastas todo tu presupuesto del mes te lo digo así, y no como si no tuvieras uno.',
+  '',
   '*v0.12.0 · 28 dic 2026* · Grupos de reto',
   '· Compite con tus amigos por quién ahorra mejor en el mes. Escribe "crear grupo Los Ahorradores" o "unirme" y el código.',
   '· Solo se ven porcentajes, días en verde, racha y PL. Nunca montos.',

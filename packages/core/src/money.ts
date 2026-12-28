@@ -1,4 +1,5 @@
 // Utilidades de dinero: todo en centavos (enteros)
+import { home } from './moneda.js';
 
 export function toCents(amount: number | string): number {
   const n = typeof amount === 'string' ? parseAmount(amount) : amount;
@@ -37,14 +38,14 @@ export function formatMoney(cents: number, opts: { compact?: boolean; currency?:
   const int = Math.floor(abs / 100);
   const dec = abs % 100;
   const intStr = int.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const prefix = currency === 'PEN' ? 'S/. ' : currency === 'USD' ? 'US$ ' : `${currency} `;
+  const prefix = currency === 'PEN' ? `${home().symbol} ` : currency === 'USD' ? 'US$ ' : `${currency} `;
   if (opts.compact && dec === 0) return `${sign}${prefix}${intStr}`;
   return `${sign}${prefix}${intStr}.${dec.toString().padStart(2, '0')}`;
 }
 
 /** Solo el número, sin prefijo: "1,234.50" o "25" con compact */
 export function formatNumber(cents: number, compact = true): string {
-  return formatMoney(cents, { compact }).replace(/^-?S\/\. /, (m) => (m.startsWith('-') ? '-' : ''));
+  return formatMoney(cents, { compact }).replace(/^(-?)\D+/, '$1');
 }
 
 export function pct(part: number, total: number): number {

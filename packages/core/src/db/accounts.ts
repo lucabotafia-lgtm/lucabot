@@ -4,7 +4,7 @@ import type { Account, AccountKind, AccountType } from '../types.js';
 
 // Importe de un movimiento en la moneda de la cuenta: en soles es amount_home_cents; en una cuenta en dólares, el importe original si ya
 // venía en dólares o los soles convertidos con el tipo de cambio del movimiento (3.75 si no trae).
-const AMT = `(case when a.currency = 'PEN' then t.amount_home_cents when t.currency = a.currency then t.amount_cents else round(t.amount_home_cents / coalesce(nullif(t.fx_rate, 0), 3.75))::bigint end)`;
+const AMT = `(case when a.currency = 'PEN' then t.amount_home_cents when t.currency = a.currency then t.amount_cents else round(t.amount_home_cents / coalesce(nullif(t.fx_rate, 0), (select u.fx_usd from users u where u.id = a.user_id), 3.75))::bigint end)`;
 
 // saldo propio = apertura + ingresos − gastos − transferencias salientes + transferencias entrantes (confirmadas y por clasificar; las por confirmar no mueven saldo)
 const OWN_BALANCE_SQL = `

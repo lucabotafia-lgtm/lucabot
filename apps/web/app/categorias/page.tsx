@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiCuentas, type CategoriaFull, type Nature, type Regla } from "@/lib/api.cuentas";
@@ -242,7 +243,7 @@ function NuevaSheet({ open, parent, kind, roots, onClose, onDone }: { open: bool
 
 function Reglas({ rules, roots, onCambiar, onBorrar }: { rules: Regla[]; roots: CategoriaFull[]; onCambiar: (r: Regla) => void; onBorrar: (r: Regla) => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
-  const texto = (r: Regla) => r.match_kind === "monto_menor" ? `Menos de S/. ${r.match_value}` : r.match_value;
+  const texto = (r: Regla) => r.match_kind === "monto_menor" ? `Menos de ${sym()} ${r.match_value}` : r.match_value;
   return (
     <section style={{ marginTop: 18 }}>
       <div className="lbl" style={{ marginBottom: 8 }}>🧠 Reglas aprendidas · {rules.length}</div>

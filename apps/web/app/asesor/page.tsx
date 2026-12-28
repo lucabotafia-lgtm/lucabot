@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -45,7 +46,7 @@ function RetosCard({ retos }: { retos: { id: string; name: string; end_date: str
   return (
     <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🎯 Retos en curso · {retos.length}</span><Link href="/gamificacion?t=retos" className="btn sm ghost">{retos.length ? "Ver" : "+ Nuevo reto"} ›</Link></div>
-      {retos.length === 0 && <small className="muted">Un consejo se vuelve reto cuando se puede medir desde tus gastos (Taxis máximo S/. 30 al día, 7 días sin Delivery). Se mide solo; cumplirlo da PL.</small>}
+      {retos.length === 0 && <small className="muted">Un consejo se vuelve reto cuando se puede medir desde tus gastos (Taxis máximo {sym()} 30 al día, 7 días sin Delivery). Se mide solo; cumplirlo da PL.</small>}
       {retos.map((r) => <div className="row" key={r.id}><span>{r.name}<br /><small className="muted">hasta {fechaCorta(r.end_date)}</small></span><span className="chip c-teal">+{r.points} PL</span></div>)}
     </div>
   );
@@ -142,7 +143,7 @@ function Alcanza({ pc, initial, show, onChange, prefill }: { pc: boolean; initia
       <p className="hint" style={{ margin: "2px 0 8px" }}>Antes de comprar algo grande, pregúntame. Lo simulo con tus números, no con promedios. No te digo que no: te digo cuánto cuesta decidirlo.</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
         <input className="field" placeholder="¿Qué quieres comprar? Ej.: moto" value={what} onChange={(e) => setWhat(e.target.value)} />
-        <input className="field" inputMode="decimal" placeholder="S/. 8,000" value={monto} onChange={(e) => setMonto(e.target.value)} />
+        <input className="field" inputMode="decimal" placeholder={`${sym()} 8,000`} value={monto} onChange={(e) => setMonto(e.target.value)} />
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
         <div className="seg"><button aria-pressed={mode === "contado"} onClick={() => setMode("contado")}>Hoy, al contado</button><button aria-pressed={mode === "cuotas"} onClick={() => setMode("cuotas")}>En cuotas</button></div>

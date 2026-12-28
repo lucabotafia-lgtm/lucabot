@@ -41,7 +41,7 @@ export type HomeExtra = Home & {
 };
 
 export type CierreHoy = {
-  date: string; date_label: string; hour: number; spent_cents: number; goal_cents: number; pct: number; color: Color; left_cents: number;
+  date: string; date_label: string; hour: number; spent_cents: number; has_goal: boolean; goal_cents: number; pct: number; color: Color; left_cents: number;
   avg_day_cents: number; vs_avg_pct: number | null; streak_days: number; hormiga: { count: number; amount_cents: number };
   week: { weekday: string; color: Color | null; is_today: boolean }[]; how: [string, string][];
 };

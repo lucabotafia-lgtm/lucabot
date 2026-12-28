@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { apiMetas, aCentavos, type LoanInput, type LoanPayment, type LoanView, type LoansReduction } from "@/lib/api.metas";
 import { fechaCorta, plural, soles } from "@/lib/format";
@@ -155,7 +156,7 @@ function NuevoSheet({ open, tab, onClose, onDone }: { open: boolean; tab: Tab; o
       <label className="lbl">{dir === "me_deben" ? "¿A quién?" : "¿Quién te prestó?"}</label>
       <input className="field" value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Carlos" maxLength={60} />
       <div className="mt-grid2" style={{ marginTop: 10 }}>
-        <div><label className="lbl">Monto (S/.)</label><input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="200" /></div>
+        <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="200" /></div>
         <div><label className="lbl">Fecha</label><input className="field" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>
       </div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
@@ -227,7 +228,7 @@ function FichaSheet({ loan, onClose, onChanged }: { loan: LoanView | null; onClo
       </div>
       {l.status === "activo" && (
         <>
-          <label className="lbl" style={{ marginTop: 10 }}>{yo ? "Me devolvió (S/.)" : "Le pagué (S/.)"}</label>
+          <label className="lbl" style={{ marginTop: 10 }}>{yo ? `Me devolvió (${sym()})` : `Le pagué (${sym()})`}</label>
           <div style={{ display: "flex", gap: 8 }}>
             <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
             <button className="btn" onClick={pagar} disabled={busy} style={{ whiteSpace: "nowrap" }}>Registrar</button>

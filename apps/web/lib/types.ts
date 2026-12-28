@@ -46,6 +46,7 @@ export type Home = {
   today: {
     spent_cents: number;
     goal_cents: number;
+    has_goal: boolean;
     pct: number;
     color: Color;
     left_cents: number;

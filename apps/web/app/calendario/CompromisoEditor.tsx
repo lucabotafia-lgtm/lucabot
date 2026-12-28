@@ -2,6 +2,7 @@
 
 // Frente calendario (R7.3): crear y editar un compromiso con alcance "Solo este · Este y los siguientes · Todos", pausar y reanudar.
 // Lo usan Calendario (bloque Suscripciones y recurrentes) y Más › Compromisos.
+import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { apiMetas, aCentavos, type Compromiso, type CompromisoInput, type Frequency, type Scope } from "@/lib/api.metas";
@@ -93,7 +94,7 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
       <label className="lbl" style={{ marginTop: 10 }}>Emoji</label>
       <div className="mt-emojis">{EMOJIS.map((e) => <button key={e} type="button" aria-pressed={emoji === e} onClick={() => setEmoji(e)}>{e}</button>)}</div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
-        <div><label className="lbl">Monto (S/.)</label><input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="35" /></div>
+        <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="35" /></div>
         <div><label className="lbl">Frecuencia</label>
           <select className="field" value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)} disabled={editing}>
             <option value="mensual">Mensual</option><option value="semanal">Semanal</option><option value="unico">Una sola vez</option>

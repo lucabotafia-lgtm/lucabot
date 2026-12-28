@@ -4,6 +4,7 @@ import {
   categoryIndex, listAccounts, listRules, updateImportBatch, findImportBatch, existingForReconcile, atTime,
   type ImportRow, type ImportKind, type Db, type UserRow
 } from '@lucabot/core';
+import { usdRate } from '../env.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import { listZip, readZipEntry, isZip } from './zip.js';
 import { parseWhatsAppChat, attachmentKey, type WaChatMessage } from './whatsapp.js';
@@ -50,7 +51,7 @@ export async function processBatch(app: FastifyInstance, user: UserRow, batchId:
   const batch = await findImportBatch(db, user.id, batchId);
   if (!batch) return;
   const opts = batch.options as { account_id?: string | null; signo?: 'normal' | 'invertido' };
-  const ctx = await previewCtx(db, user, opts.account_id ?? null, app.env.FX_USD_PEN);
+  const ctx = await previewCtx(db, user, opts.account_id ?? null, usdRate(user, app.env));
 
   if (kind === 'whatsapp') {
     await updateImportBatch(db, batchId, { stage: 'Leyendo el chat' });

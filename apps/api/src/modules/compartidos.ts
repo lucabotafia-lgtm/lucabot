@@ -1,3 +1,4 @@
+import { usdRate } from '../env.js';
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
@@ -305,7 +306,7 @@ async function importarRoutes(app: FastifyInstance) {
     const mapping: Mapping = { ...(b.mapping as unknown as Mapping), ...rest } as Mapping;
     const options = { ...b.options, ...(signo ? { signo } : {}), ...(account_id !== undefined ? { account_id } : {}) } as { account_id?: string | null; signo?: 'normal' | 'invertido' };
     if (options.account_id && !(await findAccount(db, u.id, options.account_id))) throw badRequest('La cuenta no existe');
-    const ctx = await previewCtx(db, u, options.account_id ?? null, app.env.FX_USD_PEN);
+    const ctx = await previewCtx(db, u, options.account_id ?? null, usdRate(u, app.env));
     const rows = await buildTableRows(db, u, table, mapping, ctx, b.kind, options);
     await updateImportBatch(db, b.id, { mapping, options, rows, summary: summarize(rows) });
     return { ok: true, mapping, rows, summary: summarize(rows) };

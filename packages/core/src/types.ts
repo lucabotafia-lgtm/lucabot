@@ -14,13 +14,14 @@ export interface User {
   id: string;
   name: string;
   phone: string;
-  currency: 'PEN';
+  currency: string;               // moneda principal (ver moneda.ts)
   timezone: string;
   income_variable: boolean;
   plan: Plan;
 }
 
 export interface UserRow extends User {
+  fx_usd: number | null;          // cuánto vale 1 dólar en su moneda; null = referencia
   monthly_income_cents: number | null;
   day_close_hour: number;
   email: string | null;

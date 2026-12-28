@@ -11,7 +11,7 @@
 // Lo que requiere OK se guarda en pending_actions (kind "asistente_propuesta", 30 min) y se ejecuta en /aprobar.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { formatMoney,
+import { entrada, formatMoney,
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type TxType, type MonthSummary,
   type AsistentePermisos, type AccionKey,
   listAccounts, categoryIndex, listRules, createTx, updateTx, deleteTx, findTx, findDuplicates, dedupeHash, listConfirmedRows, aggregateByDay, listTx,
@@ -21,6 +21,7 @@ import { formatMoney,
   getAsistentePermisos, setAsistentePermisos, aplicarPermisosFrase, accionDeMovimiento, accionDef, debePreguntar, ASISTENTE_ACCIONES, PERMISOS_DEFAULT
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
+import { usdRate } from '../env.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { parseByRules, norm, stripSymbols } from '../bot/rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson } from '../bot/categorize.js';
@@ -266,7 +267,7 @@ export class Asistente {
         const s = await monthSummary(db, ctx.user, ctx.now);
         const rows = (await listConfirmedRows(db, ctx.user.id, dayStart(ctx.today, ctx.tz), dayEnd(ctx.today, ctx.tz))).filter((r) => r.type === 'gasto');
         const t = s.today;
-        const estado = t.goal_cents <= 0 ? 'aún sin presupuesto' : t.left_cents >= 0 ? 'dentro de meta' : `te pasaste por ${S(-t.left_cents)}`;
+        const estado = !t.has_goal ? 'aún sin presupuesto' : t.goal_cents <= 0 ? 'ya usaste tu presupuesto variable del mes' : t.left_cents >= 0 ? 'dentro de meta' : `te pasaste por ${S(-t.left_cents)}`;
         const texto = t.goal_cents > 0 ? `Hoy llevas ${S(t.spent_cents)} de ${S(t.goal_cents)}, ${estado}.` : `Hoy llevas ${S(t.spent_cents)}, ${estado}.`;
         return { tipo: 'tarjeta', texto, titulo: `Hoy · ${rows.length} ${rows.length === 1 ? 'gasto' : 'gastos'}`, lineas: rows.length ? rows.slice(0, 8).map((r) => ({ a: `${r.cat_emoji ?? '💸'} ${r.merchant ?? r.cat_name ?? 'Gasto'}${r.acc_name ? ` · ${r.acc_name}` : ''}`, b: S(r.amount_home_cents) })) : [{ a: 'Aún no registras gastos hoy.' }], acciones: [{ tipo: 'navegar', label: 'Ver en Transacciones', href: '/transacciones?p=hoy' }] };
       }
@@ -328,7 +329,7 @@ export class Asistente {
   private async preparar(ctx: Ctx, item: Item): Promise<Preparado> {
     const amount_cents = item.amount !== null ? toCents(item.amount) : 0;
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
-    const fx_rate = currency === 'USD' ? this.app.env.FX_USD_PEN : null;
+    const fx_rate = currency === 'USD' ? usdRate(ctx.user, this.app.env) : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
     const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
@@ -618,7 +619,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       const b = parse(Body, req.body ?? {});
       if (!b.texto && !b.imagen) throw badRequest('Escribe algo o manda una foto');
       const ctx = await motor.ctx(u);
-      return motor.responder(ctx, { texto: b.texto, imagen: b.imagen, historial: b.historial ?? 0 });
+      return motor.responder(ctx, { texto: b.texto === undefined ? undefined : entrada(b.texto, u), imagen: b.imagen, historial: b.historial ?? 0 });
     });
 
     r.post('/api/asistente/aprobar', async (req) => {

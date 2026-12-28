@@ -20,7 +20,7 @@ import {
   totalPoints, pointsBetween, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary, WEEKEND_MULTIPLIER, pointsFor,
   medalFamilies, netWorthRisingStreak, registeredDaysBetween, registroStreak, listSnapshots, listSuggestions, listDiagnostics, monthTotals, categoryIndex, spentByDayInCategory, dayStart, dayEnd, weekdayOf, addMonths, monthOf, dayOfMonth,
   PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, BETA_ABIERTA, BETA_TEXT, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
-  todayYmd, monthInfo, addDays
+  todayYmd, monthInfo, addDays, CURRENCIES, homeOf, hasMoneyData
 } from '@lucabot/core';
 import { badRequest, notFound, conflict, ApiError } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
@@ -112,16 +112,21 @@ export async function register(app: FastifyInstance): Promise<void> {
   app.get('/api/configuracion', { preHandler: authed }, async (req) => {
     const u = currentUser(req);
     const s = await getUserSettings(app.db, u.id);
-    return { user: perfilView(u, s), settings: s, modules: modulesView(s.modules_off), plan: await planView(u, s) };
+    return { user: { ...perfilView(u, s), currency_locked: await hasMoneyData(app.db, u.id) }, currencies: CURRENCIES.map(({ words: _w, ...c }) => c), settings: s, modules: modulesView(s.modules_off), plan: await planView(u, s) };
   });
   app.patch('/api/configuracion', { preHandler: authed }, async (req) => {
     const u = currentUser(req);
     const b = parse(z.object({
       name: z.string().trim().min(2).max(40).optional(), email: z.string().trim().email().max(120).nullable().optional(), contact_phone: z.string().trim().max(20).nullable().optional(),
-      timezone: z.string().max(60).optional(), font_size: z.enum(['normal', 'grande']).optional(), income_variable: z.boolean().optional()
+      timezone: z.string().max(60).optional(), font_size: z.enum(['normal', 'grande']).optional(), income_variable: z.boolean().optional(),
+      currency: z.enum(CURRENCIES.map((c) => c.code) as [string, ...string[]]).optional(), fx_usd: z.number().positive().max(1_000_000).nullable().optional()
     }), req.body);
+    if (b.currency && b.currency !== u.currency) {
+      if (await hasMoneyData(app.db, u.id)) throw conflict('Ya tienes movimientos o saldos anotados. La moneda principal se elige antes de empezar, porque cambiarla no convierte lo que ya registraste.');
+      if (b.fx_usd === undefined) b.fx_usd = null; // el cambio anterior era de otra moneda
+    }
     if (b.timezone) { try { new Intl.DateTimeFormat('es-PE', { timeZone: b.timezone }); } catch { throw badRequest('Zona horaria no válida'); } }
-    await updateUser(app.db, u.id, { name: b.name, email: b.email, timezone: b.timezone, income_variable: b.income_variable });
+    await updateUser(app.db, u.id, { name: b.name, email: b.email, timezone: b.timezone, income_variable: b.income_variable, currency: b.currency, fx_usd: b.fx_usd });
     const s = await updateUserSettings(app.db, u.id, { contact_phone: b.contact_phone, font_size: b.font_size });
     const fresh = (await findUserById(app.db, u.id))!;
     return { user: perfilView(fresh, s), settings: s };
@@ -143,7 +148,9 @@ export async function register(app: FastifyInstance): Promise<void> {
     const rows = await exportAllRows(app.db, u.id);
     const cols = ['fecha', 'tipo', 'monto', 'moneda', 'monto_soles', 'cuenta', 'cuenta_destino', 'categoria', 'comercio', 'nota', 'estado', 'origen', 'persona'];
     const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = ['\uFEFF' + cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+    for (const r of rows as Record<string, unknown>[]) if (r.moneda === 'PEN') r.moneda = u.currency;
+    const cab = u.currency === 'PEN' ? cols : cols.map((c) => (c === 'monto_soles' ? `monto_${u.currency.toLowerCase()}` : c));
+    const csv = ['\uFEFF' + cab.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="lucabot-movimientos-${todayYmd(new Date(), u.timezone)}.csv"`);
     return csv;
   });
@@ -186,7 +193,7 @@ export async function register(app: FastifyInstance): Promise<void> {
     const dv = delivery ? await spentByDayInCategory(app.db, u.id, u.timezone, delivery.id, dayStart(today, u.timezone), dayEnd(today, u.timezone)) : new Map<string, number>();
     const missions = [
       { key: 'registro', label: 'Registra tus gastos del día', points: pointsFor('registro', finde), done: regHoy },
-      { key: 'dia_verde', label: 'Mantente en verde', points: pointsFor('dia_verde', finde), done: s.today.goal_cents > 0 && s.today.color === 'verde', pending: s.today.goal_cents <= 0 ? 'sin presupuesto' : undefined },
+      { key: 'dia_verde', label: 'Mantente en verde', points: pointsFor('dia_verde', finde), done: s.today.goal_cents > 0 && s.today.color === 'verde', pending: !s.today.has_goal ? 'sin presupuesto' : undefined },
       ...(delivery ? [{ key: 'cero_delivery', label: 'Cero delivery hoy', points: pointsFor('cero_delivery', finde), done: regHoy && !(dv.get(today) ?? 0) }] : [])
     ];
     // racha de registro (hoy o ayer hacia atrás) y récord dentro del último año
@@ -228,7 +235,7 @@ export async function register(app: FastifyInstance): Promise<void> {
     let greens = 0, total = 0;
     for (const m of months) {
       const ms = await monthSummary(app.db, u, now, m);
-      const days = ms.day_colors.map((c, i) => { const d = `${m}-${String(i + 1).padStart(2, '0')}`; const past = d <= today; if (past) { total++; if (c === 'verde') greens++; } return { d, color: past ? c : null, reg: reg.has(d) }; });
+      const days = Array.from({ length: ms.day_colors.length || Math.max(ms.info.day, m < info.month ? ms.info.days_in_month : 0) }, (_, i) => { const c = ms.day_colors[i] ?? null; const d = `${m}-${String(i + 1).padStart(2, '0')}`; const past = d <= today; if (past && c) { total++; if (c === 'verde') greens++; } return { d, color: past ? c : null, reg: reg.has(d) }; });
       out.push({ month: m, days });
     }
     const s = await getUserSettings(app.db, u.id);
@@ -313,7 +320,7 @@ function notifView(n: { id: string; kind: string; payload: unknown; due_at: stri
 }
 
 function perfilView(u: UserRow, s: { contact_phone: string | null; font_size: string }) {
-  return { id: u.id, name: u.name, phone: u.phone, email: u.email, contact_phone: s.contact_phone, timezone: u.timezone, currency: u.currency, income_variable: u.income_variable, monthly_income_cents: u.monthly_income_cents, day_close_hour: u.day_close_hour, font_size: s.font_size, created_at: u.created_at };
+  return { id: u.id, name: u.name, phone: u.phone, email: u.email, contact_phone: s.contact_phone, timezone: u.timezone, currency: u.currency, fx_usd: homeOf(u).fx, income_variable: u.income_variable, monthly_income_cents: u.monthly_income_cents, day_close_hour: u.day_close_hour, font_size: s.font_size, created_at: u.created_at };
 }
 
 function modulesView(off: string[]) {

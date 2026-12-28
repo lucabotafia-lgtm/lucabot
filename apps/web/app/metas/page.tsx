@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api, hoy } from "@/lib/api";
@@ -46,7 +47,7 @@ export default function Metas() {
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
       {q.loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={2} /><SkCard lines={3} /></div>}
       {data && activas.length === 0 && completas.length === 0 && (
-        <Empty emoji="🏁" title="Todavía no tienes metas" example="Ej.: Viaje a Cusco S/. 2,000 para julio. Te digo cuánto apartar al mes, a la semana o al día, y ese aporte se descuenta de tu Libre antes de gastar. También puedes decirle a LucaBot “meta cusco 2000 julio”." action={<button className="btn sm" onClick={() => setEdit("nueva")}>Crear mi primera meta</button>} />
+        <Empty emoji="🏁" title="Todavía no tienes metas" example={`Ej.: Viaje a Cusco ${sym()} 2,000 para julio. Te digo cuánto apartar al mes, a la semana o al día, y ese aporte se descuenta de tu Libre antes de gastar. También puedes decirle a LucaBot “meta cusco 2000 julio”.`} action={<button className="btn sm" onClick={() => setEdit("nueva")}>Crear mi primera meta</button>} />
       )}
       {data && principal && (
         <div className="card mt-hero" style={{ marginBottom: 10 }}>
@@ -195,8 +196,8 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
       <label className="lbl" style={{ marginTop: 10 }}>Emoji</label>
       <div className="mt-emojis">{EMOJIS.map((e) => <button key={e} type="button" aria-pressed={emoji === e} onClick={() => setEmoji(e)}>{e}</button>)}</div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
-        <div><label className="lbl">Monto (S/.)</label><input className="field" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="2000" /></div>
-        <div><label className="lbl">Ya tengo (S/.)</label><input className="field" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></div>
+        <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="2000" /></div>
+        <div><label className="lbl">Ya tengo ({sym()})</label><input className="field" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></div>
       </div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
         <div><label className="lbl">Fecha objetivo</label><input className="field" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></div>
@@ -217,7 +218,7 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
         </button>
       ))}
       <div className="mt-grid2">
-        <div><label className="lbl">Aporte {RITMO[rhythm].cada} (S/.)</label><input className="field" inputMode="decimal" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder={sug ? String(sug[rhythm] / 100) : "200"} /></div>
+        <div><label className="lbl">Aporte {RITMO[rhythm].cada} ({sym()})</label><input className="field" inputMode="decimal" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder={sug ? String(sug[rhythm] / 100) : "200"} /></div>
         <div><label className="lbl">Cuenta de ahorro</label>
           <select className="field" value={account} onChange={(e) => setAccount(e.target.value)}>
             <option value="">Sin cuenta fija</option>
@@ -265,7 +266,7 @@ function AporteSheet({ goal, accounts, onClose, onDone }: { goal: GoalView | nul
         <div className="kpi" style={{ fontSize: 26 }}>{soles(goal.saved_cents)} <small className="muted" style={{ fontSize: 13, fontWeight: 500 }}>de {soles(goal.target_cents)}</small></div>
         {goal.period_cents > 0 && <small className="muted">toca {soles(goal.period_cents)} {RITMO[goal.rhythm].cada}{goal.pending_period_cents > 0 ? ` · faltan ${soles(goal.pending_period_cents)} de este periodo` : " · este periodo ya está cubierto"}</small>}
       </div>
-      <label className="lbl" style={{ marginTop: 10 }}>Monto (S/.)</label>
+      <label className="lbl" style={{ marginTop: 10 }}>Monto ({sym()})</label>
       <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
       {goal.period_cents > 0 && goal.pending_period_cents > 0 && (
         <div className="chips" style={{ marginTop: 8 }}>

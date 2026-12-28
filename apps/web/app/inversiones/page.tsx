@@ -1,5 +1,6 @@
 "use client";
 // Inversiones: cuánto valen, cuánto pusiste y cuánto ganaste, mes a mes. En PC el detalle se abre a la derecha.
+import { moneda, sym, symDe } from "@/lib/moneda";
 import { useCallback, useEffect, useState } from "react";
 import { apiInversiones, type InvKind, type InvMonth, type InvMove, type Inversion, type Portafolio } from "@/lib/api.inversiones";
 import { apiCuentas, type Cuenta } from "@/lib/api.cuentas";
@@ -98,7 +99,7 @@ function Evolucion({ months, cur }: { months: InvMonth[]; cur: string }) {
   return (
     <div className="card">
       <div className="lbl" style={{ marginBottom: 4 }}>Cómo han crecido</div>
-      <Bars bars={xs.map((m, i) => ({ label: m.label, value: m.value_cents, today: i === xs.length - 1 }))} h={180} fmt={(v) => num(Math.round(v / 100) * 100)} unit={cur === "USD" ? "US$" : "S/."} legend={[{ color: "var(--teal)", text: "valor" }]} overlay={{ pts: xs.map((m) => Math.max(0, m.contributed_cents)), color: "var(--purple)", label: "lo que pusiste" }} />
+      <Bars bars={xs.map((m, i) => ({ label: m.label, value: m.value_cents, today: i === xs.length - 1 }))} h={180} fmt={(v) => num(Math.round(v / 100) * 100)} unit={cur === "USD" ? "US$" : sym()} legend={[{ color: "var(--teal)", text: "valor" }]} overlay={{ pts: xs.map((m) => Math.max(0, m.contributed_cents)), color: "var(--purple)", label: "lo que pusiste" }} />
     </div>
   );
 }
@@ -173,7 +174,7 @@ function Nueva({ open, fuentes, onClose, onDone }: { open: boolean; fuentes: Cue
   const [mensual, setMensual] = useState(""); const [dia, setDia] = useState("2");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (open) { setKind("fondo"); setName(""); setCur("PEN"); setPuse(""); setVale(""); setFecha(hoy()); setCta(""); setMensual(""); setDia("2"); setErr(null); } }, [open]);
-  const t = TIPOS.find((x) => x[0] === kind)!; const s = cur === "USD" ? "US$" : "S/.";
+  const t = TIPOS.find((x) => x[0] === kind)!; const s = cur === "USD" ? "US$" : sym();
   async function guardar() {
     setBusy(true); setErr(null);
     try {
@@ -188,7 +189,7 @@ function Nueva({ open, fuentes, onClose, onDone }: { open: boolean; fuentes: Cue
       <label className="lbl" htmlFor="inv-n" style={{ display: "block", margin: "12px 0 4px" }}>Nombre</label>
       <input id="inv-n" className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={`Ej.: ${t[3]}`} />
       <div className="lbl" style={{ margin: "12px 0 6px" }}>Moneda</div>
-      <div className="seg"><button aria-pressed={cur === "PEN"} onClick={() => setCur("PEN")}>S/. soles</button><button aria-pressed={cur === "USD"} onClick={() => setCur("USD")}>US$ dólares</button></div>
+      <div className="seg"><button aria-pressed={cur === "PEN"} onClick={() => setCur("PEN")}>{sym()} {moneda().plural}</button>{moneda().code !== "USD" && <button aria-pressed={cur === "USD"} onClick={() => setCur("USD")}>US$ dólares</button>}</div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 12 }}>
         <div><label className="lbl" htmlFor="inv-p">Cuánto pusiste ({s})</label><input id="inv-p" className="field" inputMode="decimal" value={puse} onChange={(e) => setPuse(e.target.value)} placeholder="1,000" /></div>
         <div><label className="lbl" htmlFor="inv-f">Cuándo</label><input id="inv-f" className="field" type="date" max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>
@@ -221,7 +222,7 @@ function Mover({ m, fuentes, onClose, onDone }: { m: { inv: Inversion; type: Inv
   }
   return (
     <Sheet open onClose={onClose} title={type === "valor" ? `¿Cuánto vale ${inv.name}?` : type === "aporte" ? `Aportar a ${inv.name}` : `Retirar de ${inv.name}`}>
-      <label className="lbl" htmlFor="mv-m">{type === "valor" ? "Vale en total" : "Monto"} ({inv.currency === "USD" ? "US$" : "S/."})</label>
+      <label className="lbl" htmlFor="mv-m">{type === "valor" ? "Vale en total" : "Monto"} ({symDe(inv.currency)})</label>
       <input id="mv-m" className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder={String(Math.round(inv.value_cents / 100))} />
       {type === "valor" && <p className="hint">Mira el saldo total en la app de tu banco o bróker. Antes: {plata(inv.value_cents, inv.currency)}.{c > 0 && dif !== 0 ? <b style={{ color: tono(dif) }}> {ganancia(dif, inv.currency)}</b> : null}</p>}
       <label className="lbl" htmlFor="mv-f" style={{ display: "block", margin: "12px 0 4px" }}>Fecha</label>

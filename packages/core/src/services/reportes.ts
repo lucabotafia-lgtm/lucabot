@@ -1,5 +1,6 @@
 // Módulo reportes · vistas de Reportes: gastos por categoría y subcategoría mes a mes, ingresos por tipo, transferencias por destino,
 // hormiga, por dónde pagas, 50/30/20 real vs meta y patrón por día de la semana. Todo sale de agregados SQL (db/reportes.ts).
+import { hormigaMax } from '../calc.js';
 import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
 import { categoryIndex, type CategoryIndex } from '../db/categories.js';
@@ -12,7 +13,6 @@ import { addMonths, dayEnd, dayStart, monthInfo, monthLabel, todayYmd, type Ymd 
 import { periodDays } from './summary.js';
 
 export type RepPeriod = 'mes' | 'anio';
-export const HORMIGA_UMBRAL_CENTS = 1500; // gastos de S/. 15 o menos
 
 export interface RepRange { period: RepPeriod; months: string[]; from: Date; to: Date; label: string; ref: string }
 
@@ -162,7 +162,7 @@ export async function reporteHormiga(db: Db, user: UserRow, period: HormigaPerio
   const tz = user.timezone;
   const p = periodDays(period, now, tz, ref);
   const bucket = period === 'anio' ? 'month' : 'day'; // el mes se agrupa por semanas del mes en memoria (≤ 31 filas)
-  const r = await hormigaAggs(db, user.id, tz, { from: p.from, to: p.to, account }, HORMIGA_UMBRAL_CENTS, bucket);
+  const r = await hormigaAggs(db, user.id, tz, { from: p.from, to: p.to, account }, hormigaMax(), bucket);
   const groups = new Map<string, HormigaReport['groups'][number]>();
   const merchants = new Map<string, { name: string; amount_cents: number; count: number }>();
   for (const g of r.groups) {
@@ -198,7 +198,7 @@ export async function reporteHormiga(db: Db, user: UserRow, period: HormigaPerio
   const top = gl[0];
   const tip = r.count === 0 ? 'Sin gastos hormiga en este periodo. Bien ahí.' : top ? `${top.name} es el ${top.pct} % de tu hormiga. Si cortas la mitad, ahorras ≈ S/. ${Math.round((top.amount_cents / 2) / 100 * (period === 'anio' ? 1 : 30 / daysElapsed)).toLocaleString('en-US')} al mes.` : '';
   return {
-    period, label: p.label, threshold_cents: HORMIGA_UMBRAL_CENTS, total_cents: r.total_cents, count: r.count,
+    period, label: p.label, threshold_cents: hormigaMax(), total_cents: r.total_cents, count: r.count,
     pct_of_expense: r.all_expense_cents > 0 ? Math.round((r.total_cents / r.all_expense_cents) * 100) : 0, all_expense_cents: r.all_expense_cents,
     groups: gl, by_merchant: [...merchants.values()].sort((a, b) => b.amount_cents - a.amount_cents).slice(0, 8), series, monthly_estimate_cents: monthly, tip
   };
@@ -368,7 +368,7 @@ export async function reporteDondeVa(db: Db, user: UserRow, range: RepRange, acc
   let insight: string;
   if (!total) insight = 'Sin gastos en este periodo.';
   else {
-    const chicos = merchants.filter((m) => m.per_time_cents <= HORMIGA_UMBRAL_CENTS * 2 && m.count >= 3).slice(0, 2);
+    const chicos = merchants.filter((m) => m.per_time_cents <= hormigaMax() * 2 && m.count >= 3).slice(0, 2);
     const grande = merchants[0];
     if (chicos.length) {
       const suma = chicos.reduce((s, m) => s + m.amount_cents, 0), veces = chicos.reduce((s, m) => s + m.count, 0);
@@ -461,7 +461,7 @@ export async function reporteAnual(db: Db, user: UserRow, year: string, now: Dat
   const nonIncome = idx.all.filter((c) => idx.isNonIncome(c.id)).map((c) => c.id);
   const [totals, hormiga, settings, snaps, debt, trf, goals] = await Promise.all([
     monthTotals(db, user.id, user.timezone, { from: range.from, to: range.to }, nonIncome),
-    hormigaAggs(db, user.id, user.timezone, { from: range.from, to: range.to }, HORMIGA_UMBRAL_CENTS, 'month'),
+    hormigaAggs(db, user.id, user.timezone, { from: range.from, to: range.to }, hormigaMax(), 'month'),
     getUserSettings(db, user.id), listSnapshots(db, user.id, 24), loanPaymentsBetween(db, user.id, range.from, range.to),
     reporteTransferencias(db, user, range, null), listGoals(db, user.id)
   ]);

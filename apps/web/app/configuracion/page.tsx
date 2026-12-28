@@ -1,5 +1,6 @@
 "use client";
 
+import type { Moneda } from "@/lib/moneda";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -91,7 +92,7 @@ function resumen(k: Sec, d: Config): string {
 
 function Seccion({ sec, data, setData, refetch }: { sec: Sec; data: Config; setData: (f: (d: Config | null) => Config | null) => void; refetch: () => void }) {
   switch (sec) {
-    case "perfil": return <PerfilSec user={data.user} onSaved={(u) => setData((d) => (d ? { ...d, user: u } : d))} />;
+    case "perfil": return <PerfilSec user={data.user} currencies={data.currencies ?? []} onSaved={(u) => setData((d) => (d ? { ...d, user: u } : d))} />;
     case "modulos": return <ModulosSec items={data.modules.items} onSaved={refetch} />;
     case "notificaciones": return <NotifSec hour={data.user.day_close_hour} />;
     case "apariencia": return <AparienciaSec user={data.user} />;
@@ -105,7 +106,33 @@ function Seccion({ sec, data, setData, refetch }: { sec: Sec; data: Config; setD
 /* ---------- Perfil ---------- */
 const ZONAS = ["America/Lima", "America/Bogota", "America/Guayaquil", "America/Santiago", "America/Argentina/Buenos_Aires", "America/La_Paz", "America/Mexico_City", "America/New_York", "Europe/Madrid"];
 
-function PerfilSec({ user, onSaved }: { user: Perfil; onSaved: (u: Perfil) => void }) {
+function MonedaCampo({ user, currencies, onSaved, show }: { user: Perfil; currencies: Moneda[]; onSaved: (u: Perfil) => void; show: (m: string) => void }) {
+  const c = currencies.find((x) => x.code === user.currency);
+  const [fx, setFx] = useState(String(user.fx_usd ?? c?.fx_usd ?? ""));
+  const [busy, setBusy] = useState(false);
+  const run = async (b: { currency?: string; fx_usd?: number }) => {
+    setBusy(true);
+    try { const r = await apiNotif.patchConfig(b); setFx(String(r.user.fx_usd ?? "")); onSaved({ ...r.user, currency_locked: user.currency_locked }); show("✅ Guardado"); window.dispatchEvent(new Event("lb:moneda")); }
+    catch (e) { show((e as Error).message || "No se pudo guardar"); } finally { setBusy(false); }
+  };
+  const n = Number(fx.replace(",", "."));
+  return (
+    <>
+      <label className="lbl" htmlFor="cf-mon" style={{ display: "block", marginTop: 10 }}>Moneda principal</label>
+      <select id="cf-mon" className="field" value={user.currency} disabled={busy || user.currency_locked} onChange={(e) => void run({ currency: e.target.value })}>
+        {currencies.map((x) => <option key={x.code} value={x.code}>{x.symbol} · {x.name} ({x.code})</option>)}
+      </select>
+      <small className="muted">{user.currency_locked ? "Ya tienes movimientos o saldos anotados, así que queda fija: cambiarla no convertiría lo que ya registraste." : "Elígela antes de anotar tu primer movimiento."}</small>
+      {user.currency !== "USD" && <>
+        <label className="lbl" htmlFor="cf-fx" style={{ display: "block", marginTop: 10 }}>1 dólar equivale a ({c?.symbol ?? "S/."})</label>
+        <div style={{ display: "flex", gap: 8 }}><input id="cf-fx" className="field" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} /><button className="btn ghost" disabled={busy || !(n > 0) || n === user.fx_usd} onClick={() => void run({ fx_usd: n })}>Guardar</button></div>
+        <small className="muted">Se usa para tus cuentas, gastos e inversiones en dólares. Es de referencia: actualízalo cuando cambie.</small>
+      </>}
+    </>
+  );
+}
+
+function PerfilSec({ user, currencies, onSaved }: { user: Perfil; currencies: Moneda[]; onSaved: (u: Perfil) => void }) {
   const [f, setF] = useState({ name: user.name, email: user.email ?? "", contact_phone: user.contact_phone ?? "", timezone: user.timezone });
   const [busy, setBusy] = useState(false);
   const [toast, show] = useToast();
@@ -134,7 +161,7 @@ function PerfilSec({ user, onSaved }: { user: Perfil; onSaved: (u: Perfil) => vo
           {[...new Set([user.timezone, ...ZONAS])].map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
         </select>
         <small className="muted">El cierre del día y los “hoy” se calculan en esta zona.</small>
-        <div className="row" style={{ marginTop: 10 }}><span>Moneda principal</span><b>PEN · soles</b></div>
+        <MonedaCampo user={user} currencies={currencies} onSaved={onSaved} show={show} />
         <div className="row" style={{ border: 0 }}><span>Ingreso</span><b>{user.income_variable ? "Varía cada mes" : "Fijo"}{user.monthly_income_cents ? ` · ${soles(user.monthly_income_cents)}` : ""}</b></div>
         <button className="btn block" style={{ marginTop: 12 }} onClick={guardar} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { useEffect, useRef, useState } from "react";
 import { num, soles } from "@/lib/format";
 
@@ -77,12 +78,16 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
 
 export type Bar = { label: string; value: number; value2?: number; goal?: number; today?: boolean; color?: string };
 
-export function Bars({ bars, h = 180, fmt = (v: number) => num(v), legend, goalLabel, overlay, unit = "S/." }: {
+export function Bars({ bars: barsIn, h = 180, fmt = (v: number) => num(v), legend, goalLabel, overlay, unit = sym() }: {
   bars: Bar[]; h?: number; fmt?: (v: number) => string; legend?: { color: string; text: string }[]; goalLabel?: string;
   overlay?: { pts: number[]; color: string; label: string; dashedFrom?: number }; unit?: string;
 }) {
   const [ref, w] = useWidth();
   const padL = 40, padB = 24, padT = 16;
+  // sin presupuesto (todas las metas en 0) no se pinta la línea de meta ni se marca en rojo
+  const conMeta = barsIn.some((b) => (b.goal ?? 0) > 0);
+  const bars = conMeta ? barsIn : barsIn.map((b) => ({ ...b, goal: undefined }));
+  if (!conMeta) goalLabel = undefined;
   const max = niceMax(Math.max(1, ...bars.map((b) => Math.max(b.value, b.value2 ?? 0, b.goal ?? 0)), ...(overlay?.pts ?? [0])) * 1.08);
   const n = bars.length || 1;
   const slot = (w - padL - 8) / n;

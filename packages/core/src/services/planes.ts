@@ -44,9 +44,9 @@ export interface PlanInfo {
 
 /** Redacción aprobada de la página de planes (P4) */
 export const PLANS: PlanInfo[] = [
-  { key: 'free', name: 'Free', price_cents: 0, price_label: 'S/. 0', intro: null, features: ['WhatsApp completo', `${FREE_TX_LIMIT} transacciones al mes`, 'Metas, préstamos, calendario, presupuestos', 'Web y app con un banner'] },
-  { key: 'pro', name: 'Pro', price_cents: 1500, price_label: 'S/. 15 / mes', intro: 'Todo lo de Free, más:', features: ['Transacciones ilimitadas', 'Sin anuncios', `Asesor IA: ${PRO_ASESOR_LIMIT} consultas al mes`, 'Resumen anual compartible'] },
-  { key: 'ultra', name: 'Ultra', price_cents: 2500, price_label: 'S/. 25 / mes', intro: 'Todo lo incluido en Pro, más:', features: ['Asesor IA ilimitado', `Compartidos hasta ${ULTRA_COMPARTIDOS_MAX} personas`, 'Bot en tu grupo de WhatsApp', 'Conciliación con el estado de cuenta', 'Importar historial'] }
+  { key: 'free', name: 'Free', price_cents: 0, price_label: 'S/. 0', intro: null, features: ['WhatsApp completo', `${FREE_TX_LIMIT} transacciones al mes`, 'Metas, préstamos, calendario, presupuestos', 'Web y app con un banner'] },
+  { key: 'pro', name: 'Pro', price_cents: 1500, price_label: 'S/. 15 / mes', intro: 'Todo lo de Free, más:', features: ['Transacciones ilimitadas', 'Sin anuncios', `Asesor IA: ${PRO_ASESOR_LIMIT} consultas al mes`, 'Resumen anual compartible'] },
+  { key: 'ultra', name: 'Ultra', price_cents: 2500, price_label: 'S/. 25 / mes', intro: 'Todo lo incluido en Pro, más:', features: ['Asesor IA ilimitado', `Compartidos hasta ${ULTRA_COMPARTIDOS_MAX} personas`, 'Bot en tu grupo de WhatsApp', 'Conciliación con el estado de cuenta', 'Importar historial'] }
 ];
 
 export const PLAN_NAME: Record<Plan, string> = { free: 'Free', pro: 'Pro', ultra: 'Ultra' };

@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, hoy } from "@/lib/api";
@@ -340,7 +341,7 @@ function Monto({ label, cta, onOk, show, initial = "" }: { label: string; cta: s
   return (
     <>
       <label className="lbl" htmlFor="cp-monto">{label}</label>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="kpi" style={{ fontSize: 18, color: "var(--muted)" }}>S/.</span><input id="cp-monto" className="field kpi" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.,]/g, ""))} style={{ fontSize: 24 }} /></div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="kpi" style={{ fontSize: 18, color: "var(--muted)" }}>{sym()}</span><input id="cp-monto" className="field kpi" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.,]/g, ""))} style={{ fontSize: 24 }} /></div>
       <button className="btn block" style={{ marginTop: 12 }} disabled={busy || toCents(v) <= 0} onClick={async () => { setBusy(true); try { await onOk(toCents(v)); } catch (e) { show(e instanceof Error ? e.message : "No se pudo"); } finally { setBusy(false); } }}>{busy ? "Guardando…" : cta}</button>
     </>
   );

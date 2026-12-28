@@ -1,5 +1,6 @@
 "use client";
 
+import { sym, symDe } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { soles } from "@/lib/format";
@@ -96,7 +97,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div style={{ textAlign: "center", padding: "4px 0 10px" }}>
         <label className="lbl" htmlFor="e-monto">Monto</label>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 8 }}>
-          <span className="kpi" style={{ fontSize: 20, color: "var(--muted)" }}>{tx.currency === "USD" ? "US$" : tx.currency === "EUR" ? "€" : "S/."}</span>
+          <span className="kpi" style={{ fontSize: 20, color: "var(--muted)" }}>{symDe(tx.currency)}</span>
           <input id="e-monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))} className="kpi"
             style={{ fontSize: 38, width: Math.max(2, monto.length + 1) + "ch", maxWidth: 200, border: 0, borderBottom: "3px solid var(--teal)", background: "transparent", textAlign: "center", padding: 0, outline: "none" }} />
         </div>
@@ -106,7 +107,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       {tx.currency && tx.currency !== "PEN" && (
         <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: "4px solid var(--purple)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}>
-            <label htmlFor="e-fx">Tipo de cambio <small className="muted">(S/. por {tx.currency === "USD" ? "dólar" : tx.currency})</small></label>
+            <label htmlFor="e-fx">Tipo de cambio <small className="muted">({sym()} por {tx.currency === "USD" ? "dólar" : tx.currency})</small></label>
             <input id="e-fx" className="field" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 90, minHeight: 32, padding: "4px 8px" }} />
           </div>
           <small className="muted">Se guarda como {soles(Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100 * (parseFloat(fx.replace(",", ".")) || 0)))}. Si tu banco cobró otra tasa, ponla aquí.</small>

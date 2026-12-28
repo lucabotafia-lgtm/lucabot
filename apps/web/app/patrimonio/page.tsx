@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useState } from "react";
 import { apiReportes, type NetWorthInput, type NetWorthLine, type NetWorthType, type Patrimonio } from "@/lib/api.reportes";
@@ -142,7 +143,7 @@ function Editor({ state, onClose, onSaved }: { state: { line?: NetWorthLine; sid
       {side === "activo" && !l && <p className="hint" style={{ marginTop: 0 }}>¿Un fondo, plazo fijo, acciones o cripto? Va en <Link href="/inversiones" className="link">Inversiones ›</Link> y aquí suma solo.</p>}
       <label className="lbl">Nombre</label>
       <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "activo" ? "Ej.: Moto Yamaha" : "Ej.: Préstamo ESAN"} style={{ margin: "4px 0 10px" }} />
-      <label className="lbl">{side === "activo" ? "Valor hoy (S/.)" : "Saldo que debo (S/.)"}</label>
+      <label className="lbl">{side === "activo" ? `Valor hoy (${sym()})` : `Saldo que debo (${sym()})`}</label>
       <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" style={{ margin: "4px 0 10px" }} />
       <label className="lbl">Nota (opcional)</label>
       <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: cuota 450 hasta dic." style={{ margin: "4px 0 10px" }} />

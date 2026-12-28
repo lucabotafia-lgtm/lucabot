@@ -4,7 +4,7 @@ import type { Db } from '../db/pool.js';
 import { many, one, withTransaction } from '../db/pool.js';
 import { createTx } from '../db/transactions.js';
 import { addDays, addMonths, monthLabel, monthLastDay, monthOf, todayYmd, type Ymd } from '../dates.js';
-import { PATRIMONIO_FX } from './patrimonio.js';
+import { patrimonioFx } from './patrimonio.js';
 import type { UserRow } from '../types.js';
 
 export type InvestmentKind = 'fondo' | 'accion' | 'cripto' | 'deposito' | 'otro';
@@ -69,7 +69,7 @@ async function listMoves(db: Db, userId: string, tz: string): Promise<Investment
      where m.user_id = $1 order by 5, m.created_at`, [userId, tz]);
 }
 
-const toHome = (cents: number, currency: string) => (currency === 'USD' ? Math.round(cents * PATRIMONIO_FX) : cents);
+const toHome = (cents: number, currency: string) => (currency === 'USD' ? Math.round(cents * patrimonioFx()) : cents);
 const daysBetween = (a: Ymd, b: Ymd) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 export async function portafolio(db: Db, user: Pick<UserRow, 'id' | 'timezone'>, now = new Date()): Promise<Portafolio> {
@@ -110,7 +110,7 @@ async function insertMove(db: Db, user: Pick<UserRow, 'id' | 'timezone'>, inv: I
   let tx_id: string | null = null;
   if (m.account_id && m.type !== 'valor') {
     const tx = await createTx(db, user.id, {
-      type: 'transferencia', amount_cents: m.amount_cents, currency: inv.currency, fx_rate: inv.currency === 'USD' ? PATRIMONIO_FX : null,
+      type: 'transferencia', amount_cents: m.amount_cents, currency: inv.currency, fx_rate: inv.currency === 'USD' ? patrimonioFx() : null,
       account_id: m.type === 'aporte' ? m.account_id : null, to_account_id: m.type === 'retiro' ? m.account_id : null,
       merchant: m.type === 'aporte' ? `Inversión: ${inv.name}` : `Retiro de ${inv.name}`, note: 'Inversión', status: 'confirmada', source: m.source ?? 'web', occurred_at: date === today ? now : new Date(`${date}T17:00:00Z`)
     });

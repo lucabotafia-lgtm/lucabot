@@ -3,6 +3,8 @@
 // Bienvenida (Ronda 3 + Ronda final · módulo onboarding): registro desde el celular en una sola pasada.
 // Pasos: Hola → Tú → Perfil → Cuentas → Saldos → Ingreso → Pagos fijos → Presupuesto 50/30/20 → Meta → Correo (y celular si entró por BSUID) → Listo.
 // Reabrir un paso para usuarios ya registrados: /bienvenida?paso=presupuesto o ?paso=meta (muestra solo ese paso y Listo).
+import { apiNotif } from "@/lib/api.notificaciones";
+import { fijarMoneda, sym, useMoneda, type Moneda } from "@/lib/moneda";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ElegirModo } from "@/components/ModoCuentas";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -134,6 +136,11 @@ function Bienvenida() {
     if (paso === "correo") return (!correo.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) && (!celular.trim() || /^\d{8,15}$/.test(celular.replace(/\D/g, "")));
     return true;
   };
+  const mon = useMoneda();
+  const [monedas, setMonedas] = useState<Moneda[]>([]);
+  const [locked, setLocked] = useState(true);
+  useEffect(() => { apiNotif.config().then((c) => { setMonedas(c.currencies ?? []); setLocked(!!c.user.currency_locked); }).catch(() => undefined); }, []);
+  const cambiarMoneda = async (code: string) => { try { await apiNotif.patchConfig({ currency: code }); const m = monedas.find((x) => x.code === code); if (m) fijarMoneda(m); } catch (e) { show((e as Error).message); } };
   const siguiente = () => { if (puede()) setI((p) => Math.min(pasos.length - 1, p + 1)); };
   const atras = () => setI((p) => Math.max(0, p - 1));
 
@@ -207,6 +214,10 @@ function Bienvenida() {
           <p className="sub">Para saludarte por tu nombre.</p>
           <label className="lbl">Nombre</label>
           <input className="field" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="¿Cómo te llamas?" autoFocus />
+          {monedas.length > 0 && !locked && <>
+            <label className="lbl" htmlFor="ob-mon" style={{ display: "block", marginTop: 12 }}>¿En qué moneda manejas tu plata?</label>
+            <select id="ob-mon" className="field" value={mon.code} onChange={(e) => void cambiarMoneda(e.target.value)}>{monedas.map((m) => <option key={m.code} value={m.code}>{m.symbol} · {m.name}</option>)}</select>
+          </>}
           <p className="hint">Tu correo lo pedimos al final y es opcional.</p>
         </>
       )}
@@ -269,7 +280,7 @@ function Bienvenida() {
           {sel.map((s, k) => (
             <div className="fieldrow" key={s.name}>
               <span>{s.emoji} {s.name} <span className={`chip ${s.kind === "guardar" ? "c-pur" : "c-teal"}`} style={{ marginLeft: 4 }}>{s.type === "credito" ? "debes" : s.kind}</span></span>
-              <input className="field" inputMode="decimal" placeholder="S/. 0" value={s.balance} onChange={(e) => setSel((xs) => xs.map((x, j) => j === k ? { ...x, balance: e.target.value } : x))} />
+              <input className="field" inputMode="decimal" placeholder={`${sym()} 0`} value={s.balance} onChange={(e) => setSel((xs) => xs.map((x, j) => j === k ? { ...x, balance: e.target.value } : x))} />
             </div>
           ))}
           <p className="hint">Disponible para gastar: <b>{soles(totalSaldo)}</b>. Puedes cambiarlo después en Mi billetera.</p>
@@ -280,7 +291,7 @@ function Bienvenida() {
         <>
           <h2>Tu ingreso mensual aproximado</h2>
           <p className="sub">Para calcular tu 50/30/20. Es confidencial.</p>
-          <label className="lbl">Al mes (S/.)</label>
+          <label className="lbl">Al mes ({sym()})</label>
           <input className="field" inputMode="decimal" value={ingreso} onChange={(e) => setIngreso(e.target.value)} placeholder="Ej. 3500" />
           <label className="sw" style={{ marginTop: 14 }} onClick={() => setVariable((v) => !v)}><i className={variable ? "on" : ""} /><span>No tengo ingreso fijo (varía mes a mes)</span></label>
           <p className="hint">{variable ? "LucaBot usará el promedio de tus últimos 3 meses y lo recalculará cada mes. Tus alertas de presupuesto se adelantan (60 / 80 %)." : "Con ingreso fijo las alertas saltan al 70 % y al 90 % de cada tope."}</p>
@@ -370,7 +381,7 @@ function Bienvenida() {
             <div className="card" style={{ marginTop: 12 }}>
               {metaTipo === "otra" && (<><label className="lbl">Nombre</label><input className="field" value={metaNombre} onChange={(e) => setMetaNombre(e.target.value)} placeholder="Ej. Laptop nueva" style={{ marginBottom: 10 }} /></>)}
               <div className="ob-grid2">
-                <div><label className="lbl">Monto (S/.)</label><input className="field" inputMode="decimal" value={metaMonto} onChange={(e) => setMetaMonto(e.target.value)} placeholder="Ej. 3000" /></div>
+                <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={metaMonto} onChange={(e) => setMetaMonto(e.target.value)} placeholder="Ej. 3000" /></div>
                 <div><label className="lbl">Mes objetivo</label><input className="field" type="month" min={mesActual()} value={metaMes} onChange={(e) => setMetaMes(e.target.value)} /></div>
               </div>
               {aporteSugerido > 0 && <p className="hint" style={{ marginBottom: 0 }}>Aporte sugerido: <b>{soles(aporteSugerido)} al mes</b> durante {mesesHasta(metaMes)} {mesesHasta(metaMes) === 1 ? "mes" : "meses"}. Se descuenta de tu Libre para gastar.</p>}

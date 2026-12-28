@@ -1,4 +1,5 @@
-// Formato peruano: "S/. 1,234.50", fechas "miércoles 15 de abril".
+import { sym } from "./moneda";
+// Formato: "S/. 1,234.50", fechas "miércoles 15 de abril".
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = [
@@ -18,7 +19,7 @@ export function soles(cents: number, opts: { decimals?: "auto" | "always" | "nev
     maximumFractionDigits: showDec ? 2 : 0,
   });
   const prefix = sign ? (cents < 0 ? "−" : cents > 0 ? "+" : "") : cents < 0 ? "−" : "";
-  return `${prefix}S/. ${body}`;
+  return `${prefix}${sym()} ${body}`;
 }
 
 /** Solo el número, sin "S/." (para textos como "150 bajo presupuesto"). */

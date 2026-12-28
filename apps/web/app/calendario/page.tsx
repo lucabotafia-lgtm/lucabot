@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api, hoy } from "@/lib/api";
@@ -88,7 +89,7 @@ export default function Calendario() {
                 {grid.map((d, i) => d === null ? <span key={`p${i}`} /> : (
                   <button key={d.date} className={`d ${d.color ?? "gris"} ${d.date === data.today ? "hoy" : ""} ${d.date === sel ? "sel" : ""}`} onClick={() => setSel(d.date)} aria-label={`${d.day}: ${d.color ? `${d.color}, gastaste ${soles(d.spent_cents)}` : "sin datos"}${d.payments.length ? `, ${plural(d.payments.length, "pago")}` : ""}`} aria-pressed={d.date === sel}>
                     {d.day}
-                    {d.color && d.spent_cents > 0 && <small>{soles(d.spent_cents).replace("S/. ", "")}</small>}
+                    {d.color && d.spent_cents > 0 && <small>{soles(d.spent_cents).replace(`${sym()} `, "")}</small>}
                     {d.payments.some((p) => p.kind !== "tarjeta") && <i aria-hidden />}
                   </button>
                 ))}
@@ -163,7 +164,7 @@ function DiaCard({ d, today, dailyGoal, ...acciones }: { d: CalDay; today: strin
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
         <span className="lbl" style={{ margin: 0 }}>{titulo}{d.date === today ? ` · ${fechaCorta(d.date)}` : ""}</span>
-        {d.color ? <SemChip color={d.color}>{d.color === "verde" ? "dentro de meta" : d.color === "amarillo" ? "al límite" : "te pasaste"}</SemChip> : <span className="chip c-line">sin datos</span>}
+        {d.color ? <SemChip color={d.color}>{d.color === "verde" ? "dentro de meta" : d.color === "amarillo" ? "al límite" : "te pasaste"}</SemChip> : <span className="chip c-line">{d.spent_cents > 0 ? "sin meta" : "sin datos"}</span>}
       </div>
       {d.date === today && dailyGoal > 0 && (
         <p className="hint" style={{ margin: "0 0 6px" }}>Meta de hoy: {soles(dailyGoal)} variables{fijos > 0 ? ` + ${soles(fijos)} de pagos fijos = ${soles(dailyGoal + fijos)} esperado` : ""}. Solo marca rojo si te pasas en lo variable.</p>

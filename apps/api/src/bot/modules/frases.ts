@@ -3,7 +3,7 @@
 // frases llega a crear un movimiento.
 import type { BotModule, BotCtx, BotApi } from './index.js';
 import type { OutMessage } from '../../wa/types.js';
-import {
+import { CURRENCIES, homeOf, hasMoneyData, updateUser,
   listCommitments, createCommitment, updateCommitment, findCommitment, commitmentOccurrences, monthSummary, monthInfo, monthOf, monthLastDay, monthFirstDay, addDays, addMonths, dayLabel, todayYmd, dayStart, dayEnd,
   formatMoney, parseAmount, toCents, normalizeText, upsertBudget, budgetItems, createNetWorthItem, patrimonio, listTx, updateTx, findTx, matchAccount,
   createPendingAction, latestPendingAction, deletePendingAction, getPendingAction, guardarDiagnostico, DIAG_QUESTIONS, DIAG_AREAS, cardsView, listLoans, loanView,
@@ -16,7 +16,7 @@ import * as F from '../format.js';
 import { module as metas } from './metas.js';
 
 const S = (c: number) => formatMoney(c, { compact: true });
-const N = (c: number) => formatMoney(c, { compact: true }).replace('S/. ', '');
+const N = (c: number) => formatMoney(c, { compact: true }).replace(/^(-?)\D+/, '$1');
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MES_ALIAS: Record<string, number> = { setiembre: 8, sep: 8, set: 8, ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, oct: 9, nov: 10, dic: 11 };
 const DIAS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
@@ -115,6 +115,26 @@ export const module: BotModule = {
       await setDiscreet(db, ctx.user.id, false);
       ctx.discreet = false;
       await api.reply(ctx, { text: was ? '👀 Listo, vuelvo a mostrar los montos.' : 'Los montos ya se muestran 👍 Si quieres ocultarlos, escribe *modo discreto*.' });
+      return true;
+    }
+
+    // ---- moneda principal: "moneda", "mi moneda es pesos mexicanos", "el dólar está a 3.82" ----
+    m = t.match(/^\/?(?:mi |cambia(?:r)? (?:la |mi )?|usar? (?:la )?)?moneda(?: principal)?(?:\s+(?:es|a|en|son|el|al)?\s*(.+))?$/);
+    if (m) {
+      const h = homeOf(ctx.user); const q = (m[1] ?? '').replace(/^(el|la|los)\s+/, '');
+      const c = q ? CURRENCIES.find((x) => x.code.toLowerCase() === q || normalizeText(x.name) === q || normalizeText(x.name) === q.replace(/^(\w+?)s (\w+?)s$/, '$1 $2') || (normalizeText(x.plural) === q && CURRENCIES.filter((y) => y.plural === x.plural).length === 1)) : null;
+      if (!c) await api.reply(ctx, { text: `💱 Tu moneda principal es *${h.name}* (${h.symbol}).${h.code === 'USD' ? '' : ` Tomo el dólar a ${h.symbol} ${h.fx}; para cambiarlo dime *"el dólar está a ${h.fx}"*.`}\n${q ? `No reconocí "${q}". ` : ''}Puedo usar: ${CURRENCIES.map((x) => x.name.toLowerCase()).join(', ')}.` });
+      else if (c.code === h.code) await api.reply(ctx, { text: `Ya usas *${c.name}* (${c.symbol}) 👍` });
+      else if (await hasMoneyData(db, ctx.user.id)) await api.reply(ctx, { text: 'Ya tienes movimientos o saldos anotados. La moneda principal se elige antes de empezar, porque cambiarla no convierte lo que ya registraste.' });
+      else { await updateUser(db, ctx.user.id, { currency: c.code, fx_usd: null }); await api.reply(ctx, { text: `✅ Desde ahora todo va en *${c.name}* (${c.symbol}).` }); }
+      return true;
+    }
+    m = t.match(/^(?:el |tipo de cambio |1 )?(?:dolar|tipo de cambio)(?: esta| es| hoy)*(?: a| en)?\s+(?:s\/\.?\s*)?(\d+(?:[.,]\d+)?)(?: soles)?$/);
+    if (m && ctx.user.currency !== 'USD') {
+      const fx = Number(m[1].replace(',', '.')); const h = homeOf(ctx.user);
+      if (!(fx > h.fx_usd / 3 && fx < h.fx_usd * 3)) { await api.reply(ctx, { text: `Ese cambio se ve raro: la referencia es ${h.symbol} ${h.fx_usd} por dólar. Si es correcto, ponlo en Configuración › Perfil.` }); return true; }
+      await updateUser(db, ctx.user.id, { fx_usd: fx });
+      await api.reply(ctx, { text: `✅ Tomo el dólar a ${h.symbol} ${fx} para tus cuentas, gastos e inversiones en dólares.` });
       return true;
     }
 

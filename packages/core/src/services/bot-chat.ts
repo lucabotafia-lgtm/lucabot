@@ -31,7 +31,7 @@ export async function setDiscreet(db: Db, userId: string, on: boolean): Promise<
   await db.query('update users set discreet = $2 where id = $1', [userId, on]);
 }
 
-const MONEY_RE = /(S\/\.|US\$|USD|\$)\s?-?\d[\d.,]*/g;
+const MONEY_RE = /(S\/\.?|US\$|\$|€|₲|\bBs\b)\s?-?\d[\d.,]*/g; // todas las monedas principales
 
 /** Oculta los montos de un texto: "S/. 1,400" → "S/. •••" (modo discreto) */
 export function maskAmounts(text: string): string {

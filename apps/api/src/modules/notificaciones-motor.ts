@@ -9,13 +9,13 @@ import {
   enqueueNotification, notificationExists, allPrefs, getPrefs, claimDue, pendingForUser, setNotificationStatus, expireStale, withinWindow,
   addPoints, PL_BY_KIND, pointsFor, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
   todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction,
-  listGroups, rankGroup,
+  listGroups, rankGroup, runHome,
   listInvestments, portafolio, isModuleOn, monthLastDay,
   generarSugerencias, listSuggestions, dueDecisions, markDecisionReminded, listSpaces, listSpaceExpenses, listLoans, cardsView, monthTotals, reporteHormiga, totalPoints, leagueFor
 } from '@lucabot/core';
 
 const S = (c: number) => formatMoney(c, { compact: true });
-const N = (c: number) => formatMoney(c, { compact: true }).replace('S/. ', '');
+const N = (c: number) => formatMoney(c, { compact: true }).replace(/^(-?)\D+/, '$1');
 const dots = (cs: (Color | null)[]) => cs.map((c) => (c ? colorEmoji(c) : '⚪')).join('');
 
 export const WINDOW_HOURS = 24;       // ventana de mensajes libres de Meta
@@ -34,7 +34,7 @@ export async function generateAll(db: Db, now = new Date(), log?: { warn: (o: un
   for (const user of users) {
     const prefs = prefsMap.get(user.id) ?? (await getPrefs(db, user.id));
     try {
-      n += await generateForUser({ db, user, prefs, now, tz: user.timezone, today: todayYmd(now, user.timezone) });
+      n += await runHome(user, () => generateForUser({ db, user, prefs, now, tz: user.timezone, today: todayYmd(now, user.timezone) }));
     } catch (e) {
       log?.warn({ err: (e as Error).message, user: user.id }, 'notificaciones: falló la generación para un usuario');
     }
@@ -85,13 +85,13 @@ async function cierreDia(g: Gen): Promise<boolean> {
   const week = weekDots(s);
   const lines: string[] = [`🌙 *Cierre de hoy · ${dayLongLabel(g.today)}*`];
   let title: string;
-  if (t.goal_cents <= 0) {
+  if (!t.has_goal) {
     title = `Hoy gastaste ${S(t.spent_cents)}`;
     lines.push(`${title}. Aún no tienes presupuesto: ponlo en la web y mañana te digo si vas en verde.`);
   } else {
     const c = t.color;
     const word = c === 'verde' ? 'en verde' : c === 'amarillo' ? 'en amarillo' : 'en rojo';
-    title = `Cerraste el día ${word}: ${N(t.spent_cents)} de ${N(t.goal_cents)}`;
+    title = t.goal_cents > 0 ? `Cerraste el día ${word}: ${N(t.spent_cents)} de ${N(t.goal_cents)}` : `Cerraste el día ${word}: gastaste ${N(t.spent_cents)} y ya no te quedaba presupuesto variable`;
     lines.push(`${colorEmoji(c)} ${title}`);
     const avg = avgDaily(s);
     if (avg > 0 && s.info.day > 1) {
@@ -144,7 +144,7 @@ async function cierreDia(g: Gen): Promise<boolean> {
   await enqueueNotification(g.db, {
     user_id: g.user.id, kind: 'cierre_dia', due_at: dueAt(g, hour), dedupe_key: key,
     payload: { title, text: lines.join('\n'), emoji: '🌙', href: '/flujo?p=hoy', options: [{ id: 'notif:dia', title: 'Ver el día' }, { id: 'notif:semana', title: 'Mis 7 días' }],
-      data: { spent_cents: t.spent_cents, goal_cents: t.goal_cents, color: t.goal_cents > 0 ? t.color : null, streak: s.streak_days, record,
+      data: { spent_cents: t.spent_cents, goal_cents: t.goal_cents, color: t.has_goal ? t.color : null, streak: s.streak_days, record,
         avg_cents: avgDaily(s), pct_vs_avg: avgDaily(s) > 0 && s.info.day > 1 ? Math.round(((t.spent_cents - avgDaily(s)) / avgDaily(s)) * 100) : null,
         hormiga_count: hh.count, hormiga_cents: hh.total_cents, week_colors: weekColors(s), missions, weekend: finde,
         how: `Meta del día = (presupuesto variable del mes − gastado hasta ayer) ÷ días que faltan = ${S(t.goal_cents)}. Verde hasta el 70 % de la meta, amarillo hasta el 90 %, rojo de ahí en adelante (60/80 si tu ingreso varía). Promedio diario = variable del mes hasta ayer ÷ días transcurridos. Hormiga = gastos de S/. 15 o menos. El día cuenta hasta las 11:59 pm.` } }

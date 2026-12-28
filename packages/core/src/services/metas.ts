@@ -273,7 +273,7 @@ async function monthColorsLight(db: Db, user: UserRow, month: string, now: Date,
     if (!idx.isFixed(a.category_id)) variableByDay[d - 1] += a.amount_cents;
   }
   const upTo = info.month === monthOf(todayYmd(now, user.timezone)) ? Math.max(1, Math.min(info.day || 1, dim)) : dim;
-  return { colors: dayColors(budgetVariable, variableByDay, upTo, dim, user.income_variable), registered, expense_cents: expense };
+  return { colors: budgetVariable <= 0 ? [] : dayColors(budgetVariable, variableByDay, upTo, dim, user.income_variable), registered, expense_cents: expense };
 }
 
 async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today: Ymd, accounts: Account[], dueByCard?: Map<string, number>): Promise<CalendarPayment[]> {

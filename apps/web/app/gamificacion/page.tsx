@@ -1,5 +1,6 @@
 "use client";
 
+import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -144,7 +145,7 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
   return (
     <div style={{ display: "grid", gap: 10 }}>
       {activos.length === 0 ? (
-        <Empty emoji="🎯" title="Sin retos en curso" example="Ej.: 7 días sin Delivery, 5 días en verde o Taxis máximo S/. 30 al día. Cumplirlos da PL." action={<button className="btn sm" onClick={() => setNuevo(true)}>+ Nuevo reto</button>} />
+        <Empty emoji="🎯" title="Sin retos en curso" example={`Ej.: 7 días sin Delivery, 5 días en verde o Taxis máximo ${sym()} 30 al día. Cumplirlos da PL.`} action={<button className="btn sm" onClick={() => setNuevo(true)}>+ Nuevo reto</button>} />
       ) : (
         <div className="card">
           <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">En curso · {activos.length} de 3</span><button className="btn sm ghost" onClick={() => setNuevo(true)} disabled={activos.length >= 3}>+ Nuevo</button></div>
@@ -215,7 +216,7 @@ function NuevoReto({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       )}
       {kind === "tope_diario" && (
         <>
-          <label className="lbl" style={{ display: "block", marginTop: 10 }}>Máximo por día (S/.)</label>
+          <label className="lbl" style={{ display: "block", marginTop: 10 }}>Máximo por día ({sym()})</label>
           <input className="field" inputMode="decimal" value={tope} onChange={(e) => setTope(e.target.value)} />
         </>
       )}
