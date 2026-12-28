@@ -40,7 +40,7 @@ function Configuracion() {
           <span>{i} {n}</span><span className="muted" style={{ fontSize: 12 }}>{resumen(k, data)} ›</span>
         </div>
       ))}
-      <Link href="/cuentas" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>🏦 Cuentas</span><span className="muted" style={{ fontSize: 12 }}>modo Práctico o Detallado ›</span></Link>
+      <Link href="/billetera" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>👛 Mi billetera</span><span className="muted" style={{ fontSize: 12 }}>modo Práctico o Detallado ›</span></Link>
       <Link href="/configuracion/asistente" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>🤖 Asistente</span><span className="muted" style={{ fontSize: 12 }}>qué hace solo ›</span></Link>{/* módulo asistente (R7.8) */}
     </div>
   );

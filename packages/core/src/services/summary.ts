@@ -1,6 +1,6 @@
 // Resumen del mes de un usuario: Libre para gastar, Hoy, curva, estado, compromisos. Lo usan /api/home, /api/flow, /api/budgets y el bot.
 import type { Db } from '../db/pool.js';
-import { listAccounts } from '../db/accounts.js';
+import { listAccounts, countsInTotals } from '../db/accounts.js';
 import { categoryIndex, type CategoryIndex } from '../db/categories.js';
 import { aggregateByDay, countByStatus, type DayAgg } from '../db/transactions.js';
 import { effectiveBudgets } from '../db/budgets.js';
@@ -81,8 +81,8 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
 
   // dinero
   // las cuentas ligadas (Yape → BCP) muestran el saldo de su madre: no se suman dos veces
-  const disponible = accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && !a.linked_to).reduce((s, a) => s + a.balance_cents, 0);
-  const ahorrado = accounts.filter((a) => a.kind === 'guardar' && !a.linked_to).reduce((s, a) => s + a.balance_cents, 0);
+  const disponible = accounts.filter((a) => a.kind === 'gastar' && countsInTotals(a)).reduce((s, a) => s + a.balance_cents, 0);
+  const ahorrado = accounts.filter((a) => a.kind === 'guardar' && countsInTotals(a)).reduce((s, a) => s + a.balance_cents, 0);
 
   // presupuestos
   let budget_total = 0;

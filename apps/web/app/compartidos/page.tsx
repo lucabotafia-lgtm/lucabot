@@ -440,7 +440,7 @@ function NuevaTarjeta({ d, onDone, show }: { d: SpaceDetail; onDone: () => void;
   return (
     <>
       <label className="lbl">Tu tarjeta de crédito</label>
-      {accs.data && creditos.length === 0 && <p className="hint">No tienes cuentas de crédito. Créala primero en Más › Cuentas.</p>}
+      {accs.data && creditos.length === 0 && <p className="hint">No tienes cuentas de crédito. Créala primero en Mi billetera.</p>}
       <select className="field" value={accountId} onChange={(e) => setAccountId(e.target.value)}><option value="">Elige…</option>{creditos.map((a: Account) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <label className="lbl" style={{ marginTop: 10 }}>¿Quién la usa?</label>
       <div className="chips">{others.map((m) => <button key={m.user_id} aria-pressed={personUser === m.user_id} onClick={() => { setPerson(m.name); setPersonUser(m.user_id); }}>{m.name}</button>)}<button aria-pressed={personUser === null} onClick={() => { setPersonUser(null); setPerson(""); }}>Otra persona</button></div>
@@ -520,7 +520,7 @@ function CuentasCompartidas({ d, onChanged, show }: { d: SpaceDetail; onChanged:
     <>
       <p className="hint" style={{ marginTop: 0 }}>Marca las cuentas desde donde pagan cosas de los dos. Cuando registres un gasto desde una de estas, LucaBot te pregunta “¿es compartido?”. Los demás ven el saldo de la cuenta, no tus otros movimientos.</p>
       <div className="lbl" style={{ margin: "8px 0 4px" }}>Tus cuentas</div>
-      {accs.data?.items.map((a: Account) => <label key={a.id} className="row sw" style={{ cursor: "pointer" }}><span>{a.emoji} {a.name}<br /><small className="muted">{soles(a.balance_cents)}</small></span><i className={mine.has(a.id) ? "on" : ""} onClick={() => void toggle(a)} /></label>)}
+      {accs.data?.items.filter((a) => a.currency !== "USD").map((a: Account) => <label key={a.id} className="row sw" style={{ cursor: "pointer" }}><span>{a.emoji} {a.name}<br /><small className="muted">{soles(a.balance_cents)}</small></span><i className={mine.has(a.id) ? "on" : ""} onClick={() => void toggle(a)} /></label>)}
       {theirs.length > 0 && <><div className="lbl" style={{ margin: "12px 0 4px" }}>De los demás</div>{theirs.map((a) => <div key={a.account_id} className="row"><span>{a.name}<br /><small className="muted">de {nombre(a.user_name)}</small></span><span className="amt">{soles(a.balance_cents)}</span></div>)}</>}
     </>
   );

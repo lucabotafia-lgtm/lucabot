@@ -64,7 +64,7 @@ describe('/api/home', () => {
     expect(['manana', 'tarde', 'noche']).toContain(h.greeting.period);
     expect(h.month.days_left).toBe(h.month.days_in_month - h.month.day + 1);
     expect(typeof h.month.libre_cents).toBe('number');
-    expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left));
+    expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left / 100) * 100);
     expect(h.month.curve.length).toBe(h.month.day);
     expect(h.month.curve[h.month.curve.length - 1].libre_cents).toBe(h.month.libre_cents);
     expect(h.month.curve_forecast[0].day).toBe(h.month.day);

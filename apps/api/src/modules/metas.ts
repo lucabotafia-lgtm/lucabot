@@ -260,7 +260,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       for (const [accId, cents] of s.spent_by_account) if (creditIds.has(accId)) { credit += cents; by_card[accId] = cents; }
       return {
         items: out,
-        pay_from: accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active).map((a) => ({ id: a.id, name: a.name, bank: a.bank, balance_cents: a.balance_cents })),
+        pay_from: accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active && a.currency === 'PEN').sort((a, b) => Number(b.is_main) - Number(a.is_main)).map((a) => ({ id: a.id, name: a.name, bank: a.bank, balance_cents: a.balance_cents })),
         total_por_pagar_cents: out.reduce((s2, c) => s2 + (c.closed?.pending_cents ?? 0), 0),
         total_deuda_cents: out.reduce((s2, c) => s2 + c.debt_cents, 0),
         cuotas_mensuales_cents: out.reduce((s2, c) => s2 + c.committed_monthly_cents, 0),
@@ -387,7 +387,7 @@ export async function pagarTarjeta(db: Db, u: UserRow, cardId: string, amount: n
   const accounts = await listAccounts(db, u.id);
   const card = accounts.find((a) => a.id === cardId && a.type === 'credito');
   if (!card) throw notFound('Tarjeta no encontrada');
-  const from = (fromId ? accounts.find((a) => a.id === fromId) : null) ?? accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.is_active) ?? accounts.find((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active) ?? null;
+  const from = (fromId ? accounts.find((a) => a.id === fromId) : null) ?? accounts.find((a) => a.is_main && a.is_active && a.bank === card.bank) ?? accounts.find((a) => a.is_main && a.is_active) ?? accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.is_active && a.currency === 'PEN') ?? accounts.find((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active) ?? null;
   if (!from) throw badRequest('Necesitas una cuenta para gastar desde donde pagar');
   const today = todayYmd(now, u.timezone);
   const settings = (await cardSettingsFor(db, u.id)).get(card.id) ?? null;

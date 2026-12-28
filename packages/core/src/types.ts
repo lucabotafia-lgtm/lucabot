@@ -46,6 +46,8 @@ export interface Account {
   last4: string | null;
   is_active: boolean;
   sort_order: number;
+  is_main: boolean;           // de aquí sale lo que se paga con la tarjeta de débito de este banco
+  is_cts: boolean;            // CTS: se ve, pero no suma a Disponible ni a Ahorrado
   linked_to: string | null;   // cuenta madre (Yape → Débito BCP): sin saldo propio, su saldo es el de la madre
   balance_cents: number;
 }

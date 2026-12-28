@@ -22,11 +22,12 @@ declare module 'fastify' {
     env: Env;
     transport: Transport;
     bot: Bot;
+    gemini: import('./bot/gemini.js').GeminiClient | null;
     inflight: Set<Promise<void>>;
   }
 }
 
-export const VERSION = '0.9.3';
+export const VERSION = '0.10.0';
 
 /** Códigos SQLSTATE de datos mal formados: 22P02 texto inválido (uuid), 22007/22008 fecha, 22003 número fuera de rango */
 const PG_INPUT_ERRORS = new Set(['22P02', '22007', '22008', '22003']);
@@ -55,6 +56,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   app.decorate('transport', opts.transport ?? createTransport(env));
   app.decorate('inflight', new Set<Promise<void>>());
   const gemini = opts.gemini !== undefined ? opts.gemini : createGeminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL, app.log);
+  app.decorate('gemini', gemini);
   app.decorate('bot', new Bot({ db: app.db, env, transport: app.transport, gemini, log: app.log, now: opts.now }));
 
   await app.register(cors, { origin: env.isProd ? [env.WEB_URL] : [env.WEB_URL, /^http:\/\/localhost(:\d+)?$/], credentials: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] });

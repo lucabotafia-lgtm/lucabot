@@ -17,6 +17,8 @@ import { optionsOf } from '../wa/types.js';
 import { cut } from '../wa/transports.js';
 import { isBsuid } from '../wa/inbound.js';
 import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './modules/compartidos.js';
+import { detallePorNombre, esperaCaptura, last4Desconocido, preguntarLast4, proponerLeidas } from './modules/billetera.js';
+import { emparejar } from '../services/billetera.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm, isConfigPhrase } from './rules-parser.js';
@@ -52,7 +54,7 @@ interface Prepared {
   rule_id?: string;
 }
 
-interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; cardAsk?: { label: string; options: Account[] } | null; fromAudio?: boolean }
+interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; cardAsk?: { label: string; options: Account[] } | null; fromAudio?: boolean; last4Ask?: string | null }
 
 // ---- payloads de pending_actions (validación mínima con zod: el kind y los campos que de verdad se usan; el resto pasa tal cual) ----
 const PendingKind = z.enum(['registrar_multi', 'duplicado', 'persona', 'cantidad', 'compromiso_monto', 'confirmar_lote', 'pregunta_monto', 'foto_pendiente']);
@@ -256,6 +258,12 @@ export class Bot {
     // módulo asistente (R7.8): "no me preguntes para registrar gastos, pero sí para mover plata"
     const perm = await aplicarPermisosFrase(this.d.db, ctx.user.id, text); if (perm) return this.reply(ctx, { text: perm });
 
+    // Mi billetera: "bbva débito" o "black" muestra esa tarjeta
+    const tarjeta = await detallePorNombre(ctx, text, this.moduleApi()); if (tarjeta) return this.reply(ctx, tarjeta);
+    // "café 12 con la 1234" y no hay cuenta 1234: se anota igual y se pregunta si la agrega
+    const l4 = last4Desconocido(text);
+    if (l4) { ctx.last4Ask = l4.last4; const u4 = await this.understand(ctx, { text: l4.resto }); return this.act(ctx, u4, l4.resto, ctx.fromAudio ? 'whatsapp_audio' : 'whatsapp_texto'); }
+
     const u = await this.understand(ctx, { text });
     return this.act(ctx, u, text, ctx.fromAudio ? 'whatsapp_audio' : 'whatsapp_texto');
   }
@@ -304,7 +312,14 @@ export class Bot {
       await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (pendiente de leer)');
       return this.reply(ctx, { text: '📸 Recibí la foto y la dejé *Por confirmar*. Escríbeme el monto y el comercio (ej. "Plaza Vea 85 con la tarjeta") y lo completo.' });
     }
-    const u = await this.understand(ctx, { text: img.caption, image: media });
+    const esperada = await esperaCaptura(ctx, this.moduleApi());
+    const u: Understanding = esperada ? { intent: 'cuentas', items: [], source: 'reglas' } : await this.understand(ctx, { text: img.caption, image: media });
+    if (u.intent === 'cuentas') {
+      // pantalla del banco con la lista de cuentas: se propone y no se guarda nada hasta que confirme
+      const l = (await this.d.gemini.readAccounts?.(media)) ?? null;
+      if (l) return this.reply(ctx, await proponerLeidas(ctx, this.moduleApi(), emparejar(l, ctx.accounts)));
+      return this.reply(ctx, { text: 'No encontré cuentas con saldo en esa captura 😕 Prueba con la pantalla donde salen todas tus cuentas, o agrégala a mano.', buttons: [{ id: 'bill:mano', title: 'A mano' }, { id: 'bill:captura', title: 'Otra captura' }] });
+    }
     if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, withCaption(u.items, img.caption)), 'whatsapp_foto');
     await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
     return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
@@ -370,7 +385,7 @@ export class Bot {
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
     const fx_rate = currency === 'USD' ? this.d.env.FX_USD_PEN : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
-    const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
     const cat = item.type === 'transferencia' ? { category: null, via: 'ninguna' as const } : categorize(item, ctx.idx, ctx.rules);
     const day = parseDateHint(item.date_hint, ctx.today) ?? ctx.today;
@@ -488,6 +503,7 @@ export class Bot {
       const tx = await this.insert(ctx, p);
       await this.replyRegistered(ctx, tx, p);
       if (ask) await this.askCard(ctx, ask, tx);
+      if (ctx.last4Ask) { const m = await preguntarLast4(ctx, this.moduleApi(), ctx.last4Ask, tx.id); ctx.last4Ask = null; if (m) await this.reply(ctx, m); }
       return;
     }
 

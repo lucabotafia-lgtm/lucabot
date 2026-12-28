@@ -1,0 +1,208 @@
+"use client";
+// Mi billetera (W1): tus tarjetas una debajo de otra; adentro, sus cuentas. En PC la tarjeta se abre a la derecha.
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { apiBilletera, type Tarjeta } from "@/lib/api.billetera";
+import { apiCuentas, type Cuenta } from "@/lib/api.cuentas";
+import { fechaCorta, soles } from "@/lib/format";
+import { useQuery } from "@/components/useQuery";
+import { ModoCuentas } from "@/components/ModoCuentas";
+import { Empty, ErrorCard, PageTitle, SkCard, Toast, useIsPC, useToast } from "@/components/ui";
+import { Agregar, EditarCuenta, plata, type Que } from "./Hojas";
+
+/** Color por banco, con contraste para texto blanco. Sin logos: son marcas de los bancos. */
+function colorDe(c: Tarjeta): string {
+  const n = `${c.bank ?? ""} ${c.title}`.toLowerCase();
+  if (c.kind === "credito") return /bcp/.test(n) ? "#8A3B12" : /interbank/.test(n) ? "#14532D" : /scotiabank/.test(n) ? "#8E1016" : "#2B2F36";
+  if (/yape/.test(n)) return "#6B2A7D";
+  if (/plin/.test(n)) return "#0A6F8F";
+  if (/bbva/.test(n)) return "#2B7F86";
+  if (/bcp/.test(n)) return "#B85400";
+  if (/interbank/.test(n)) return "#00713A";
+  if (/scotiabank/.test(n)) return "#B3141B";
+  if (c.kind === "efectivo") return "#5A6572";
+  return "#4B5B8C";
+}
+const saldo = (c: Tarjeta) => (c.credit ? (c.credit.debt_cents > 0 ? `debes ${soles(c.credit.debt_cents)}` : "sin deuda") : soles(c.balance_cents));
+const extra = (c: Tarjeta) => (c.credit ? (c.credit.due_cents > 0 && c.credit.pay_date ? `paga el ${fechaCorta(c.credit.pay_date)}` : "") : c.usd_cents ? `+ ${plata(c.usd_cents, "USD")}` : "");
+
+function Plastico({ c, on = false, i = 0, onClick }: { c: Tarjeta; on?: boolean; i?: number; onClick?: () => void }) {
+  const cont = (
+    <>
+      <span style={{ minWidth: 0 }}><b>{c.title}</b>{c.last4 ? <span style={{ opacity: .85 }}> ·{c.last4}</span> : null}<br /><small>{c.subtitle}</small></span>
+      <span style={{ textAlign: "right", flex: "none" }}><b className="tnum" style={{ whiteSpace: "nowrap" }}>{saldo(c)}</b><br /><small>{extra(c)}</small></span>
+    </>
+  );
+  const style = { background: colorDe(c), marginTop: i ? -10 : 0 };
+  return onClick ? <button className={`bl-card ${on ? "on" : ""}`} style={style} onClick={onClick} aria-current={on ? "true" : undefined}>{cont}</button> : <div className="bl-card" style={style}>{cont}</div>;
+}
+
+export default function MiBilletera() {
+  const { data, loading, error, refetch } = useQuery(() => apiBilletera.ver(), []);
+  const cuentas = useQuery(() => apiCuentas.cuentas(), []);
+  const pc = useIsPC();
+  const [abierta, setAbierta] = useState<string | null>(null);
+  const [sel, setSel] = useState<Cuenta | null>(null);
+  const [agregar, setAgregar] = useState<{ que: Que; bank: string | null } | "elegir" | null>(null);
+  const [ordenar, setOrdenar] = useState(false);
+  const [ajustes, setAjustes] = useState(false);
+  const [verOcultas, setVerOcultas] = useState(false);
+  const [toast, show] = useToast();
+  // la tarjeta abierta va en la dirección (#id): el botón atrás del celular vuelve a la billetera
+  useEffect(() => {
+    const leer = () => setAbierta(window.location.hash.slice(1) || null);
+    leer();
+    window.addEventListener("hashchange", leer);
+    return () => window.removeEventListener("hashchange", leer);
+  }, []);
+  const abrir = (c: Tarjeta) => { window.location.hash = c.accounts[0]!.id; if (!pc) window.scrollTo(0, 0); };
+  const cerrar = useCallback(() => { history.replaceState(null, "", window.location.pathname); setAbierta(null); }, []);
+  const cerrarSel = useCallback(() => setSel(null), []);
+  const cerrarAgregar = useCallback(() => setAgregar(null), []);
+  const listo = (m: string) => { show(m); setSel(null); setAgregar(null); void refetch(); void cuentas.refetch(); };
+
+  const all = cuentas.data?.items ?? [];
+  const cards = data?.cards ?? [];
+  const card = abierta ? cards.find((c) => c.accounts.some((a) => a.id === abierta)) ?? null : null;
+  async function mover(i: number, dir: -1 | 1) {
+    const j = i + dir;
+    if (j < 0 || j >= cards.length) return;
+    const xs = [...cards]; const t = xs[i]!; xs[i] = xs[j]!; xs[j] = t;
+    try { await apiCuentas.reordenarCuentas(xs.flatMap((c) => c.accounts.map((a) => a.id))); void refetch(); } catch (e) { show((e as Error).message); }
+  }
+  async function ligarYape() {
+    const y = cuentas.data?.yape; if (!y) return;
+    try { await apiCuentas.editarCuenta(y.yape_id, { linked_to: y.bcp_id }); listo(`✅ Yape ligado a ${y.bcp_name}: un solo saldo.`); } catch (e) { show((e as Error).message); }
+  }
+
+  if (error) return <div className="fade-up"><PageTitle>Mi billetera</PageTitle><ErrorCard msg={error} retry={refetch} /></div>;
+  if (loading && !data) return <div className="fade-up"><PageTitle>Mi billetera</PageTitle><SkCard lines={5} /></div>;
+
+  const detalle = card && <Detalle c={card} onCuenta={setSel} onAgregar={() => setAgregar({ que: "debito", bank: card.bank })} />;
+  const lista = (
+    <div>
+      {data && cards.length > 0 && (
+        <div className="card" style={{ marginBottom: 10 }}>
+          <div className="row" style={{ border: 0, padding: 0, alignItems: "flex-start" }}>
+            <span><small className="muted">Disponible para gastar</small><br /><b className="kpi" style={{ fontSize: 24 }}>{soles(data.disponible_cents)}</b>{data.ahorrado_cents !== 0 && <><br /><small className="muted">Ahorrado {soles(data.ahorrado_cents)}</small></>}</span>
+            {(data.usd_cents !== 0 || data.cts_cents !== 0) && <span style={{ textAlign: "right" }}><small className="muted">Aparte</small>{data.usd_cents !== 0 && <><br /><b className="tnum">{plata(data.usd_cents, "USD")}</b></>}{data.cts_cents !== 0 && <><br /><small className="muted">CTS {soles(data.cts_cents)}</small></>}</span>}
+          </div>
+        </div>
+      )}
+      {cuentas.data?.yape && (
+        <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 10, padding: "10px 14px" }}>
+          <div className="row" style={{ border: 0, padding: 0, flexWrap: "wrap" }}>
+            <span><b>¿Tu Yape es tu {cuentas.data.yape.bcp_name}?</b><br /><small>Si es la misma plata, lígalos para no ver el saldo dos veces.</small></span>
+            <button className="btn sm" onClick={() => void ligarYape()}>Ligarlo</button>
+          </div>
+        </div>
+      )}
+      {cards.length === 0 ? (
+        <Empty emoji="👛" title="Tu billetera está vacía" example="Agrega tu primera tarjeta o cuenta: a mano o con una captura de tu banco." action={<button className="btn" onClick={() => setAgregar("elegir")}>+ Agregar</button>} />
+      ) : (
+        <>
+          <div>
+            {cards.map((c, i) => (ordenar ? (
+              <div key={c.key} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: i ? 6 : 0 }}>
+                <div style={{ flex: 1, minWidth: 0 }}><Plastico c={c} /></div>
+                <button className="btn sm ghost" aria-label={`Subir ${c.title}`} disabled={i === 0} onClick={() => void mover(i, -1)} style={{ padding: "4px 10px" }}>▲</button>
+                <button className="btn sm ghost" aria-label={`Bajar ${c.title}`} disabled={i === cards.length - 1} onClick={() => void mover(i, 1)} style={{ padding: "4px 10px" }}>▼</button>
+              </div>
+            ) : <Plastico key={c.key} c={c} i={i} on={card?.key === c.key} onClick={() => abrir(c)} />))}
+          </div>
+          <button className="btn block" style={{ marginTop: 10 }} onClick={() => setAgregar("elegir")}>+ Agregar</button>
+        </>
+      )}
+      {(cards.length > 0 || (data?.hidden.length ?? 0) > 0) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+          {cards.length > 1 && <button className="btn sm ghost" aria-pressed={ordenar} onClick={() => setOrdenar(!ordenar)}>{ordenar ? "✓ Listo" : "↕ Ordenar"}</button>}
+          <button className="btn sm ghost" aria-expanded={ajustes} onClick={() => setAjustes(!ajustes)}>⚙️ Modo y tarjetas</button>
+          {(data?.hidden.length ?? 0) > 0 && <button className="btn sm ghost" aria-expanded={verOcultas} onClick={() => setVerOcultas(!verOcultas)}>Ocultas ({data!.hidden.length})</button>}
+        </div>
+      )}
+      {ajustes && <div style={{ marginTop: 10 }}><ModoCuentas cuentas={all} onMsg={show} /></div>}
+      {verOcultas && <div className="card" style={{ marginTop: 10, padding: "4px 12px" }}>{data!.hidden.map((a) => <Fila key={a.id} a={a} onClick={() => setSel(a)} />)}</div>}
+    </div>
+  );
+
+  return (
+    <div className="fade-up">
+      {!pc && card ? <button onClick={cerrar} style={{ background: "none", border: 0, padding: "0 0 12px", color: "var(--fg)", font: "700 22px var(--display)" }}>‹ Mi billetera</button> : <PageTitle>Mi billetera</PageTitle>}
+      {pc && cards.length > 0 ? (
+        <div className="bl-dos">
+          {lista}
+          <div>{detalle ?? <div className="card muted" style={{ minHeight: 260, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>Toca una tarjeta<br />para ver lo que tiene adentro</div>}</div>
+        </div>
+      ) : detalle || lista}
+      <EditarCuenta a={sel} all={all} onClose={cerrarSel} onDone={listo} />
+      <Agregar open={!!agregar} inicio={agregar === "elegir" ? null : agregar} all={all} onClose={cerrarAgregar} onDone={listo} />
+      <Toast msg={toast} />
+    </div>
+  );
+}
+
+function Fila({ a, nota, onClick }: { a: Cuenta; nota?: string; onClick: () => void }) {
+  const l4 = a.last4 && !a.name.includes(a.last4) ? `·${a.last4}` : "";
+  const sub = [l4, nota, a.linked_name ? `mismo saldo que ${a.linked_name}` : "", a.kind === "guardar" && !a.is_cts ? "para guardar" : ""].filter(Boolean).join(" · ");
+  return (
+    <button className="row bl-fila" onClick={onClick} aria-label={`Editar ${a.name}`}>
+      <span style={{ minWidth: 0 }}>{a.name}{a.is_main && <span className="chip c-ok" style={{ marginLeft: 6, fontSize: 10, padding: "1px 7px" }}>principal</span>}{sub && <><br /><small className="muted">{sub}</small></>}</span>
+      <b className={`amt ${a.balance_cents < 0 ? "neg" : ""}`}>{a.type === "credito" && a.balance_cents < 0 ? `debes ${soles(-a.balance_cents)}` : plata(a.balance_cents, a.currency)}</b>
+    </button>
+  );
+}
+
+function Detalle({ c, onCuenta, onAgregar }: { c: Tarjeta; onCuenta: (a: Cuenta) => void; onAgregar: () => void }) {
+  const [verCts, setVerCts] = useState(false);
+  if (c.credit) {
+    const k = c.credit;
+    const uso = k.limit_cents ? Math.min(100, Math.round((k.debt_cents / k.limit_cents) * 100)) : 0;
+    return (
+      <div style={{ display: "grid", gap: 10 }}>
+        <Plastico c={c} />
+        <div className="card">
+          <div className="row" style={{ border: 0, padding: 0 }}>
+            <span><small className="muted">Debes en total</small><br /><b className={`kpi ${k.debt_cents ? "neg" : ""}`} style={{ fontSize: 24 }}>{soles(k.debt_cents)}</b></span>
+            {k.limit_cents ? <span style={{ textAlign: "right" }}><small className="muted">Línea {soles(k.limit_cents)}</small><br /><b>te quedan {soles(k.available_cents ?? 0)}</b></span> : <Link href="/tarjetas" className="link">Poner línea ›</Link>}
+          </div>
+          {k.limit_cents ? <div className="bl-barra" role="img" aria-label={`Usaste ${uso} % de tu línea`}><i style={{ width: `${uso}%`, background: uso >= 80 ? "var(--bad)" : uso >= 50 ? "var(--warn)" : "var(--teal)" }} /></div> : null}
+        </div>
+        <div className="card" style={{ padding: "4px 14px" }}>
+          <div className="row"><span>Corte</span><b>{k.cut_day ? `cada ${k.cut_day}` : <Link href="/tarjetas" className="link">Ponerlo ›</Link>}</b></div>
+          <div className="row"><span>Pago<br /><small className="muted">sin intereses si pagas todo</small></span><span style={{ textAlign: "right" }}><b>{k.pay_date && k.due_cents > 0 ? fechaCorta(k.pay_date) : k.pay_day ? `cada ${k.pay_day}` : "sin fecha"}</b>{k.due_cents > 0 && <><br /><small className="muted">{soles(k.due_cents)}</small></>}</span></div>
+        </div>
+        {k.people.length > 1 && (
+          <div className="card" style={{ padding: "10px 14px 4px" }}>
+            <div className="lbl">Quién consumió</div>
+            {k.people.map((p) => <div className="row" key={p.name}><span>{p.name}{!p.me && <><br /><small className="muted">adicional, usa tu misma línea</small></>}</span><b className="amt">{soles(p.amount_cents)}</b></div>)}
+          </div>
+        )}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}><Link href="/tarjetas" className="btn">Pagar</Link><Link href="/tarjetas" className="btn ghost">Cuotas y meses ›</Link></div>
+        <button className="btn sm ghost" onClick={() => onCuenta(c.accounts[0]!)}>Editar u ocultar</button>
+      </div>
+    );
+  }
+  const pen = c.accounts.filter((a) => a.currency === "PEN" && !a.is_cts), usd = c.accounts.filter((a) => a.currency === "USD"), cts = c.accounts.filter((a) => a.is_cts && a.currency === "PEN");
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <Plastico c={c} />
+      {c.needs_main && <div className="card" style={{ background: "var(--teal-s)", border: 0, padding: "10px 14px", fontSize: 13 }}><b>¿De cuál sale lo que pagas con la tarjeta?</b><br />Toca esa cuenta y elige “Hacerla principal”. Así LucaBot no tiene que preguntarte.</div>}
+      {pen.length > 0 && (
+        <div className="card" style={{ padding: "10px 14px 4px" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}><span className="lbl">{c.kind === "debito" ? "Cuentas en soles" : "Saldo"}</span><b className="tnum">{soles(c.balance_cents)}</b></div>
+          {pen.map((a) => <Fila key={a.id} a={a} nota={a.is_main ? "de aquí sale lo que pagas con la tarjeta" : undefined} onClick={() => onCuenta(a)} />)}
+        </div>
+      )}
+      {usd.length > 0 && <div className="card" style={{ padding: "10px 14px 4px" }}><div className="lbl">Dólares · se ven aparte</div>{usd.map((a) => <Fila key={a.id} a={a} onClick={() => onCuenta(a)} />)}</div>}
+      {cts.length > 0 && (
+        <div className="card" style={{ padding: "10px 14px 4px" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}><span className="lbl">CTS · no suma a tu disponible</span><b className="tnum">{soles(c.cts_cents)}</b></div>
+          {cts.length > 1 && <button className="row bl-fila" onClick={() => setVerCts(!verCts)} aria-expanded={verCts}><span className="muted">{cts.map((a) => a.last4 ? `·${a.last4}` : a.name).join("  ")}</span><b style={{ whiteSpace: "nowrap" }}>{cts.length} cuentas {verCts ? "⌃" : "›"}</b></button>}
+          {(cts.length === 1 || verCts) && cts.map((a) => <Fila key={a.id} a={a} onClick={() => onCuenta(a)} />)}
+        </div>
+      )}
+      {c.kind === "debito" && c.bank && <button className="btn sm ghost" onClick={onAgregar}>+ Agregar cuenta a {c.title}</button>}
+      <p className="hint" style={{ margin: 0 }}>Toca una cuenta para ajustar su saldo{c.kind === "debito" ? ", hacerla principal" : ""} u ocultarla.</p>
+    </div>
+  );
+}

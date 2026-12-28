@@ -258,7 +258,7 @@ function Bienvenida() {
           )}
           <h3 style={{ margin: "18px 0 0", fontSize: 15 }}>¿Cómo quieres llevar tus cuentas?</h3>
           <ElegirModo modo={modoCuentas} onPick={setModoCuentas} />
-          <p className="hint">Puedes cambiarlo después en Más › Cuentas.</p>
+          <p className="hint">Puedes cambiarlo después en Mi billetera.</p>
         </>
       )}
 
@@ -272,7 +272,7 @@ function Bienvenida() {
               <input className="field" inputMode="decimal" placeholder="S/. 0" value={s.balance} onChange={(e) => setSel((xs) => xs.map((x, j) => j === k ? { ...x, balance: e.target.value } : x))} />
             </div>
           ))}
-          <p className="hint">Disponible para gastar: <b>{soles(totalSaldo)}</b>. Puedes cambiarlo después en Más › Cuentas.</p>
+          <p className="hint">Disponible para gastar: <b>{soles(totalSaldo)}</b>. Puedes cambiarlo después en Mi billetera.</p>
         </>
       )}
 

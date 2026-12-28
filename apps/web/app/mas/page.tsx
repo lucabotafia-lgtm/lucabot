@@ -30,7 +30,7 @@ export default function Mas() {
   const visibles = MODULES.filter((m) => isModuleOn(modulesOff, m.key));
   useEffect(() => {
     const h = (window.location.hash.replace("#", "") || "compromisos") as typeof tab;
-    if (h === "cuentas") { window.location.replace("/cuentas"); return; }
+    if (h === "cuentas") { window.location.replace("/billetera"); return; }
     if (h === "metas") { window.location.replace("/metas"); return; } // la pestaña vieja vive ahora en /metas (módulo metas) // la pestaña vieja vive ahora en /cuentas (módulo cuentas)
     if (["compromisos", "config"].includes(h)) setTab(h);
   }, []);
@@ -43,7 +43,8 @@ export default function Mas() {
         {([["compromisos", "📅 Compromisos"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{t}</button>
         ))}
-        <Link href="/cuentas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏦 Cuentas ›</Link>
+        <Link href="/calendario" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>📅 Calendario ›</Link>
+        <Link href="/billetera" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>👛 Mi billetera ›</Link>
         <Link href="/metas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏁 Metas ›</Link>
         <Link href="/presupuestos" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🎯 Presupuestos ›</Link>
       </div>

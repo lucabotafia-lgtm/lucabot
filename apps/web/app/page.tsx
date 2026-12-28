@@ -256,18 +256,18 @@ function PlataCard({ h }: { h: Home }) {
   const m = h.money;
   // R7.9: inicial del banco por cuenta (sin logos), con su saldo, debajo de las tres casillas
   const accounts = useQuery(() => api.accounts(), []);
-  const cuentas = (accounts.data?.items ?? []).filter((a) => a.type !== "credito" && !a.linked_to).slice(0, 6);
+  const cuentas = (accounts.data?.items ?? []).filter((a) => a.type !== "credito" && !a.linked_to && a.currency !== "USD").slice(0, 6);
   return (
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-        <Link href="/cuentas" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
+        <Link href="/billetera" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
         <Link href="/metas" className="tile"><small>💎 Ahorrado</small><b className="tnum"><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>en metas</small></Link>
         <Link href="/patrimonio" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
       </div>
       {cuentas.length > 0 && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-          {cuentas.map((a) => <Link key={a.id} href="/cuentas" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={22} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
+          {cuentas.map((a) => <Link key={a.id} href="/billetera" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={22} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
         </div>
       )}
       <small className="muted" style={{ display: "block", marginTop: 6 }}>El Total no incluye inversiones ni deudas: eso vive en <Link href="/patrimonio" className="link">Patrimonio ›</Link></small>

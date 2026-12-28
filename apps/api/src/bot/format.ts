@@ -25,7 +25,7 @@ export function saldoText(s: MonthSummary): string {
     `Por día: ${S(s.libre_per_day_cents)} (${s.info.days_left} días, hoy incluido)`
   ];
   // cuentas ligadas (módulo cuentas): Yape muestra el saldo de su madre, se aclara para no leerlo dos veces
-  const cuentas = s.accounts.filter((a) => a.is_active).map((a) => `· ${a.name}: ${S(a.balance_cents)}${a.linked_to ? ` (mismo saldo que ${s.accounts.find((m) => m.id === a.linked_to)?.name ?? 'su cuenta madre'})` : ''}`);
+  const cuentas = s.accounts.filter((a) => a.is_active).map((a) => `· ${a.name}: ${a.currency === 'USD' ? formatMoney(a.balance_cents, { currency: 'USD' }) : S(a.balance_cents)}${a.linked_to ? ` (mismo saldo que ${s.accounts.find((m) => m.id === a.linked_to)?.name ?? 'su cuenta madre'})` : ''}`);
   if (cuentas.length) lines.push('', ...cuentas);
   return lines.join('\n');
 }
@@ -267,7 +267,7 @@ export function menuMessage(): OutMessage {
       '/compromisos · Próximos pagos · /suscripciones · Al año',
       '/presupuesto · Topes 🔴🟡🟢 · /forecast · Cierre estimado',
       '/registro · Cómo anotar · /web · Enlace a tu panel',
-      '/cuentas · Cuentas y saldos · /ingreso · Fijo o variable',
+      '/billetera · Tarjetas y saldos · /ingreso · Fijo o variable',
       '/novedades · Qué cambió',
       '',
       'O escríbeme el gasto: "café 12 con yape".'

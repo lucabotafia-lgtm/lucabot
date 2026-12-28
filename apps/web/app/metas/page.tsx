@@ -237,7 +237,7 @@ function AporteSheet({ goal, accounts, onClose, onDone }: { goal: GoalView | nul
   const [from, setFrom] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const gastar = accounts.filter((a) => a.purpose === "gastar" && a.type !== "credito");
+  const gastar = accounts.filter((a) => a.purpose === "gastar" && a.type !== "credito" && a.currency !== "USD");
   useEffect(() => { if (goal) { setMonto(goal.pending_period_cents > 0 ? String(goal.pending_period_cents / 100) : goal.period_cents ? String(goal.period_cents / 100) : ""); setFrom(gastar.find((a) => a.type === "debito")?.id ?? gastar[0]?.id ?? ""); setErr(null); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goal]);
   if (!goal) return null;

@@ -177,8 +177,13 @@ export async function register(app: FastifyInstance): Promise<void> {
       name: z.string().trim().min(1).max(60).optional(), bank: z.string().max(40).nullable().optional(),
       kind: z.enum(['gastar', 'guardar']).optional(), type: z.enum(['efectivo', 'billetera', 'debito', 'credito', 'ahorro', 'inversion']).optional(),
       opening_balance_cents: cents.optional(), linked_to: uuid.nullable().optional(),
-      credit_cut_day: z.number().int().min(1).max(31).nullable().optional(), credit_pay_day: z.number().int().min(1).max(31).nullable().optional(), credit_limit_cents: cents.nullable().optional()
+      credit_cut_day: z.number().int().min(1).max(31).nullable().optional(), credit_pay_day: z.number().int().min(1).max(31).nullable().optional(), credit_limit_cents: cents.nullable().optional(),
+      last4: z.string().regex(/^\d{4}$/, 'son los últimos 4 números').nullable().optional(), currency: z.enum(['PEN', 'USD']).optional(), is_main: z.boolean().optional(), is_cts: z.boolean().optional()
     });
+    /** La principal es una cuenta de débito en soles, sin ligar y que no sea CTS */
+    function checkMain(a: Pick<Account, 'type' | 'currency' | 'is_cts' | 'linked_to'>) {
+      if (a.type !== 'debito' || a.currency !== 'PEN' || a.is_cts || a.linked_to) throw badRequest('La principal tiene que ser una cuenta de débito en soles');
+    }
 
     async function checkLink(userId: string, selfId: string | null, motherId: string | null | undefined) {
       if (!motherId) return;
@@ -202,9 +207,11 @@ export async function register(app: FastifyInstance): Promise<void> {
       const all = await listAccounts(app.db, u.id, true);
       if (all.some((a) => normalizeText(a.name) === normalizeText(name))) throw badRequest(`Ya tienes una cuenta llamada "${name}". Ponle otro nombre, por ejemplo "${name} sueldo"`);
       await checkLink(u.id, null, b.linked_to);
+      if (b.is_main) checkMain({ type, currency: b.currency ?? 'PEN', is_cts: b.is_cts ?? false, linked_to: b.linked_to ?? null });
       const a = await createAccount(app.db, u.id, {
         name, bank: b.bank ?? cat?.bank ?? null, kind, type, opening_balance_cents: b.linked_to ? 0 : b.opening_balance_cents ?? 0, linked_to: b.linked_to ?? null,
-        credit_cut_day: b.credit_cut_day ?? null, credit_pay_day: b.credit_pay_day ?? null, credit_limit_cents: b.credit_limit_cents ?? null, sort_order: all.length + 1
+        credit_cut_day: b.credit_cut_day ?? null, credit_pay_day: b.credit_pay_day ?? null, credit_limit_cents: b.credit_limit_cents ?? null, sort_order: all.length + 1,
+        last4: b.last4 ?? null, currency: b.currency, is_main: b.is_main, is_cts: b.is_cts
       });
       reply.code(201);
       const after = await listAccounts(app.db, u.id, true);
@@ -229,6 +236,8 @@ export async function register(app: FastifyInstance): Promise<void> {
         if (linked_to) patch.opening_balance_cents = 0; // la plata es la de la madre
       }
       if (rest.is_active === false && (await linkedChildren(app.db, u.id, a.id)).length) throw badRequest('Esta cuenta tiene otras ligadas: desligarlas antes de archivar');
+      if (rest.is_main) checkMain({ ...a, ...rest, linked_to: linked_to === undefined ? a.linked_to : linked_to } as Account);
+      if (rest.is_active === false && a.is_main) patch.is_main = false;
       if (Object.keys(patch).length) await updateAccount(app.db, u.id, a.id, patch);
       if (balance_cents !== undefined) {
         const cur = (await findAccount(app.db, u.id, a.id))!;

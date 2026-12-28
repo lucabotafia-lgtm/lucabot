@@ -79,7 +79,7 @@ export const module: BotModule = {
       const cur = await getCuentasModo(api.db, ctx.user.id);
       const names = new Map(ctx.accounts.map((a) => [a.id, a.name]));
       const labels = await listCardLabels(api.db, ctx.user.id);
-      const link = await api.loginLink(ctx.user.id, '/cuentas');
+      const link = await api.loginLink(ctx.user.id, '/billetera');
       const txt = cur === 'detallado'
         ? `🔎 *Modo Detallado*: cada cuenta va por separado y su saldo cuadra con tu banco. La primera vez que vea una tarjeta nueva en una captura, te pregunto de qué cuenta sale y lo recuerdo.\n\nCrea tus cuentas con su número, por ejemplo "BBVA 1234", para escribirme "café 12 con la 1234":\n${link}`
         : '⚡ *Modo Práctico*: una cuenta por banco y casi sin preguntas. Tus tarjetas de crédito siguen aparte, porque es plata que todavía debes.';

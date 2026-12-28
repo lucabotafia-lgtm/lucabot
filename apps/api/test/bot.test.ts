@@ -432,7 +432,7 @@ describe('acceso y webhooks', () => {
     await say(app, BRANDON, { text: '/ingreso fijo' });
     expect((await findUserByPhone(db(), BRANDON))!.income_variable).toBe(false);
     const r3 = await say(app, BRANDON, { text: '/cuentas' });
-    expect(r3.text).toMatch(/Tus cuentas/);
+    expect(r3.text).toMatch(/Mi billetera/);
     expect(r3.text).toMatch(/Yape: S\/\./);
     const before = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
     const r4 = await say(app, BRANDON, { text: 'saldo yape 350' });

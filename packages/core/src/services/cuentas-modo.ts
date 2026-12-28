@@ -51,7 +51,7 @@ const DEBITO = /\b(compras|debito|debit|sueldo|ahorros?)\b/;
 export function resolveCardLabel(label: string, accounts: Account[], labels: CardLabel[], modo: CuentasModo): CardResolution | null {
   const n = normalizeCardLabel(label);
   if (!n) return null;
-  const cuentas = accounts.filter((a) => a.is_active && a.type !== 'efectivo' && a.type !== 'billetera' && !a.linked_to);
+  const cuentas = accounts.filter((a) => a.is_active && a.type !== 'efectivo' && a.type !== 'billetera' && !a.linked_to && a.currency === 'PEN' && !a.is_cts);
   const known = labels.find((l) => l.label_norm === n);
   const saved = known ? cuentas.find((a) => a.id === known.account_id) : undefined;
   if (saved) return { status: 'ok', account: saved, learned: true };
@@ -63,6 +63,8 @@ export function resolveCardLabel(label: string, accounts: Account[], labels: Car
   // sin cuenta de crédito de ese banco, una tarjeta de crédito puede estar guardada solo con su nombre ("Tarjeta Black")
   const cand = tipo ? (delBanco.filter(esTipo).length ? delBanco.filter(esTipo) : tipo === 'credito' ? cuentas.filter(esTipo) : []) : delBanco;
   if (!cand.length) return cuentas.length ? { status: 'preguntar', provisional: delBanco[0] ?? null, options: cuentas } : null;
+  const principal = cand.filter((a) => a.is_main);
+  if (principal.length === 1 && tipo !== 'credito' && !cand.some((a) => a.type === 'credito')) return { status: 'ok', account: principal[0], learned: false }; // Mi billetera: la principal del banco ya responde
   if (cand.length === 1) return { status: 'ok', account: cand[0], learned: false };
   const mezcla = cand.some((a) => a.type === 'credito') && cand.some((a) => a.type !== 'credito');
   if (modo === 'practico' && !mezcla && tipo !== 'credito') return { status: 'ok', account: cand[0], learned: false };

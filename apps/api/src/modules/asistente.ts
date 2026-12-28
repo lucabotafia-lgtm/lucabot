@@ -11,7 +11,7 @@
 // Lo que requiere OK se guarda en pending_actions (kind "asistente_propuesta", 30 min) y se ejecuta en /aprobar.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import {
+import { formatMoney,
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type TxType, type MonthSummary,
   type AsistentePermisos, type AccionKey,
   listAccounts, categoryIndex, listRules, createTx, updateTx, deleteTx, findTx, findDuplicates, dedupeHash, listConfirmedRows, aggregateByDay, listTx,
@@ -101,7 +101,7 @@ const NAV: [RegExp, string, string][] = [
   [/\bcompartidos?\b/, '/compartidos', 'Compartidos'],
   [/\b(notificaciones|avisos)\b/, '/notificaciones', 'Notificaciones'],
   [/\b(configuracion|ajustes)\b/, '/configuracion', 'Configuración'],
-  [/\b(cuentas|mis cuentas)\b/, '/cuentas', 'Cuentas'],
+  [/\b(cuentas|mis cuentas|billetera)\b/, '/billetera', 'Mi billetera'],
   [/\bcategorias\b/, '/categorias', 'Categorías'],
   [/\b(diagnostico|salud financiera)\b/, '/diagnostico', 'Diagnóstico'],
   [/\b(inicio|home|principal)\b/, '/', 'Home']
@@ -255,8 +255,8 @@ export class Asistente {
       case 'web': return { tipo: 'navegar', texto: 'Ya estás en la web 😉 Te llevo al Home.', href: '/', acciones: [{ tipo: 'navegar', label: 'Abrir Home', href: '/' }] };
       case 'saldo': {
         const s = await monthSummary(db, ctx.user, ctx.now);
-        const cuentas = s.accounts.filter((a) => a.is_active).map((a) => ({ a: a.name, b: S(a.balance_cents) }));
-        return { tipo: 'tarjeta', texto: `Tienes ${S(s.money.disponible_cents)} disponibles y ${S(s.money.ahorrado_cents)} ahorrados.`, titulo: 'Tu plata hoy', lineas: [{ a: 'Disponible', b: S(s.money.disponible_cents) }, { a: 'Ahorrado', b: S(s.money.ahorrado_cents) }, { a: 'Total', b: S(s.money.total_cents) }, ...cuentas], acciones: [{ tipo: 'navegar', label: 'Ver cuentas', href: '/cuentas' }, { tipo: 'enviar', label: 'Libre para gastar', texto: 'libre' }] };
+        const cuentas = s.accounts.filter((a) => a.is_active).map((a) => ({ a: a.name, b: a.currency === 'USD' ? formatMoney(a.balance_cents, { currency: 'USD' }) : S(a.balance_cents) }));
+        return { tipo: 'tarjeta', texto: `Tienes ${S(s.money.disponible_cents)} disponibles y ${S(s.money.ahorrado_cents)} ahorrados.`, titulo: 'Tu plata hoy', lineas: [{ a: 'Disponible', b: S(s.money.disponible_cents) }, { a: 'Ahorrado', b: S(s.money.ahorrado_cents) }, { a: 'Total', b: S(s.money.total_cents) }, ...cuentas], acciones: [{ tipo: 'navegar', label: 'Ver mi billetera', href: '/billetera' }, { tipo: 'enviar', label: 'Libre para gastar', texto: 'libre' }] };
       }
       case 'libre': {
         const s = await monthSummary(db, ctx.user, ctx.now);

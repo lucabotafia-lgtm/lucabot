@@ -26,7 +26,7 @@ export const ItemSchema = z.object({
 export type Item = z.infer<typeof ItemSchema>;
 
 export const UnderstandingSchema = z.object({
-  intent: z.enum(['registrar', 'consulta', 'corregir', 'deshacer', 'confirmar', 'ayuda', 'otro']),
+  intent: z.enum(['registrar', 'consulta', 'corregir', 'deshacer', 'confirmar', 'ayuda', 'cuentas', 'otro']),
   items: z.array(ItemSchema).default([]),
   query: z.object({ kind: z.enum(QueryKinds) }).nullable().optional(),
   correction: z.object({
@@ -38,6 +38,19 @@ export const UnderstandingSchema = z.object({
   source: z.enum(['gemini', 'reglas']).default('reglas')
 });
 export type Understanding = z.infer<typeof UnderstandingSchema>;
+
+/** Cuentas leídas de una captura de la app del banco ("mis productos"). Solo los últimos 4 dígitos, nunca el número completo. */
+export const LecturaCuentasSchema = z.object({
+  bank: z.string().trim().min(1).max(40).nullable().default(null),
+  accounts: z.array(z.object({
+    name: z.string().trim().min(1).max(60),
+    last4: z.string().nullable().default(null).transform((v) => { const d = (v ?? '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : null; }),
+    currency: z.string().default('PEN').transform((v) => (/usd|\$|d[oó]lar/i.test(v) ? 'USD' as const : 'PEN' as const)),
+    balance: z.number().nullable().default(0).transform((v) => v ?? 0),   // en su moneda, con decimales; en tarjetas de crédito, lo que se debe (positivo)
+    type: z.enum(['debito', 'cts', 'credito', 'ahorro']).catch('debito')
+  })).max(20).default([])
+});
+export type LecturaCuentas = z.infer<typeof LecturaCuentasSchema>;
 
 export interface UnderstandContext {
   categories: string[];   // etiquetas "Comida › Cafés"

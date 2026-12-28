@@ -132,7 +132,7 @@ describe('Patrimonio', () => {
     expect(cuotas.amount_cents + (card?.amount_cents ?? 0)).toBe(45000);   // la deuda total no cambia: solo se separa
     expect(cuotas.amount_cents).toBeGreaterThanOrEqual(10000);
     const cta = p.assets.find((l: { kind: string }) => l.kind === 'cuenta');
-    expect(cta.href).toBe('/cuentas'); expect(cta.origin).toBe('Cuentas');
+    expect(cta.href).toBe('/billetera'); expect(cta.origin).toBe('Mi billetera');
   });
   it('calcularPatrimonio (puro) separa cuotas sin alterar el neto', () => {
     const acc = { id: 'c1', user_id: 'u', name: 'Black', bank: 'BBVA', kind: 'gastar', type: 'credito', currency: 'PEN', opening_balance_cents: 0, credit_cut_day: 28, credit_pay_day: 5, credit_limit_cents: null, last4: null, sort_order: 0, is_active: true, balance_cents: -50000, linked_to: null } as unknown as Account;

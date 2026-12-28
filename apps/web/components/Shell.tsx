@@ -15,6 +15,7 @@ import { AsistenteBarra, AsistenteSheet } from "./Asistente";
 /** Orden de la barra lateral según el Preview v39 (SIDE). null = separador. Las secciones de módulos solo salen si el módulo existe y está prendido. */
 const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)[] = [
   { href: "/", icon: "🏠", label: "Home" },
+  { href: "/billetera", icon: "👛", label: "Mi billetera" },
   { href: "/flujo", icon: "📈", label: "Flujo de caja" },
   { href: "/transacciones", icon: "💰", label: "Transacciones" },
   { href: "/reportes", icon: "📋", label: "Reportes", key: "reportes" },
@@ -34,12 +35,12 @@ const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)
   { href: "/configuracion", icon: "⚙️", label: "Configuración", key: "configuracion" },
   { href: "/mas", icon: "👤", label: "Más" },
 ];
-/** Barra inferior del celular, igual al Preview: Home · Flujo · Trans. · Calend. · Más */
-const MOBILE = [
+/** Barra inferior del celular, igual al Preview: Home · Billetera · Flujo · Trans. · Más (Calendario va primero dentro de Más) */
+const MOBILE: { href: string; icon: string; short: string; key?: string }[] = [
   { href: "/", icon: "🏠", short: "Home" },
+  { href: "/billetera", icon: "👛", short: "Billetera" },
   { href: "/flujo", icon: "📈", short: "Flujo" },
   { href: "/transacciones", icon: "💰", short: "Trans." },
-  { href: "/calendario", icon: "📅", short: "Calend.", key: "calendario" },
   { href: "/mas", icon: "👤", short: "Más" },
 ];
 const HAVE = new Set(MODULES.map((m) => m.key));

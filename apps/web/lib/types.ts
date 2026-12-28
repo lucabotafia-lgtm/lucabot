@@ -11,7 +11,7 @@ export type User = {
   id: string;
   name: string;
   phone: string;
-  currency: "PEN";
+  currency: "PEN" | "USD";
   timezone: string;
   income_variable: boolean;
   plan: "free" | "pro" | "ultra";

@@ -445,3 +445,14 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .rp-medal { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); opacity: .75; }
 .rp-medal.on { background: var(--teal-s); color: var(--teal-d); border-color: transparent; opacity: 1; }
 .rp-notif-dots i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; background: var(--line); }
+
+/* ---------- Mi billetera (v0.10) ---------- */
+.bl-card { width: 100%; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; text-align: left; color: #fff; border: 1px solid rgba(255,255,255,.28); border-radius: 14px; padding: 12px 14px 22px; font: 500 14px var(--body); position: relative; }
+.bl-card small { opacity: .92; font-size: 12px; }
+button.bl-card { cursor: pointer; transition: transform .15s; }
+button.bl-card:hover { transform: translateY(-3px); }
+.bl-card.on { outline: 3px solid var(--purple); outline-offset: -1px; z-index: 1; }
+.bl-fila { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; color: var(--fg); font: 500 14px var(--body); min-height: 46px; }
+.bl-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
+.bl-barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.bl-barra i { display: block; height: 100%; border-radius: 99px; }

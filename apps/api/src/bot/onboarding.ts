@@ -363,16 +363,17 @@ export async function setBalanceByText(db: Db, user: UserRow, accounts: Account[
   const [hint, num] = /^\d/.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]];
   const amount = parseAmount(num);
   if (amount === null) return null;
-  let acc = accounts.find((x) => norm(x.name) === norm(hint)) ?? accounts.find((x) => norm(x.name).includes(norm(hint)) || norm(hint).includes(norm(x.bank ?? '\u0000')));
+  let acc = accounts.find((x) => norm(x.name) === norm(hint)) ?? accounts.find((x) => x.is_main && norm(x.bank ?? '') === norm(hint)) ?? accounts.find((x) => norm(x.name).includes(norm(hint)) || norm(hint).includes(norm(x.bank ?? '\u0000')));
   if (!acc) {
     const b = banksInText(hint)[0];
     if (!b) return { text: `No encontré la cuenta "${hint}". Tus cuentas: ${accounts.map((x) => x.name).join(', ')}. Para crear una nueva: /cuentas.` };
     acc = await createAccount(db, user.id, { ...b.make(), sort_order: accounts.length });
   }
-  const target = toCents(amount);
+  const debe = acc.type === 'credito'; // en una tarjeta de crédito, el saldo que dicta es lo que debe
+  const target = debe ? -toCents(amount) : toCents(amount);
   const delta = target - acc.balance_cents;
   await updateAccount(db, user.id, acc.id, { opening_balance_cents: acc.opening_balance_cents + delta });
-  return { text: `✅ ${acc.name}: ahora tienes ${S(target)}.`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] };
+  return { text: `✅ ${acc.name}: ${debe ? `ahora debes ${S(-target)}` : `ahora tienes ${acc.currency === 'USD' ? formatMoney(target, { currency: 'USD' }) : S(target)}`}.`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] };
 }
 
 /** /cuentas: lista las cuentas con saldo y ofrece agregar las que faltan */

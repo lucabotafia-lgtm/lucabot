@@ -7,7 +7,7 @@ import { categorize, pickAccount, withCaption } from '../bot/categorize.js';
 import { stripSymbols } from '../bot/rules-parser.js';
 
 let cached: { key: string; client: GeminiClient | null } | null = null;
-function geminiFor(app: FastifyInstance): GeminiClient | null {
+export function geminiFor(app: FastifyInstance): GeminiClient | null {
   const key = `${app.env.GEMINI_API_KEY ?? ''}|${app.env.GEMINI_MODEL}`;
   if (!cached || cached.key !== key) cached = { key, client: createGeminiClient(app.env.GEMINI_API_KEY, app.env.GEMINI_MODEL, app.log) };
   return cached.client;

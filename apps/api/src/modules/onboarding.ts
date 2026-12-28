@@ -62,12 +62,14 @@ export async function guardarPerfil(db: Db, userId: string, profile: Perfil): Pr
   return hidden;
 }
 
-/** Guarda los topes del mes actual del usuario. Devuelve el total guardado. */
+/** Guarda los topes del usuario para todos los meses (base) y el actual. Devuelve el total guardado. */
 export async function guardarPresupuesto(db: Db, user: UserRow, items: { category_id: string; limit_cents: number }[], now = new Date()): Promise<{ month: string; total_cents: number; count: number }> {
   const month = todayYmd(now, user.timezone).slice(0, 7);
   const visible = new Set((await listCategories(db, user.id, 'gasto')).map((c) => c.id));
   const ok = items.filter((i) => visible.has(i.category_id) && i.limit_cents > 0);
   if (!ok.length) throw badRequest('Ninguna categoría de la propuesta es válida');
+  // el 50/30/20 rige todos los meses: queda como tope base y también en el mes en curso
+  await upsertBudgets(db, user.id, 'base', ok);
   const count = await upsertBudgets(db, user.id, month, ok);
   return { month, total_cents: ok.reduce((t, i) => t + i.limit_cents, 0), count };
 }

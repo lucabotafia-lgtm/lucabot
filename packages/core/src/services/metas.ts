@@ -2,7 +2,7 @@
 // Todo en centavos. El resumen del mes (summary.ts) llama a `goalCommitments` para descontar el aporte pendiente del Libre (decisión P9).
 import type { Db } from '../db/pool.js';
 import type { Account, Color, UserRow } from '../types.js';
-import { listAccounts } from '../db/accounts.js';
+import { listAccounts, countsInTotals } from '../db/accounts.js';
 import { goalContributions } from '../db/misc.js';
 import { many } from '../db/pool.js';
 import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
@@ -416,7 +416,7 @@ export async function upcomingPayments(db: Db, user: UserRow, days = 30, now = n
     const w = items.filter((p) => p.due >= f && p.due <= t);
     by_week.push({ from: f, to: t, total_cents: w.reduce((s, p) => s + p.amount_cents, 0), count: w.length });
   }
-  const disponible = summary?.money.disponible_cents ?? accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && !a.linked_to && a.is_active).reduce((s, a) => s + a.balance_cents, 0);
+  const disponible = summary?.money.disponible_cents ?? accounts.filter((a) => a.kind === 'gastar' && countsInTotals(a)).reduce((s, a) => s + a.balance_cents, 0);
   const payDay = user.pay_day ?? null;
   let payDate: Ymd | null = null;
   if (payDay) {
