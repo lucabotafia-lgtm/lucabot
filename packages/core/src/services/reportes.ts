@@ -4,7 +4,8 @@ import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
 import { categoryIndex, type CategoryIndex } from '../db/categories.js';
 import { listGoals } from '../db/misc.js';
-import { sumByMonthCategory, sumTransfersByMonth, sumExpenseByAccount, sumExpenseByWeekday, hormigaAggs, monthTotals, exportRows, type RepFilter } from '../db/reportes.js';
+import { sumByMonthCategory, sumTransfersByMonth, sumExpenseByAccount, sumExpenseByWeekday, sumExpenseByMerchant, hormigaAggs, monthTotals, exportRows, loanPaymentsBetween, listSnapshots, type RepFilter } from '../db/reportes.js';
+import { getUserSettings } from '../db/notificaciones.js';
 import type { Account, UserRow, TxType } from '../types.js';
 import { addMonths, dayEnd, dayStart, monthInfo, monthLabel, todayYmd, type Ymd } from '../dates.js';
 import { periodDays } from './summary.js';
@@ -261,17 +262,230 @@ export async function reporteSemana(db: Db, user: UserRow, range: RepRange, acco
   return { items, max_dow: max?.dow ?? null, min_dow: min?.dow ?? null, tip };
 }
 
-export interface ResumenReportes { gastos: GastosReport; ingresos: IngresosReport; transferencias: TransferenciasReport; medios: MediosReport; regla: ReglaReport; semana: SemanaReport; accounts: { id: string; name: string; type: string }[] }
+// ---------- Tipos y categorías (tabla del Preview: Obligatorios / Necesarios / Discrecionales / Ahorro, % del ingreso, Ingreso real, Tasa de ahorro) ----------
+
+export type TipoKey = 'obligatorios' | 'necesarios' | 'discrecionales' | 'ahorro';
+export const TIPO_DEFS: { key: TipoKey; name: string; color: string; hint: string }[] = [
+  { key: 'obligatorios', name: 'Obligatorios', color: '#5B4B9E', hint: 'Necesidades fijas: vivienda, cuotas, servicios' },
+  { key: 'necesarios', name: 'Necesarios', color: '#7E6FC2', hint: 'Necesidades variables: comida, transporte' },
+  { key: 'discrecionales', name: 'Discrecionales', color: '#D9A520', hint: 'Gustos: delivery, ropa, entretenimiento' },
+  { key: 'ahorro', name: 'Ahorro', color: '#1AAB8A', hint: 'Transferencias a cuentas para guardar y metas' }
+];
+
+export interface TipoLine extends RepLine { key: TipoKey; color: string; pct_income: number }
+export interface TiposReport {
+  range: GastosReport['range'];
+  groups: TipoLine[];                       // cada grupo con sus categorías raíz como children (pct_income en cada fila)
+  expense_by_month: number[]; expense_total_cents: number; expense_pct_income: number;
+  income_by_month: number[]; income_total_cents: number; income_avg_cents: number;
+  saving_by_month: number[]; saving_total_cents: number;
+  saving_rate_by_month: (number | null)[]; saving_rate_pct: number | null;
+  sin_tipo_cents: number;
+}
+
+/**
+ * Agrupa el gasto por tipo con la naturaleza y la fijeza de la categoría RAÍZ (necesidad+fija = Obligatorios, necesidad variable = Necesarios, gusto = Discrecionales).
+ * Ahorro = transferencias a cuentas "para guardar" (la misma regla del 50/30/20). "% ing." = promedio mensual de la fila ÷ promedio mensual del ingreso real.
+ */
+export async function reporteTipos(db: Db, user: UserRow, range: RepRange, account?: string | null, idx?: CategoryIndex, gastos?: GastosReport): Promise<TiposReport> {
+  const ix = idx ?? (await categoryIndex(db, user.id));
+  const g = gastos ?? (await reporteGastos(db, user, range, account, ix));
+  const nonIncome = ix.all.filter((c) => ix.isNonIncome(c.id)).map((c) => c.id);
+  const tot = await monthTotals(db, user.id, user.timezone, { from: range.from, to: range.to, account }, nonIncome);
+  const n = range.months.length;
+  const mi = new Map(range.months.map((m, i) => [m, i]));
+  const income = new Array<number>(n).fill(0), saving = new Array<number>(n).fill(0);
+  for (const t of tot) { const i = mi.get(t.month); if (i === undefined) continue; income[i] += t.income_cents; saving[i] += t.saving_cents; }
+  const incomeTotal = income.reduce((a, b) => a + b, 0);
+  const activeIncome = income.filter((v) => v > 0).length || 1;
+  const incomeAvg = n > 1 ? Math.round(incomeTotal / activeIncome) : incomeTotal;
+  const pctInc = (avg: number) => (incomeAvg > 0 ? Math.round((avg / incomeAvg) * 100) : 0);
+  const groups = new Map<TipoKey, TipoLine>();
+  const mk = (d: (typeof TIPO_DEFS)[number]): TipoLine => ({ ...lineOf(d.key, d.name, '', n), key: d.key, color: d.color, pct_income: 0, children: [] });
+  for (const d of TIPO_DEFS) groups.set(d.key, mk(d));
+  let sinTipo = 0;
+  for (const l of g.lines) {
+    const cat = ix.get(l.id);
+    const nat = cat ? ix.nature(cat.id) : null;
+    let key: TipoKey | null = nat === 'necesidad' ? (cat?.is_fixed ? 'obligatorios' : 'necesarios') : nat === 'gusto' ? 'discrecionales' : nat === 'ahorro' ? 'ahorro' : null;
+    if (!key) { sinTipo += l.total_cents; key = cat?.is_fixed ? 'obligatorios' : 'necesarios'; }
+    const grp = groups.get(key)!;
+    const child: TipoLine = { ...l, children: undefined, key, color: grp.color, pct_income: 0 };
+    grp.children!.push(child);
+    for (let i = 0; i < n; i++) grp.by_month[i] += l.by_month[i];
+    grp.total_cents += l.total_cents; grp.count += l.count;
+  }
+  const ah = groups.get('ahorro')!;
+  const savingTotal = saving.reduce((a, b) => a + b, 0);
+  if (savingTotal > 0) {
+    const line: TipoLine = { ...lineOf('ahorro:transferencias', 'A cuentas para guardar', '💜', n), key: 'ahorro', color: ah.color, pct_income: 0 };
+    line.by_month = [...saving]; line.total_cents = savingTotal; line.count = 0;
+    ah.children!.push(line);
+    for (let i = 0; i < n; i++) ah.by_month[i] += saving[i];
+    ah.total_cents += savingTotal;
+  }
+  const out = [...groups.values()].filter((grp) => grp.total_cents > 0 || grp.key !== 'ahorro');
+  const grand = g.total_cents;
+  for (const grp of out) {
+    finish([grp], range.months, grand);
+    grp.pct_income = pctInc(grp.avg_cents);
+    const kids = finish(grp.children ?? [], range.months, grand) as TipoLine[];
+    for (const c of kids) c.pct_income = pctInc(c.avg_cents);
+    grp.children = kids;
+  }
+  const expAvg = n > 1 ? Math.round(grand / (g.totals_by_month.filter((v) => v > 0).length || 1)) : grand;
+  const savingRate = range.months.map((_, i) => (income[i] > 0 ? Math.round(((ah.by_month[i]) / income[i]) * 100) : null));
+  return {
+    range: g.range, groups: out,
+    expense_by_month: g.totals_by_month, expense_total_cents: grand, expense_pct_income: pctInc(expAvg),
+    income_by_month: income, income_total_cents: incomeTotal, income_avg_cents: incomeAvg,
+    saving_by_month: ah.by_month, saving_total_cents: ah.total_cents,
+    saving_rate_by_month: savingRate, saving_rate_pct: incomeTotal > 0 ? Math.round((ah.total_cents / incomeTotal) * 100) : null,
+    sin_tipo_cents: sinTipo
+  };
+}
+
+// ---------- Dónde se te va ----------
+
+export interface DondeVaReport {
+  label: string; total_cents: number;
+  categories: { id: string; name: string; emoji: string; amount_cents: number; count: number; per_time_cents: number; pct: number }[];
+  merchants: { name: string; amount_cents: number; count: number; per_time_cents: number; pct: number }[];
+  insight: string;
+}
+
+/** Top categorías (del reporte de gastos) y top comercios con veces y promedio por vez, más "lo que esto te dice" */
+export async function reporteDondeVa(db: Db, user: UserRow, range: RepRange, account?: string | null, idx?: CategoryIndex, gastos?: GastosReport): Promise<DondeVaReport> {
+  const ix = idx ?? (await categoryIndex(db, user.id));
+  const g = gastos ?? (await reporteGastos(db, user, range, account, ix));
+  const nonExpense = ix.all.filter((c) => ix.isNonExpense(c.id)).map((c) => c.id);
+  const rows = await sumExpenseByMerchant(db, user.id, { from: range.from, to: range.to, account }, nonExpense, 10);
+  const total = g.total_cents;
+  const categories = g.lines.slice(0, 10).map((l) => ({ id: l.id, name: l.name, emoji: l.emoji, amount_cents: l.total_cents, count: l.count, per_time_cents: Math.round(l.total_cents / Math.max(1, l.count)), pct: l.pct }));
+  const merchants = rows.map((r) => ({ name: r.merchant, amount_cents: r.amount_cents, count: r.count, per_time_cents: Math.round(r.amount_cents / Math.max(1, r.count)), pct: total > 0 ? Math.round((r.amount_cents / total) * 100) : 0 }));
+  const fmt = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+  let insight: string;
+  if (!total) insight = 'Sin gastos en este periodo.';
+  else {
+    const chicos = merchants.filter((m) => m.per_time_cents <= HORMIGA_UMBRAL_CENTS * 2 && m.count >= 3).slice(0, 2);
+    const grande = merchants[0];
+    if (chicos.length) {
+      const suma = chicos.reduce((s, m) => s + m.amount_cents, 0), veces = chicos.reduce((s, m) => s + m.count, 0);
+      insight = `${chicos.map((m) => m.name).join(' y ')} suma${chicos.length > 1 ? 'n' : ''} ${fmt(suma)} en ${veces} compras chicas (${Math.round((suma / total) * 100)} % de tu gasto). Ahí es donde una decisión pequeña se nota.`;
+      if (grande && !chicos.includes(grande) && grande.count >= 2) insight += ` ${grande.name} es grande (${fmt(grande.amount_cents)}) pero son ${grande.count} compras de ${fmt(grande.per_time_cents)}: eso es normal.`;
+    } else if (grande) insight = `Tu comercio más grande es ${grande.name}: ${fmt(grande.amount_cents)} en ${grande.count} ${grande.count === 1 ? 'compra' : 'compras'} (${fmt(grande.per_time_cents)} por vez). ${categories[0] ? `Por categoría, ${categories[0].name} se lleva el ${categories[0].pct} %.` : ''}`;
+    else insight = categories[0] ? `${categories[0].name} se lleva el ${categories[0].pct} % de lo que gastaste (${fmt(categories[0].amount_cents)} en ${categories[0].count} movimientos). Registra el comercio y te digo dónde cae.` : 'Sin gastos en este periodo.';
+  }
+  return { label: range.label, total_cents: total, categories, merchants, insight };
+}
+
+// ---------- Tu 2026: resumen anual ----------
+
+export interface AnualKpi { key: string; title: string; value: string; detail: string }
+export interface AnualReport {
+  year: string; months_with_data: number;
+  income_cents: number; expense_cents: number; saving_cents: number; saving_rate_pct: number | null;
+  best_month: { month: string; label: string; rate_pct: number } | null;
+  hormiga_cents: number; hormiga_count: number;
+  streak_record: number;
+  net_worth_delta_cents: number | null; net_worth_from: string | null;
+  debt_paid_cents: number; debt_people: string[]; card_payments_cents: number;
+  goals_total: number; goals_done: number; goals_on_track: number;
+  kpis: AnualKpi[];
+  cards: { emoji: string; title: string; subtitle: string }[];
+  ready: boolean;   // hay al menos un mes con movimientos
+}
+
+export interface AnualInputs {
+  totals: { month: string; income_cents: number; expense_cents: number; saving_cents: number }[];
+  hormiga: { total_cents: number; count: number };
+  streak_record: number;
+  snapshots: { month: string; net_cents: number }[];
+  debt: { total_cents: number; people: string[] };
+  card_payments_cents: number;
+  goals: { name: string; emoji: string; target_cents: number; saved_cents: number; monthly_cents: number; deadline: string | null; is_active: boolean }[];
+  year: string; current_month: string;
+}
+
+const fmtS = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+
+/** Cálculo puro del resumen anual (probable sin BD) */
+export function calcularAnual(i: AnualInputs): AnualReport {
+  const months = i.totals.filter((t) => t.month.startsWith(i.year));
+  const income = months.reduce((s, t) => s + t.income_cents, 0);
+  const expense = months.reduce((s, t) => s + t.expense_cents, 0);
+  const saving = months.reduce((s, t) => s + t.saving_cents, 0);
+  const withData = months.filter((t) => t.income_cents > 0 || t.expense_cents > 0).length;
+  const rate = income > 0 ? Math.round((saving / income) * 100) : null;
+  const best = months.filter((t) => t.income_cents > 0).map((t) => ({ month: t.month, label: monthLabel(t.month), rate_pct: Math.round((t.saving_cents / t.income_cents) * 100) })).sort((a, b) => b.rate_pct - a.rate_pct)[0] ?? null;
+  const snaps = i.snapshots.filter((s) => s.month.startsWith(i.year)).sort((a, b) => (a.month < b.month ? -1 : 1));
+  const nwDelta = snaps.length >= 2 ? snaps[snaps.length - 1].net_cents - snaps[0].net_cents : null;
+  const active = i.goals.filter((g) => g.is_active || g.saved_cents >= g.target_cents);
+  const done = active.filter((g) => g.saved_cents >= g.target_cents).length;
+  const onTrack = active.filter((g) => {
+    if (g.saved_cents >= g.target_cents || !g.deadline || g.monthly_cents <= 0) return false;
+    const [y, m] = g.deadline.split('-').map(Number);
+    const left = (y - Number(i.current_month.slice(0, 4))) * 12 + (m - Number(i.current_month.slice(5, 7)));
+    return left > 0 && (g.target_cents - g.saved_cents) / left <= g.monthly_cents;
+  }).length;
+  const pctIng = income > 0 ? Math.round((expense / income) * 100) : null;
+  const kpis: AnualKpi[] = [
+    { key: 'ingreso', title: 'Ingresaste', value: fmtS(income), detail: `${withData} ${withData === 1 ? 'mes' : 'meses'} con movimientos` },
+    { key: 'gasto', title: 'Gastaste', value: fmtS(expense), detail: pctIng !== null ? `${pctIng} % del ingreso` : 'sin ingreso registrado' },
+    { key: 'ahorro', title: 'Ahorro y metas', value: fmtS(saving), detail: rate !== null ? `${rate} %, meta 20 %` : 'pasa plata a tus cuentas para guardar' },
+    { key: 'mejor_mes', title: 'Mejor mes', value: best ? best.label.split(' ')[0].replace(/^\w/, (c) => c.toUpperCase()) : '—', detail: best ? `ahorraste ${best.rate_pct} %` : 'todavía sin un mes con ingreso' },
+    { key: 'hormiga', title: 'Hormiga', value: fmtS(i.hormiga.total_cents), detail: `${i.hormiga.count} gastos chicos` },
+    { key: 'racha', title: 'Racha más larga', value: `${i.streak_record} ${i.streak_record === 1 ? 'día' : 'días'}`, detail: 'en verde' },
+    { key: 'patrimonio', title: 'Patrimonio', value: nwDelta === null ? '—' : `${nwDelta >= 0 ? '+' : '−'}${fmtS(Math.abs(nwDelta))}`, detail: nwDelta === null ? 'se ve desde el segundo mes' : `desde ${monthLabel(snaps[0].month)}` },
+    { key: 'deuda', title: 'Deuda pagada', value: fmtS(i.debt.total_cents + i.card_payments_cents), detail: [i.debt.people.slice(0, 2).join(' y '), i.card_payments_cents > 0 ? 'tarjeta' : ''].filter(Boolean).join(' y ') || 'préstamos y tarjetas' },
+    { key: 'metas', title: 'Metas', value: active.length ? `${done} de ${active.length}` : '—', detail: active.length ? (done === active.length ? 'completadas' : `${done} ${done === 1 ? 'completada' : 'completadas'} · ${onTrack} al día`) : 'crea tu primera meta' }
+  ];
+  const cards: AnualReport['cards'] = [];
+  if (rate !== null && rate > 0) cards.push({ emoji: '💚', title: `Ahorré el ${rate} % de lo que gané`, subtitle: `${monthLabel(months[0]?.month ?? `${i.year}-01`)} a ${monthLabel(months[months.length - 1]?.month ?? i.current_month)}` });
+  if (i.streak_record >= 3) cards.push({ emoji: '🔥', title: `${i.streak_record} días seguidos en verde`, subtitle: 'mi mejor racha' });
+  const g1 = active.find((g) => g.saved_cents < g.target_cents) ?? active[0];
+  if (g1) cards.push({ emoji: '🎯', title: `${g1.name}: ${Math.min(100, Math.round((g1.saved_cents / Math.max(1, g1.target_cents)) * 100))} %`, subtitle: g1.saved_cents >= g1.target_cents ? 'completada' : 'en camino' });
+  if (i.hormiga.count > 0 && cards.length < 3) cards.push({ emoji: '🐜', title: `${i.hormiga.count} gastos chicos vistos`, subtitle: 'ya sé dónde caen' });
+  return {
+    year: i.year, months_with_data: withData, income_cents: income, expense_cents: expense, saving_cents: saving, saving_rate_pct: rate, best_month: best,
+    hormiga_cents: i.hormiga.total_cents, hormiga_count: i.hormiga.count, streak_record: i.streak_record,
+    net_worth_delta_cents: nwDelta, net_worth_from: snaps[0]?.month ?? null, debt_paid_cents: i.debt.total_cents, debt_people: i.debt.people, card_payments_cents: i.card_payments_cents,
+    goals_total: active.length, goals_done: done, goals_on_track: onTrack, kpis, cards: cards.slice(0, 3), ready: withData > 0
+  };
+}
+
+export async function reporteAnual(db: Db, user: UserRow, year: string, now: Date): Promise<AnualReport> {
+  const range = repRange('anio', year, now, user.timezone);
+  const idx = await categoryIndex(db, user.id);
+  const nonIncome = idx.all.filter((c) => idx.isNonIncome(c.id)).map((c) => c.id);
+  const [totals, hormiga, settings, snaps, debt, trf, goals] = await Promise.all([
+    monthTotals(db, user.id, user.timezone, { from: range.from, to: range.to }, nonIncome),
+    hormigaAggs(db, user.id, user.timezone, { from: range.from, to: range.to }, HORMIGA_UMBRAL_CENTS, 'month'),
+    getUserSettings(db, user.id), listSnapshots(db, user.id, 24), loanPaymentsBetween(db, user.id, range.from, range.to),
+    reporteTransferencias(db, user, range, null), listGoals(db, user.id)
+  ]);
+  const card = trf.lines.find((l) => l.kind === 'tarjeta')?.total_cents ?? 0;
+  return calcularAnual({
+    totals, hormiga: { total_cents: hormiga.total_cents, count: hormiga.count }, streak_record: settings.streak_record, snapshots: snaps.map((s) => ({ month: s.month, net_cents: s.net_cents })),
+    debt: { total_cents: debt.total_cents, people: debt.people }, card_payments_cents: card,
+    goals: goals.map((g) => ({ name: g.name, emoji: g.emoji, target_cents: g.target_cents, saved_cents: g.saved_cents, monthly_cents: g.monthly_cents, deadline: g.deadline, is_active: g.is_active })),
+    year: range.ref, current_month: todayYmd(now, user.timezone).slice(0, 7)
+  });
+}
+
+export interface ResumenReportes { gastos: GastosReport; ingresos: IngresosReport; transferencias: TransferenciasReport; medios: MediosReport; regla: ReglaReport; semana: SemanaReport; tipos: TiposReport; donde_va: DondeVaReport; accounts: { id: string; name: string; type: string }[] }
 
 /** Todo lo del periodo en una sola llamada (la web lo pide por pestaña Año | Mes y filtra por medio de pago) */
 export async function resumenReportes(db: Db, user: UserRow, period: RepPeriod, ref: string | undefined, now: Date, account?: string | null): Promise<ResumenReportes> {
   const range = repRange(period, ref, now, user.timezone);
   const [idx, accounts] = await Promise.all([categoryIndex(db, user.id), listAccounts(db, user.id, true)]);
-  const [gastos, ingresos, transferencias, medios, regla, semana] = await Promise.all([
-    reporteGastos(db, user, range, account, idx), reporteIngresos(db, user, range, account, idx), reporteTransferencias(db, user, range, account, accounts),
-    reporteMedios(db, user, range, accounts), reporteRegla(db, user, range, account, idx), reporteSemana(db, user, range, account)
+  const gastos = await reporteGastos(db, user, range, account, idx);
+  const [ingresos, transferencias, medios, regla, semana, tipos, donde_va] = await Promise.all([
+    reporteIngresos(db, user, range, account, idx), reporteTransferencias(db, user, range, account, accounts),
+    reporteMedios(db, user, range, accounts), reporteRegla(db, user, range, account, idx), reporteSemana(db, user, range, account),
+    reporteTipos(db, user, range, account, idx, gastos), reporteDondeVa(db, user, range, account, idx, gastos)
   ]);
-  return { gastos, ingresos, transferencias, medios, regla, semana, accounts: accounts.filter((a) => a.is_active).map((a) => ({ id: a.id, name: a.name, type: a.type })) };
+  return { gastos, ingresos, transferencias, medios, regla, semana, tipos, donde_va, accounts: accounts.filter((a) => a.is_active).map((a) => ({ id: a.id, name: a.name, type: a.type })) };
 }
 
 /** CSV (separador coma, comillas dobles, BOM para Excel) del listado filtrado */

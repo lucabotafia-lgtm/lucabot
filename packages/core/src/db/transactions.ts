@@ -61,6 +61,8 @@ export function toTx(r: TxRow): Tx {
     person_tag: r.person_tag
   };
   if (r.installments_total && r.installment_n) tx.installment = { n: r.installment_n, total: r.installments_total };
+  const ed = (r as unknown as { edited_from_whatsapp?: unknown }).edited_from_whatsapp;
+  if (ed) (tx as Tx & { edited_from_whatsapp?: unknown }).edited_from_whatsapp = ed; // R7.6: etiqueta "corregido por WhatsApp"
   return tx;
 }
 

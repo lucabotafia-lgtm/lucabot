@@ -8,7 +8,8 @@ import type { Plan } from '../types.js';
 export type NotificationStatus = 'pendiente' | 'esperando_ventana' | 'enviada' | 'error' | 'cancelada';
 export type NotificationKind =
   | 'cierre_dia' | 'cierre_semana' | 'pago_proximo' | 'pago_atrasado' | 'presupuesto' | 'reporte_mensual'
-  | 'meta_aporte' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema';
+  | 'meta_aporte' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema'
+  | 'sugerencias' | 'por_clasificar' | 'compartido' | 'prestamo_cobro' | 'tarjeta_corte' | 'sueldo' | 'decision' | 'seguimiento' | 'ingreso_grande';
 
 export interface NotificationOption { id: string; title: string }
 export interface NotificationPayload {
@@ -131,11 +132,19 @@ export interface NotificationPrefs {
   reporte_mensual: boolean;                         // día 1, 9:00
   regla_48h: boolean; regla_48h_pct: number;        // gasto ≥ X % del ingreso mensual → "¿esperamos 48 h?"
   gamificacion: boolean;                            // rachas, medallas, ligas
+  sugerencias: boolean;                             // "N sugerencias nuevas del coach" y seguimiento de lo que aceptaste (tips del Asesor)
+  compartidos: boolean;                             // actividad del espacio compartido ("Brenda registró…")
+  prestamos: boolean;                               // cobros de préstamos que te deben
+  tarjeta_corte: boolean;                           // corte de tarjeta en 3 días y "hoy cerró tu tarjeta"
+  sueldo: boolean;                                  // "no veo tu sueldo" el día siguiente a tu día de pago
+  por_clasificar: boolean;                          // domingo: "tienes N por clasificar"
+  ingreso_grande: boolean;                          // llegó un ingreso grande: ¿algo en mente? simúlalo
 }
 
 export const DEFAULT_PREFS: NotificationPrefs = {
   cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true,
-  meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true
+  meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true,
+  sugerencias: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true, ingreso_grande: true
 };
 
 export async function getPrefs(db: Db, userId: string): Promise<NotificationPrefs> {

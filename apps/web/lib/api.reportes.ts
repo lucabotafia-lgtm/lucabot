@@ -23,8 +23,30 @@ export type Resumen = {
   medios: { total_cents: number; credit_pct: number; tip: string; items: { account_id: string | null; name: string; type: string; amount_cents: number; count: number; pct: number }[] };
   regla: { income_cents: number; months: number; unclassified_cents: number; tip: string; parts: { key: "necesidad" | "gusto" | "ahorro"; name: string; goal_pct: number; real_pct: number; amount_cents: number; ok: boolean }[] };
   semana: { items: { dow: number; label: string; amount_cents: number; count: number; days: number; avg_cents: number }[]; max_dow: number | null; min_dow: number | null; tip: string };
+  tipos: Tipos;
+  donde_va: DondeVa;
   accounts: { id: string; name: string; type: string }[];
 };
+export type TipoLine = Omit<RepLine, "children"> & { key: "obligatorios" | "necesarios" | "discrecionales" | "ahorro"; color: string; pct_income: number; children?: TipoLine[] };
+export type Tipos = {
+  range: RepRange; groups: TipoLine[];
+  expense_by_month: number[]; expense_total_cents: number; expense_pct_income: number;
+  income_by_month: number[]; income_total_cents: number; income_avg_cents: number;
+  saving_by_month: number[]; saving_total_cents: number; saving_rate_by_month: (number | null)[]; saving_rate_pct: number | null; sin_tipo_cents: number;
+};
+export type DondeVa = {
+  label: string; total_cents: number;
+  categories: { id: string; name: string; emoji: string; amount_cents: number; count: number; per_time_cents: number; pct: number }[];
+  merchants: { name: string; amount_cents: number; count: number; per_time_cents: number; pct: number }[];
+  insight: string;
+};
+export type Anual = {
+  year: string; months_with_data: number; income_cents: number; expense_cents: number; saving_cents: number; saving_rate_pct: number | null;
+  best_month: { month: string; label: string; rate_pct: number } | null; hormiga_cents: number; hormiga_count: number; streak_record: number;
+  net_worth_delta_cents: number | null; debt_paid_cents: number; goals_total: number; goals_done: number; goals_on_track: number;
+  kpis: { key: string; title: string; value: string; detail: string }[]; cards: { emoji: string; title: string; subtitle: string }[]; ready: boolean;
+};
+export type Reacomodo = { title: string; items: { emoji: string; text: string; href: string }[]; note: string };
 export type HormigaPeriod = "hoy" | "7dias" | "mes" | "anio";
 export type Hormiga = {
   period: HormigaPeriod; label: string; threshold_cents: number; total_cents: number; count: number; pct_of_expense: number; all_expense_cents: number;
@@ -33,7 +55,7 @@ export type Hormiga = {
   series: { label: string; amount_cents: number; count: number }[];
   monthly_estimate_cents: number; tip: string;
 };
-export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta" | "prestamo"; editable: boolean; id?: string; type?: string; note?: string | null };
+export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta" | "prestamo" | "cuotas"; editable: boolean; id?: string; type?: string; note?: string | null; href?: string; origin?: string };
 export type Patrimonio = {
   month: string; month_label: string; assets_cents: number; liabilities_cents: number; net_cents: number; assets: NetWorthLine[]; liabilities: NetWorthLine[];
   series: { month: string; label: string; assets_cents: number; liabilities_cents: number; net_cents: number; forecast: boolean }[];
@@ -65,13 +87,19 @@ export const apiReportes = {
   hormiga: (period: HormigaPeriod, account?: string) => call<Hormiga>("GET", `/api/reportes/hormiga${qs({ period, account })}`),
   /** URL directa al CSV (misma sesión por cookie) */
   csvUrl: (period: RepPeriod, ref: string | undefined, type: "todo" | "gasto" | "ingreso" | "transferencia", account?: string) => `/api/proxy/api/reportes/export.csv${qs({ period, ref, type, account })}`,
+  /** R7.10 · PDF del resumen mensual */
+  pdfUrl: (mes: string, account?: string) => `/api/proxy/api/reportes/pdf${qs({ mes, account })}`,
+  /** R7.10 · PDF del listado de Transacciones con los mismos filtros de la lista */
+  pdfTransaccionesUrl: (q: { period?: string; from?: string; to?: string; type?: string; account?: string; q?: string; status?: string; category?: string }) => `/api/proxy/api/transacciones.pdf${qs(q)}`,
+  anual: (year?: string) => call<Anual>("GET", `/api/reportes/anual${qs({ year })}`),
 
   patrimonio: () => call<Patrimonio>("GET", "/api/patrimonio"),
   crearItem: (b: NetWorthInput) => call<NetWorthLine>("POST", "/api/patrimonio/items", b),
   editarItem: (id: string, b: Partial<NetWorthInput>) => call<NetWorthLine>("PATCH", `/api/patrimonio/items/${id}`, b),
   borrarItem: (id: string) => call<{ ok: boolean }>("DELETE", `/api/patrimonio/items/${id}`),
 
-  asesor: () => call<{ has_llm: boolean; messages: AdvisorMessage[]; decisions: Decision[]; suggestions_new: number; cooling_hours: number }>("GET", "/api/asesor"),
+  asesor: () => call<{ has_llm: boolean; messages: AdvisorMessage[]; decisions: Decision[]; suggestions_new: number; cooling_hours: number; retos_en_curso: { id: string; name: string; end_date: string; points: number }[]; quota: { used: number; limit: number | null; beta: boolean; plan: string } }>("GET", "/api/asesor"),
+  reacomodar: (simulation: Simulation) => call<Reacomodo>("POST", "/api/asesor/reacomodar", { simulation }),
   preguntar: (text: string) => call<{ user: AdvisorMessage; assistant: AdvisorMessage; has_llm: boolean }>("POST", "/api/asesor/mensajes", { text }),
   simular: (b: SimInput) => call<{ simulation: Simulation; text: string; plain: string }>("POST", "/api/asesor/simular", b),
   decisiones: () => call<{ items: Decision[] }>("GET", "/api/asesor/decisiones"),

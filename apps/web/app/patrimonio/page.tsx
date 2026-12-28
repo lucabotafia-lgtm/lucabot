@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { apiReportes, type NetWorthInput, type NetWorthLine, type NetWorthType, type Patrimonio } from "@/lib/api.reportes";
 import { soles } from "@/lib/format";
@@ -78,18 +79,24 @@ function Grafico({ p }: { p: Patrimonio }) {
 }
 
 function Lista({ titulo, total, lines, side, onEdit, onAdd, vacio }: { titulo: string; total: number; lines: NetWorthLine[]; side: "activo" | "pasivo"; onEdit: (l: NetWorthLine) => void; onAdd: () => void; vacio: string }) {
-  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito", prestamo: "préstamos pendientes" };
+  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito", prestamo: "préstamos pendientes", cuotas: "cuotas que aún no se cortan" };
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{titulo}</span><b>{soles(total)}</b></div>
       {lines.length === 0 && <small className="muted">{vacio}</small>}
-      {lines.map((l) => (
-        <div className="row" key={l.key} style={{ cursor: l.editable ? "pointer" : "default" }} onClick={() => l.editable && onEdit(l)}>
-          <span>{l.emoji} {l.name}<br /><small className="muted">{kindLabel[l.kind]}{l.note ? ` · ${l.note}` : ""}{l.editable ? " · toca para editar" : ""}</small></span>
-          <span className={`amt ${side === "pasivo" ? "neg" : ""}`}>{side === "pasivo" ? "−" : ""}{soles(l.amount_cents)}</span>
-        </div>
-      ))}
+      {lines.map((l) => {
+        const inner = (
+          <>
+            <span>{l.emoji} {l.name}<br /><small className="muted">{l.origin && !l.editable ? l.origin : kindLabel[l.kind]}{l.note ? ` · ${l.note}` : ""}{l.editable ? " · toca para editar" : ""}</small></span>
+            <span className={`amt ${side === "pasivo" ? "neg" : ""}`}>{side === "pasivo" ? "−" : ""}{soles(l.amount_cents)} {l.href && !l.editable ? <span style={{ color: "var(--teal-d)" }}>›</span> : null}</span>
+          </>
+        );
+        return l.href && !l.editable
+          ? <Link className="row" key={l.key} href={l.href} style={{ color: "inherit" }} aria-label={`${l.name}: abrir ${l.origin}`}>{inner}</Link>
+          : <div className="row" key={l.key} style={{ cursor: l.editable ? "pointer" : "default" }} onClick={() => l.editable && onEdit(l)}>{inner}</div>;
+      })}
       <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={onAdd}>+ {side === "activo" ? "Agregar activo" : "Agregar pasivo"}</button>
+      {lines.length > 0 && <p className="hint">Patrimonio es el resumen; cada línea abre su pantalla de detalle.</p>}
     </div>
   );
 }

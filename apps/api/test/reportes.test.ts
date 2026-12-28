@@ -145,12 +145,13 @@ describe('Patrimonio', () => {
     const r = (await app.inject({ method: 'GET', url: '/api/patrimonio', headers: H })).json();
     // Yape 3000 − 68 (mes anterior) − 1000 − 16 − 500 = 1416 · Ahorro 500 · Meta Moto 2000 (sin cuenta propia) · Tarjeta −40 −150 = −190
     expect(r.assets_cents).toBe(391600);
-    expect(r.liabilities_cents).toBe(19000);
-    expect(r.net_cents).toBe(372600);
+    // R7.2: a la tarjeta se suma el interés estimado del saldo que pasa al siguiente ciclo (S/ 1.26)
+    expect(r.liabilities_cents).toBe(19126);
+    expect(r.net_cents).toBe(372474);
     expect(r.assets.map((a: { name: string }) => a.name)).toEqual(['Meta Moto', 'Yape', 'Ahorro']);
     expect(r.liabilities[0]).toMatchObject({ name: 'Tarjeta', kind: 'tarjeta', amount_cents: 19000 });
     const snap = await getPool().query(`select net_cents, to_char(month, 'YYYY-MM') as m from net_worth_snapshots where user_id = $1`, [userId]);
-    expect(snap.rows).toEqual([{ net_cents: 372600, m: cur.month }]);
+    expect(snap.rows).toEqual([{ net_cents: 372474, m: cur.month }]);
   });
   it('manuales: alta, edición, borrado; el snapshot se refresca', async () => {
     const c = await app.inject({ method: 'POST', url: '/api/patrimonio/items', headers: H, payload: { side: 'activo', type: 'vehiculo', name: 'Moto', amount_cents: 500000 } });
@@ -158,14 +159,14 @@ describe('Patrimonio', () => {
     expect(c.json().emoji).toBe('🛵');
     const d = await app.inject({ method: 'POST', url: '/api/patrimonio/items', headers: H, payload: { side: 'pasivo', type: 'prestamo', name: 'Préstamo a Carlos', amount_cents: 20000 } });
     let r = (await app.inject({ method: 'GET', url: '/api/patrimonio', headers: H })).json();
-    expect(r.net_cents).toBe(372600 + 500000 - 20000);
+    expect(r.net_cents).toBe(372474 + 500000 - 20000);
     expect(r.assets[0]).toMatchObject({ name: 'Moto', editable: true });
     await app.inject({ method: 'PATCH', url: `/api/patrimonio/items/${c.json().id}`, headers: H, payload: { amount_cents: 450000 } });
     await app.inject({ method: 'DELETE', url: `/api/patrimonio/items/${d.json().id}`, headers: H });
     r = (await app.inject({ method: 'GET', url: '/api/patrimonio', headers: H })).json();
-    expect(r.net_cents).toBe(372600 + 450000);
+    expect(r.net_cents).toBe(372474 + 450000);
     const snap = await getPool().query(`select net_cents from net_worth_snapshots where user_id = $1`, [userId]);
-    expect(snap.rows[0].net_cents).toBe(822600);
+    expect(snap.rows[0].net_cents).toBe(822474);
     expect(r.series.filter((s: { forecast: boolean }) => s.forecast)).toHaveLength(3);
   });
   it('forecast lineal y cálculo puro', () => {
@@ -319,7 +320,7 @@ describe('Bot', () => {
     expect(r.text).toContain('Vivienda S/. 1,000 (86 %)');
     expect(r.text).toContain('/entrar/');
     const p = await say(app, RITA, { text: '/patrimonio' });
-    expect(p.text).toMatch(/Patrimonio neto S\/\. 8,226/);
+    expect(p.text).toMatch(/Patrimonio neto S\/\. 8,224\.74/); // con interés estimado de tarjeta y cuotas comprometidas aparte
     const a = await say(app, RITA, { text: '/asesor' });
     expect(a.text).toContain('sugerencia(s) nueva(s)');
     expect(a.text).toContain('next=/asesor');

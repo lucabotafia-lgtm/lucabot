@@ -99,7 +99,7 @@ function Transacciones() {
 
   return (
     <div className="fade-up">
-      <PageTitle extra={pc ? <Link href="/nuevo" className="btn sm">+ Nuevo gasto</Link> : undefined}>Transacciones</PageTitle>
+      <PageTitle extra={<>{!IS_DEMO && <a className="btn sm ghost" href={apiHome.pdfUrl({ period, offset, type: tipo === "todo" ? undefined : tipo, medio: medio || undefined, account: cuenta || undefined, q: qd || undefined })} target="_blank" rel="noreferrer" title="PDF con los filtros de la lista">⬇ PDF</a>}{pc ? <Link href="/nuevo" className="btn sm" style={{ marginLeft: 6 }}>+ Nuevo gasto</Link> : null}</>}>Transacciones</PageTitle>
       <PeriodBar period={period} onPeriod={setPeriod} offset={offset} onOffset={setOffset} label={label} />
 
       {ultimoWa.data && okWa !== ultimoWa.data.id ? (
@@ -179,7 +179,6 @@ function Transacciones() {
               <option value="">Todas las cuentas</option>
               {accounts.data?.items.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            {!IS_DEMO && <a className="btn sm ghost" href={apiHome.pdfUrl({ period, offset, type: tipo === "todo" ? undefined : tipo, medio: medio || undefined, account: cuenta || undefined, q: qd || undefined })} target="_blank" rel="noreferrer" title="Descarga el listado con estos filtros">⬇ PDF</a>}
           </div>
         </details>
       </div>
@@ -267,7 +266,7 @@ function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {
         <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
         <span style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreTx(t)}{t.status === "por_confirmar" && <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }}>por confirmar</span>}</span>
-          <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{cat && <>{cat} ·</>} <Medio t={t} /> · {hora(t.occurred_at)}</small>
+          <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{cat && <>{cat} ·</>} <Medio t={t} /> · {hora(t.occurred_at)}{(t as Tx & { edited_from_whatsapp?: unknown }).edited_from_whatsapp ? <span className="chip c-line" style={{ fontSize: 10, padding: "1px 6px" }}>corregido por WhatsApp</span> : null}</small>
         </span>
       </span>
       <span className={`amt ${clase(t)}`}>{montoTx(t)}</span>

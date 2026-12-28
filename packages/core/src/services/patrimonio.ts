@@ -8,10 +8,17 @@ import { listAccounts } from '../db/accounts.js';
 import { listGoals } from '../db/misc.js';
 import { listNetWorthItems, listSnapshots, upsertSnapshot, type NetWorthItem, type NetWorthSnapshot } from '../db/reportes.js';
 import { listLoans } from '../db/metas.js';
+import { cardsView, cardsNextCycle } from './metas.js';
 import type { Account, UserRow } from '../types.js';
 import { addMonths, monthInfo, monthLabel } from '../dates.js';
 
-export interface NetWorthLine { key: string; name: string; emoji: string; amount_cents: number; kind: 'cuenta' | 'meta' | 'manual' | 'tarjeta' | 'prestamo'; editable: boolean; id?: string; type?: string; note?: string | null }
+export interface NetWorthLine { key: string; name: string; emoji: string; amount_cents: number; kind: 'cuenta' | 'meta' | 'manual' | 'tarjeta' | 'prestamo' | 'cuotas'; editable: boolean; id?: string; type?: string; note?: string | null; href?: string; origin?: string }
+
+/** Pantalla de origen de cada línea ("Patrimonio es el resumen; cada línea abre su detalle") */
+export const NW_ORIGIN: Record<NetWorthLine['kind'], { href: string; label: string }> = {
+  cuenta: { href: '/cuentas', label: 'Cuentas' }, meta: { href: '/metas', label: 'Metas' }, manual: { href: '/patrimonio', label: 'Patrimonio' },
+  tarjeta: { href: '/tarjetas', label: 'Tarjetas' }, prestamo: { href: '/prestamos', label: 'Préstamos' }, cuotas: { href: '/tarjetas', label: 'Tarjetas › cuotas' }
+};
 
 /** Lo mínimo de un préstamo (tabla loans) que necesita el patrimonio */
 export interface PatrimonioLoan { direction: 'me_deben' | 'debo'; amount_cents: number; paid_cents: number; status: 'activo' | 'saldado' }
@@ -30,14 +37,21 @@ const TYPE_EMOJI: Record<string, string> = { inmueble: '🏠', vehiculo: '🛵',
 export function emojiPorTipo(type: string): string { return TYPE_EMOJI[type] ?? '💎'; }
 
 /** Activos y pasivos de hoy a partir de cuentas, metas, préstamos pendientes y manuales */
-export function calcularPatrimonio(accounts: Account[], goals: { id: string; name: string; emoji: string; saved_cents: number; account_id: string | null; is_active: boolean }[], items: NetWorthItem[], loans: PatrimonioLoan[] = []): { assets: NetWorthLine[]; liabilities: NetWorthLine[]; assets_cents: number; liabilities_cents: number; net_cents: number; detail: Record<string, number> } {
+export function calcularPatrimonio(accounts: Account[], goals: { id: string; name: string; emoji: string; saved_cents: number; account_id: string | null; is_active: boolean }[], items: NetWorthItem[], loans: PatrimonioLoan[] = [], committedByCard: Map<string, number> = new Map(), cardInterest: { account_id: string; name: string; interest_cents: number }[] = []): { assets: NetWorthLine[]; liabilities: NetWorthLine[]; assets_cents: number; liabilities_cents: number; net_cents: number; detail: Record<string, number> } {
   const assets: NetWorthLine[] = []; const liabilities: NetWorthLine[] = [];
-  const detail: Record<string, number> = { cuentas: 0, ahorro: 0, metas: 0, por_cobrar: 0, manuales_activo: 0, tarjetas: 0, por_pagar: 0, manuales_pasivo: 0 };
+  const detail: Record<string, number> = { cuentas: 0, ahorro: 0, metas: 0, por_cobrar: 0, manuales_activo: 0, tarjetas: 0, cuotas: 0, por_pagar: 0, manuales_pasivo: 0 };
+  let cuotas = 0;
   for (const a of accounts) {
     // una cuenta ligada (Yape → Débito BCP) muestra el saldo de su madre: contarla sumaría la misma plata dos veces
     if (!a.is_active || a.linked_to) continue;
     if (a.type === 'credito') {
-      if (a.balance_cents < 0) { liabilities.push({ key: `acc:${a.id}`, name: a.name, emoji: '💳', amount_cents: -a.balance_cents, kind: 'tarjeta', editable: false }); detail.tarjetas += -a.balance_cents; }
+      if (a.balance_cents < 0) {
+        // las cuotas que aún no se cortan van en una línea aparte ("Cuotas comprometidas"): la deuda total no cambia, solo se separa
+        const fut = Math.min(-a.balance_cents, Math.max(0, committedByCard.get(a.id) ?? 0));
+        const porPagar = -a.balance_cents - fut;
+        if (porPagar > 0) { liabilities.push({ key: `acc:${a.id}`, name: a.name, emoji: '💳', amount_cents: porPagar, kind: 'tarjeta', editable: false }); detail.tarjetas += porPagar; }
+        cuotas += fut;
+      }
       else if (a.balance_cents > 0) { assets.push({ key: `acc:${a.id}`, name: `${a.name} (saldo a favor)`, emoji: '💳', amount_cents: a.balance_cents, kind: 'cuenta', editable: false }); detail.cuentas += a.balance_cents; }
       continue;
     }
@@ -59,6 +73,9 @@ export function calcularPatrimonio(accounts: Account[], goals: { id: string; nam
   const porPagar = loans.filter((l) => l.status === 'activo' && l.direction === 'debo').reduce((s, l) => s + saldo(l), 0);
   if (porCobrar > 0) { assets.push({ key: 'loans:me_deben', name: 'Por cobrar (préstamos)', emoji: '🤝', amount_cents: porCobrar, kind: 'prestamo', editable: false }); detail.por_cobrar = porCobrar; }
   if (porPagar > 0) { liabilities.push({ key: 'loans:debo', name: 'Por pagar (préstamos)', emoji: '📤', amount_cents: porPagar, kind: 'prestamo', editable: false }); detail.por_pagar = porPagar; }
+  if (cuotas > 0) { liabilities.push({ key: 'cards:cuotas', name: 'Cuotas comprometidas', emoji: '📦', amount_cents: cuotas, kind: 'cuotas', editable: false }); detail.cuotas = cuotas; }
+  // R7.2: interés estimado del saldo que pasa al siguiente ciclo (módulo calendario/tarjetas)
+  for (const c of cardInterest) if (c.interest_cents > 0) liabilities.push({ key: `card-int:${c.account_id}`, name: `Interés estimado ${c.name}`, emoji: '💳', amount_cents: c.interest_cents, kind: 'tarjeta', editable: false });
   for (const i of items) {
     if (!i.is_active || i.amount_cents <= 0) continue;
     const line: NetWorthLine = { key: `item:${i.id}`, id: i.id, name: i.name, emoji: i.emoji, amount_cents: i.amount_cents, kind: 'manual', editable: true, type: i.type, note: i.note };
@@ -67,6 +84,7 @@ export function calcularPatrimonio(accounts: Account[], goals: { id: string; nam
   const assets_cents = assets.reduce((s, l) => s + l.amount_cents, 0);
   const liabilities_cents = liabilities.reduce((s, l) => s + l.amount_cents, 0);
   assets.sort((a, b) => b.amount_cents - a.amount_cents); liabilities.sort((a, b) => b.amount_cents - a.amount_cents);
+  for (const l of [...assets, ...liabilities]) { const o = NW_ORIGIN[l.kind]; l.href = l.kind === 'manual' ? undefined : o.href; l.origin = o.label; }
   return { assets, liabilities, assets_cents, liabilities_cents, net_cents: assets_cents - liabilities_cents, detail };
 }
 
@@ -88,8 +106,9 @@ export function forecastPatrimonio(hist: { month: string; assets_cents: number; 
 
 export async function patrimonio(db: Db, user: UserRow, now = new Date()): Promise<Patrimonio> {
   const info = monthInfo(now, user.timezone);
-  const [accounts, goals, items, snaps, loans] = await Promise.all([listAccounts(db, user.id), listGoals(db, user.id), listNetWorthItems(db, user.id), listSnapshots(db, user.id), listLoans(db, user.id, { status: 'activo' })]);
-  const cur = calcularPatrimonio(accounts, goals, items, loans);
+  const [accounts, goals, items, snaps, loans, cards, nextCycle] = await Promise.all([listAccounts(db, user.id), listGoals(db, user.id), listNetWorthItems(db, user.id), listSnapshots(db, user.id), listLoans(db, user.id, { status: 'activo' }), cardsView(db, user, now).catch(() => []), cardsNextCycle(db, user, now).catch(() => [])]);
+  const committed = new Map(cards.map((c) => [c.account.id, c.installments.reduce((s, i) => s + Math.max(0, i.installments - i.paid_n) * i.cuota_cents, 0)]));
+  const cur = calcularPatrimonio(accounts, goals, items, loans, committed, nextCycle.map((c) => ({ account_id: c.account_id, name: c.name, interest_cents: c.interest_cents })));
   // snapshot del mes: se crea si no existe y se refresca mientras el mes corre
   const snap: NetWorthSnapshot = { month: info.month, assets_cents: cur.assets_cents, liabilities_cents: cur.liabilities_cents, net_cents: cur.net_cents, detail: cur.detail };
   const existing = snaps.find((s) => s.month === info.month);

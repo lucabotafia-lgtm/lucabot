@@ -6,8 +6,9 @@ import {
   type Db, type UserRow, type TxRow, type Tx, type Color, type MonthSummary, type NotificationPrefs, type NotificationRow, type NotificationPayload, type ChallengeRow,
   listUsers, findUserById, monthSummary, commitmentOccurrences, resolveCommitmentAmount, aggregateByDay, classifyAgg,
   enqueueNotification, notificationExists, allPrefs, getPrefs, claimDue, pendingForUser, setNotificationStatus, expireStale, withinWindow,
-  addPoints, PL_BY_KIND, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
-  todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction
+  addPoints, PL_BY_KIND, pointsFor, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
+  todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction,
+  generarSugerencias, listSuggestions, dueDecisions, markDecisionReminded, listSpaces, listSpaceExpenses, listLoans, cardsView, monthTotals, reporteHormiga, totalPoints, leagueFor
 } from '@lucabot/core';
 
 const S = (c: number) => formatMoney(c, { compact: true });
@@ -26,6 +27,7 @@ interface Gen { db: Db; user: UserRow; prefs: NotificationPrefs; now: Date; tz: 
 export async function generateAll(db: Db, now = new Date(), log?: { warn: (o: unknown, m?: string) => void }): Promise<number> {
   const [users, prefsMap] = await Promise.all([listUsers(db), allPrefs(db)]);
   let n = 0;
+  try { n += await decisionesVencidas(db, now); } catch (e) { log?.warn({ err: (e as Error).message }, 'notificaciones: falló el recordatorio de decisiones'); }
   for (const user of users) {
     const prefs = prefsMap.get(user.id) ?? (await getPrefs(db, user.id));
     try {
@@ -45,8 +47,19 @@ export async function generateForUser(g: Gen): Promise<number> {
   if (await pagosAtrasados(g)) n++;
   if (await reporteMensual(g)) n++;
   if (await metaAporte(g)) n++;
+  // Prio 12 · avisos del coach
+  if (await sugerenciasNuevas(g)) n++;
+  if (await porClasificarDomingo(g)) n++;
+  if (await actividadCompartida(g)) n++;
+  if (await cobroPrestamo(g)) n++;
+  if (await corteTarjeta(g)) n++;
+  if (await sueldoNoLlego(g)) n++;
+  if (await seguimientoSugerencia(g)) n++;
+  if (await cambioDeLiga(g)) n++;
   return n;
 }
+
+const esFinde = (d: string) => weekdayOf(d) === 0 || weekdayOf(d) === 6;
 
 /** ¿Estamos dentro del tramo [hora:00 de hoy, fin del día)? Así un aviso perdido se genera igual más tarde el mismo día, nunca al día siguiente. */
 function slotOpen(g: Gen, hour: number): boolean {
@@ -84,11 +97,14 @@ async function cierreDia(g: Gen): Promise<boolean> {
   const streakLine = s.streak_days > 0 ? ` · 🔥 ${s.streak_days} ${s.streak_days === 1 ? 'día' : 'días'} en verde` : '';
   lines.push(`${week}${streakLine}`);
 
-  // H4.3 · récord de racha (+PL) y puntos del día en verde
+  // H4.3 · récord de racha (+PL) y puntos del día en verde (sábado y domingo ×1.5)
   const settings = await getUserSettings(g.db, g.user.id);
   let record = settings.streak_record;
+  const finde = esFinde(g.today);
+  const regHoy = (await registeredDays(g.db, g.user.id, g.tz, dayStart(g.today, g.tz), dayEnd(g.today, g.tz))).size > 0;
+  const missions: { key: string; label: string; points: number; done: boolean }[] = [{ key: 'registro', label: 'Registra tus gastos del día', points: pointsFor('registro', finde), done: regHoy }];
   if (t.goal_cents > 0 && t.color === 'verde') {
-    await addPoints(g.db, g.user.id, 'dia_verde', PL_BY_KIND.dia_verde, g.today, 'Día en verde');
+    await addPoints(g.db, g.user.id, 'dia_verde', pointsFor('dia_verde', finde), g.today, 'Día en verde');
     if (s.streak_days > record && s.streak_days >= 3) {
       record = s.streak_days;
       await updateUserSettings(g.db, g.user.id, { streak_record: record, streak_record_at: g.today });
@@ -96,6 +112,20 @@ async function cierreDia(g: Gen): Promise<boolean> {
       if (g.prefs.gamificacion) lines.push(`🏆 ¡Nuevo récord: ${record} días seguidos en verde! +${PL_BY_KIND.racha_record} PL`);
     }
   }
+  missions.push({ key: 'dia_verde', label: 'Mantente en verde', points: pointsFor('dia_verde', finde), done: t.goal_cents > 0 && t.color === 'verde' });
+  // misión "cero delivery": si registraste algo hoy y nada fue Delivery
+  const delivery = s.idx.byName('Delivery', 'gasto');
+  if (delivery) {
+    const dv = await spentByDayInCategory(g.db, g.user.id, g.tz, delivery.id, dayStart(g.today, g.tz), dayEnd(g.today, g.tz));
+    const ok = regHoy && !(dv.get(g.today) ?? 0);
+    if (ok) await addPoints(g.db, g.user.id, 'cero_delivery', pointsFor('cero_delivery', finde), g.today, 'Cero delivery');
+    missions.push({ key: 'cero_delivery', label: 'Cero delivery hoy', points: pointsFor('cero_delivery', finde), done: ok });
+  }
+  const hechas = missions.filter((m) => m.done);
+  if (hechas.length && g.prefs.gamificacion) lines.push(`✅ Misiones: ${hechas.map((m) => `${m.label.toLowerCase()} +${m.points}`).join(' · ')}${finde ? ' (fin de semana ×1.5)' : ''}`);
+  // hormigas de hoy
+  const hh = await reporteHormiga(g.db, g.user, 'hoy', g.now, null, undefined, s.idx);
+  if (hh.count) lines.push(`🐜 ${hh.count} ${hh.count === 1 ? 'hormiga' : 'hormigas'} (${S(hh.total_cents)})`);
   // retos en curso
   const retos = await evaluateChallenges(g.db, g.user, g.today, g.now);
   for (const r of retos) lines.push(r);
@@ -109,9 +139,19 @@ async function cierreDia(g: Gen): Promise<boolean> {
   await enqueueNotification(g.db, {
     user_id: g.user.id, kind: 'cierre_dia', due_at: dueAt(g, hour), dedupe_key: key,
     payload: { title, text: lines.join('\n'), emoji: '🌙', href: '/flujo?p=hoy', options: [{ id: 'notif:dia', title: 'Ver el día' }, { id: 'notif:semana', title: 'Mis 7 días' }],
-      data: { spent_cents: t.spent_cents, goal_cents: t.goal_cents, color: t.goal_cents > 0 ? t.color : null, streak: s.streak_days, record } }
+      data: { spent_cents: t.spent_cents, goal_cents: t.goal_cents, color: t.goal_cents > 0 ? t.color : null, streak: s.streak_days, record,
+        avg_cents: avgDaily(s), pct_vs_avg: avgDaily(s) > 0 && s.info.day > 1 ? Math.round(((t.spent_cents - avgDaily(s)) / avgDaily(s)) * 100) : null,
+        hormiga_count: hh.count, hormiga_cents: hh.total_cents, week_colors: weekColors(s), missions, weekend: finde,
+        how: `Meta del día = (presupuesto variable del mes − gastado hasta ayer) ÷ días que faltan = ${S(t.goal_cents)}. Verde hasta el 70 % de la meta, amarillo hasta el 90 %, rojo de ahí en adelante (60/80 si tu ingreso varía). Promedio diario = variable del mes hasta ayer ÷ días transcurridos. Hormiga = gastos de S/. 15 o menos. El día cuenta hasta las 11:59 pm.` } }
   });
   return true;
+}
+
+function weekColors(s: MonthSummary): (Color | null)[] {
+  const monday = weekMonday(s.info.today);
+  const out: (Color | null)[] = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(monday, i); out.push(d <= s.info.today && monthOf(d) === s.info.month ? (s.day_colors[dayOfMonth(d) - 1] ?? null) : null); }
+  return out;
 }
 
 function avgDaily(s: MonthSummary): number {
@@ -120,15 +160,7 @@ function avgDaily(s: MonthSummary): number {
   return s.info.day > 1 ? Math.round(before / d) : 0;
 }
 
-function weekDots(s: MonthSummary): string {
-  const monday = weekMonday(s.info.today);
-  const out: (Color | null)[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(monday, i);
-    out.push(d <= s.info.today && monthOf(d) === s.info.month ? (s.day_colors[dayOfMonth(d) - 1] ?? null) : null);
-  }
-  return dots(out);
-}
+function weekDots(s: MonthSummary): string { return dots(weekColors(s)); }
 
 // D1.2 · cierre de semana: domingo 20:00
 async function cierreSemana(g: Gen): Promise<boolean> {
@@ -157,6 +189,11 @@ async function cierreSemana(g: Gen): Promise<boolean> {
     const got = await addPoints(g.db, g.user.id, 'semana_verde', PL_BY_KIND.semana_verde, monday, 'Semana en verde');
     if (got && g.prefs.gamificacion) lines.push(`🎉 ¡Semana completa en verde! +${got} PL`);
   }
+  const hw = await reporteHormiga(g.db, g.user, '7dias', g.now);
+  if (hw.count === 0 && total > 0) {
+    const got = await addPoints(g.db, g.user.id, 'semana_sin_hormiga', PL_BY_KIND.semana_sin_hormiga, monday, 'Semana sin hormiga');
+    if (got && g.prefs.gamificacion) lines.push(`🐜 Semana sin gastos hormiga: +${got} PL`);
+  } else if (hw.count) lines.push(`🐜 Hormiga de la semana: ${S(hw.total_cents)} en ${hw.count} gastos chicos.`);
   const title = `Semana: ${N(total)} en variables · ${greens} de 7 en verde`;
   await enqueueNotification(g.db, {
     user_id: g.user.id, kind: 'cierre_semana', due_at: dueAt(g, 20), dedupe_key: key,
@@ -280,6 +317,10 @@ export async function closeMonthMedal(g: Gen, s: MonthSummary, month: string): P
   const pts = { campeon: 100, destacado: 60, logrado: 30, resiliente: 30, evolucionando: 20 }[m.medal];
   await addPoints(g.db, g.user.id, 'medalla', pts, `${month}-01`, `Medalla ${MEDALS[m.medal].name}`);
   if (budget_ok && s.budget_total_cents > 0) await addPoints(g.db, g.user.id, 'presupuesto_cumplido', PL_BY_KIND.presupuesto_cumplido, month, 'Presupuesto del mes cumplido');
+  // tasa de ahorro del mes cerrado (transferencias a cuentas para guardar ÷ ingreso real) ≥ 20 %
+  const nonIncome = s.idx.all.filter((c) => s.idx.isNonIncome(c.id)).map((c) => c.id);
+  const mt = (await monthTotals(g.db, g.user.id, g.tz, { from: info.start, to: info.end }, nonIncome)).find((t) => t.month === month);
+  if (mt && mt.income_cents > 0 && mt.saving_cents / mt.income_cents >= 0.2) await addPoints(g.db, g.user.id, 'tasa_ahorro', PL_BY_KIND.tasa_ahorro, month, `Ahorro del ${Math.round((mt.saving_cents / mt.income_cents) * 100)} % en ${monthLabel(month)}`);
   if (!g.prefs.gamificacion) return;
   const med = MEDALS[m.medal];
   const next = m.medal === 'campeon' ? '' : `\nPara 🥇 Campeón: 80 % de días en verde y presupuesto cumplido.`;
@@ -317,12 +358,28 @@ export async function onExpenseRegistered(db: Db, user: UserRow, tx: TxRow | Tx,
   const amount = 'amount_home_cents' in tx ? tx.amount_home_cents : 0;
   const categoryId = 'category_id' in tx ? (tx as TxRow).category_id : (tx as Tx).category?.id ?? null;
   const status = tx.status;
-  if (type !== 'gasto') return out;
-  await addPoints(db, user.id, 'registro', PL_BY_KIND.registro, id, 'Gasto registrado');
-  if (status === 'por_confirmar' || amount <= 0) return out;
+  const today = todayYmd(now, user.timezone);
   const prefs = await getPrefs(db, user.id);
   const fromWhatsapp = String(source).startsWith('whatsapp');
   const channel = fromWhatsapp ? 'web' : 'whatsapp';
+  // ingreso grande: ≥ 50 % del ingreso mensual declarado y no es el sueldo normal → "¿algo en mente? simúlalo"
+  if (type === 'ingreso' && prefs.ingreso_grande && amount > 0 && status !== 'por_confirmar') {
+    const inc = user.monthly_income_cents ?? 0;
+    const cat = categoryId ? (await monthSummary(db, user, now)).idx.get(categoryId) : null;
+    const esSueldo = cat ? /sueldo|salario/i.test(cat.name) && inc > 0 && amount <= inc * 1.15 : false;
+    if (inc > 0 && amount >= inc * 0.5 && !esSueldo) {
+      const n = await enqueueNotification(db, {
+        user_id: user.id, kind: 'ingreso_grande', due_at: now, channel, dedupe_key: `ingreso_grande:${user.id}:${id}`,
+        payload: { title: `Te llegaron ${S(amount)} extra`, text: `💰 *Te llegaron ${S(amount)}* (${Math.round((amount / inc) * 100)} % de tu ingreso del mes). Antes de decidir, ¿tienes algo en mente? Lo simulamos con tus números en "¿Me alcanza?". Si no, el plan: una parte al fondo, el resto sigue el presupuesto.`, emoji: '💰', href: '/asesor?t=alcanza', options: [{ id: 'notif:web:/asesor?t=alcanza', title: '🧮 ¿Me alcanza…?' }, { id: 'notif:ok', title: 'Seguir el plan' }], data: { tx_id: id, amount_cents: amount } }
+      });
+      if (n) out.push(n);
+    }
+    return out;
+  }
+  if (type !== 'gasto') return out;
+  // +5 PL por día con registro (una vez al día; sábado y domingo ×1.5)
+  await addPoints(db, user.id, 'registro', pointsFor('registro', esFinde(today)), today, 'Día con registro');
+  if (status === 'por_confirmar' || amount <= 0) return out;
 
   if (prefs.presupuesto && categoryId) {
     const s = await monthSummary(db, user, now);
@@ -363,6 +420,172 @@ export async function onExpenseRegistered(db: Db, user: UserRow, tx: TxRow | Tx,
     if (n) out.push(n);
   }
   return out;
+}
+
+// ---------- Prio 12 · avisos del coach ----------
+
+// "N sugerencias nuevas del coach → Asesor IA": a las 10:00, solo si hay sugerencias nuevas que aparecieron en las últimas 36 h
+async function sugerenciasNuevas(g: Gen): Promise<boolean> {
+  if (!g.prefs.sugerencias || !slotOpen(g, 10)) return false;
+  const key = `sugerencias:${g.user.id}:${g.today}`;
+  if (await notificationExists(g.db, key)) return false;
+  const items = await generarSugerencias(g.db, g.user, g.now);
+  const since = g.now.getTime() - 36 * 3600_000;
+  const nuevas = items.filter((x) => x.status === 'nueva' && new Date(x.created_at).getTime() >= since);
+  if (!nuevas.length) return false;
+  const n = nuevas.length;
+  const temas = nuevas.slice(0, 3).map((x) => x.title.replace(/^[^\w¿¡]+/u, '').split(':')[0].trim().toLowerCase()).join(', ');
+  const text = [`💡 *${n} ${n === 1 ? 'sugerencia nueva' : 'sugerencias nuevas'} del coach*`, temas, n >= 2 ? `Esperan tu ok en Asesor IA: las aplicas o las descartas en un toque.` : `La ves en Asesor IA › Sugerencias, con cómo se calculó.`].join('\n');
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'sugerencias', due_at: dueAt(g, 10), dedupe_key: key, payload: { title: `${n} ${n === 1 ? 'sugerencia nueva' : 'sugerencias nuevas'} del coach`, text, emoji: '💡', href: '/asesor', options: [{ id: 'notif:web:/asesor', title: 'Ver sugerencias' }, { id: 'notif:ok', title: 'Después' }], data: { count: n, ids: nuevas.map((x) => x.id), temas } } });
+  return true;
+}
+
+// Domingo 11:00: "tienes N por clasificar"
+async function porClasificarDomingo(g: Gen): Promise<boolean> {
+  if (!g.prefs.por_clasificar || weekdayOf(g.today) !== 0 || !slotOpen(g, 11)) return false;
+  const key = `por_clasificar:${g.user.id}:${g.today}`;
+  if (await notificationExists(g.db, key)) return false;
+  const s = await monthSummary(g.db, g.user, g.now);
+  const n = s.pending.por_clasificar;
+  if (n <= 0) return false;
+  const text = [`📥 *Tienes ${n} ${n === 1 ? 'movimiento' : 'movimientos'} por clasificar*`, `Sin categoría no entran al presupuesto ni a los reportes. Ábrelos en Transacciones o escríbeme "clasificar" y los vemos uno por uno.`].join('\n');
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'por_clasificar', due_at: dueAt(g, 11), dedupe_key: key, payload: { title: `${n} por clasificar`, text, emoji: '📥', href: '/transacciones?estado=por_clasificar', options: [{ id: 'notif:web:/transacciones?estado=por_clasificar', title: 'Clasificar' }, { id: 'notif:ok', title: 'Después' }], data: { count: n } } });
+  return true;
+}
+
+// Actividad del espacio compartido: gastos que registró otra persona en las últimas 24 h (uno por espacio y pasada)
+async function actividadCompartida(g: Gen): Promise<boolean> {
+  if (!g.prefs.compartidos) return false;
+  const spaces = await listSpaces(g.db, g.user.id).catch(() => []);
+  if (!spaces.length) return false;
+  let created = false;
+  const since = g.now.getTime() - 24 * 3600_000;
+  for (const sp of spaces) {
+    const exps = (await listSpaceExpenses(g.db, sp.id, monthOf(g.today), g.tz)).filter((e) => e.payer_id !== g.user.id && new Date(e.created_at).getTime() >= since);
+    if (!exps.length) continue;
+    const latest = exps[0];
+    const key = `compartido:${g.user.id}:${latest.id}`;
+    if (await notificationExists(g.db, key)) continue;
+    const e = latest;
+    const otros = exps.length - 1;
+    const title = `${e.payer_name} registró ${e.merchant ?? e.cat_name ?? 'un gasto'} ${S(e.amount_cents)}`;
+    const text = [`👫 *${sp.emoji} ${sp.name}*`, `${e.payer_name} registró ${e.cat_emoji ?? '🧾'} ${e.merchant ?? e.cat_name ?? 'un gasto'} · ${S(e.amount_cents)}${otros ? ` y ${otros} más` : ''}.`, `Tu parte ya está en el balance del espacio.`].join('\n');
+    await enqueueNotification(g.db, { user_id: g.user.id, kind: 'compartido', due_at: g.now, dedupe_key: key, channel: 'web', payload: { title, text, emoji: '👫', href: '/compartidos', options: [{ id: 'notif:web:/compartidos', title: 'Ver el espacio' }], data: { space_id: sp.id, expense_ids: exps.map((x) => x.id) } } });
+    created = true;
+  }
+  return created;
+}
+
+// Cobro de préstamo pendiente: 9:00, 3 días antes y el mismo día del vencimiento
+async function cobroPrestamo(g: Gen): Promise<boolean> {
+  if (!g.prefs.prestamos || !slotOpen(g, 9)) return false;
+  const loans = (await listLoans(g.db, g.user.id, { direction: 'me_deben', status: 'activo' })).filter((l) => l.due_date);
+  let created = false;
+  for (const l of loans) {
+    const due = l.due_date!;
+    const dias = Math.round((Date.parse(due) - Date.parse(g.today)) / 86400000);
+    if (dias !== 3 && dias !== 0) continue;
+    const key = `prestamo_cobro:${g.user.id}:${l.id}:${due}`;
+    if (await notificationExists(g.db, key)) continue;
+    const saldo = Math.max(0, l.amount_cents - l.paid_cents);
+    if (saldo <= 0) continue;
+    const title = dias === 3 ? `${l.person} te paga en 3 días` : `Hoy te paga ${l.person}`;
+    const text = [`🤝 *${title}*`, `${S(saldo)} pendiente${l.installments ? ` (${l.installments} cuotas)` : ''}. Cuando te lo devuelva, dime "${l.person} me devolvió ${Math.round(saldo / 100)}" y lo registro como préstamo recuperado (entra, no es ingreso).`].join('\n');
+    await enqueueNotification(g.db, { user_id: g.user.id, kind: 'prestamo_cobro', due_at: dueAt(g, 9), dedupe_key: key, payload: { title, text, emoji: '🤝', href: '/prestamos', options: [{ id: 'notif:web:/prestamos', title: 'Ver préstamos' }, { id: 'notif:ok', title: 'Ok' }], data: { loan_id: l.id, saldo_cents: saldo, days: dias } } });
+    created = true;
+  }
+  return created;
+}
+
+// Corte de tarjeta: 3 días antes ("corta en 3 días, llevas X") y el día del corte ("hoy cerró, ¿coincide?")
+async function corteTarjeta(g: Gen): Promise<boolean> {
+  if (!g.prefs.tarjeta_corte || !slotOpen(g, 9)) return false;
+  const cards = await cardsView(g.db, g.user, g.now).catch(() => []);
+  let created = false;
+  for (const c of cards) {
+    if (!c.account.is_active || !c.cut_day || !c.current) continue;
+    const cut = c.current.cut;
+    const dias = Math.round((Date.parse(cut) - Date.parse(g.today)) / 86400000);
+    if (dias === 3) {
+      const key = `tarjeta_corte:${g.user.id}:${c.account.id}:${cut}`;
+      if (await notificationExists(g.db, key)) continue;
+      const text = [`💳 *Tu ${c.account.name} corta en 3 días* (${dayLabel(cut)})`, `Llevas ${S(c.current.total_cents)} en este ciclo${c.committed_monthly_cents ? ` (incluye ${S(c.committed_monthly_cents)} de cuotas)` : ''}. Lo que compres hasta el corte se paga el ${dayLabel(c.current.pay_date)}; lo de después, al mes siguiente.`].join('\n');
+      await enqueueNotification(g.db, { user_id: g.user.id, kind: 'tarjeta_corte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `${c.account.name} corta en 3 días · ${S(c.current.total_cents)}`, text, emoji: '💳', href: '/tarjetas', options: [{ id: 'notif:web:/tarjetas', title: 'Ver tarjeta' }], data: { account_id: c.account.id, cut, total_cents: c.current.total_cents } } });
+      created = true;
+    } else if (dias === 0) {
+      const key = `tarjeta_cierre:${g.user.id}:${c.account.id}:${cut}`;
+      if (await notificationExists(g.db, key)) continue;
+      const text = [`📄 *Hoy cerró tu ${c.account.name}* (corte ${dayLabel(cut)})`, `Según LucaBot debes ${S(c.current.total_cents)} y se paga el ${dayLabel(c.current.pay_date)}. ¿Coincide con tu estado de cuenta? Si no, en Tarjetas › Sincerar pones el total real.`].join('\n');
+      await enqueueNotification(g.db, { user_id: g.user.id, kind: 'tarjeta_corte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Hoy cerró tu ${c.account.name}: ${S(c.current.total_cents)}`, text, emoji: '📄', href: '/tarjetas', options: [{ id: 'notif:ok', title: 'Sí, coincide' }, { id: 'notif:web:/tarjetas', title: 'Sincerar' }], data: { account_id: c.account.id, cut, total_cents: c.current.total_cents } } });
+      created = true;
+    }
+  }
+  return created;
+}
+
+// Sueldo que no llegó: el día siguiente al día de pago a las 9:00, si no hay ingreso real desde 2 días antes del día de pago
+async function sueldoNoLlego(g: Gen): Promise<boolean> {
+  if (!g.prefs.sueldo || !g.user.pay_day || !slotOpen(g, 9)) return false;
+  const month = monthOf(g.today);
+  const payDay = Math.min(g.user.pay_day, monthInfo(g.now, g.tz, month).days_in_month);
+  const payDate = `${month}-${String(payDay).padStart(2, '0')}`;
+  if (g.today !== addDays(payDate, 1)) return false;
+  const key = `sueldo:${g.user.id}:${month}`;
+  if (await notificationExists(g.db, key)) return false;
+  const s = await monthSummary(g.db, g.user, g.now);
+  const desde = dayOfMonth(addDays(payDate, -2));
+  const hubo = s.income_by_day.slice(Math.max(0, desde - 1)).some((v) => v > 0);
+  if (hubo) return false;
+  const esperado = g.user.monthly_income_cents ?? 0;
+  const text = [`💼 *No veo tu sueldo del ${payDay}*`, `${esperado ? `Esperaba ≈ ${S(esperado)}. ` : ''}Si ya llegó, dime "me llegó el sueldo" o regístralo en la web para que tu Libre se actualice. Si se atrasó, tu plan del mes sigue con el saldo que tienes.`].join('\n');
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'sueldo', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `No veo tu sueldo del ${payDay}`, text, emoji: '💼', href: '/nuevo?tipo=ingreso', options: [{ id: 'notif:web:/nuevo?tipo=ingreso', title: 'Registrarlo' }, { id: 'notif:ok', title: 'Aún no llega' }], data: { pay_day: payDay, expected_cents: esperado } } });
+  return true;
+}
+
+// Seguimiento: aceptaste "pasar el sobrante al fondo" hace ≥ 2 días y no veo la transferencia a tus cuentas para guardar
+async function seguimientoSugerencia(g: Gen): Promise<boolean> {
+  if (!g.prefs.sugerencias || !slotOpen(g, 12)) return false;
+  const items = (await listSuggestions(g.db, g.user.id)).filter((x) => x.rule_key.startsWith('sobrante:') && x.status === 'aplicada');
+  let created = false;
+  for (const x of items) {
+    const key = `seguimiento:${g.user.id}:${x.id}`;
+    const since = new Date(x.updated_at);
+    if (g.now.getTime() - since.getTime() < 2 * 86400_000 || await notificationExists(g.db, key)) continue;
+    const mt = await monthTotals(g.db, g.user.id, g.tz, { from: since, to: g.now }, []);
+    if (mt.some((t) => t.saving_cents > 0)) continue;
+    const monto = Number((x.data as { amount_cents?: number }).amount_cents ?? 0);
+    const text = [`⏳ *Pasar ${S(monto)} al fondo*`, `Lo aceptaste el ${dayLabel(todayYmd(since, g.tz))}. *Aún no veo la transferencia.* ¿La hiciste? Si sí, regístrala como transferencia a tu cuenta para guardar y queda confirmada.`].join('\n');
+    await enqueueNotification(g.db, { user_id: g.user.id, kind: 'seguimiento', due_at: dueAt(g, 12), dedupe_key: key, payload: { title: `Pasar ${S(monto)} al fondo: no veo la transferencia`, text, emoji: '⏳', href: '/nuevo?tipo=transferencia', options: [{ id: 'notif:web:/nuevo?tipo=transferencia', title: 'Registrarla' }, { id: 'notif:ok', title: 'Ya no' }], data: { suggestion_id: x.id, amount_cents: monto } } });
+    created = true;
+  }
+  return created;
+}
+
+// Cambio de liga: una vez por liga alcanzada ("Subiste a Estratega")
+async function cambioDeLiga(g: Gen): Promise<boolean> {
+  if (!g.prefs.gamificacion) return false;
+  const pts = await totalPoints(g.db, g.user.id);
+  const l = leagueFor(pts);
+  if (l.league.key === 'aprendiz') return false;
+  const key = `liga:${g.user.id}:${l.league.key}`;
+  if (await notificationExists(g.db, key)) return false;
+  const text = [`🏆 *Subiste a ${l.league.emoji} ${l.league.name}*`, `Llevas ${pts.toLocaleString('en-US')} PL.${l.next ? ` Faltan ${l.to_next.toLocaleString('en-US')} para ${l.next.emoji} ${l.next.name}.` : ' Es la liga más alta.'}`].join('\n');
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'liga', due_at: g.now, dedupe_key: key, payload: { title: `Subiste a ${l.league.name}`, text, emoji: '🏆', href: '/gamificacion', options: [{ id: 'notif:web:/gamificacion', title: 'Ver mi liga' }], data: { points: pts, league: l.league.key } } });
+  return true;
+}
+
+// Recordatorio de decisión a las 48 h (Asesor › ¿Me alcanza? › Esperar 48 h): global, no por usuario
+export async function decisionesVencidas(db: Db, now = new Date()): Promise<number> {
+  let n = 0;
+  for (const d of await dueDecisions(db, now)) {
+    const sim = d.simulation as { recommended?: string; paths?: { key: string; title: string }[] };
+    const rec = sim.paths?.find((p) => p.key === sim.recommended)?.title ?? 'esperar';
+    const text = [`⏳ *Hace 48 h querías comprar ${d.what} por ${S(d.amount_cents)}*`, `¿La sigues queriendo? Así quedaría hoy, con tus números actualizados, en "¿Me alcanza?". Camino recomendado entonces: ${rec}.`].join('\n');
+    await enqueueNotification(db, { user_id: d.user_id, kind: 'decision', due_at: now, dedupe_key: `decision:${d.id}`, payload: { title: `¿Sigues queriendo ${d.what}?`, text, emoji: '⏳', href: '/asesor?t=alcanza', options: [{ id: 'notif:web:/asesor?t=alcanza', title: 'Ver simulación' }, { id: 'notif:ok', title: 'Ya no' }], data: { decision_id: d.id, amount_cents: d.amount_cents } } });
+    await markDecisionReminded(db, d.id);
+    n++;
+  }
+  return n;
 }
 
 // ---------- retos ----------

@@ -165,6 +165,7 @@ describe('alerta de presupuesto al registrar un gasto (70/90 · 60/80 si ingreso
 
 describe('puntos LUCA y liga', () => {
   it('addPoints es idempotente por (kind, ref) y la liga sube por rango', async () => {
+    await db().query('delete from users where phone = $1', ['51999000777']); // limpia restos de una corrida anterior
     const u = await createUser(db(), { phone: '51999000777', name: 'Puntos' });
     expect(await addPoints(db(), u.id, 'registro', 2, 'tx-1')).toBe(2);
     expect(await addPoints(db(), u.id, 'registro', 2, 'tx-1')).toBe(0);
@@ -173,8 +174,9 @@ describe('puntos LUCA y liga', () => {
     expect(await totalPoints(db(), u.id)).toBe(252);
     expect(leagueFor(252).league.name).toBe('Aprendiz');
     expect(leagueFor(500).league.name).toBe('Ahorrador');
-    expect(leagueFor(1500).league.name).toBe('Inversor I');
-    expect(leagueFor(7000).league.name).toBe('Inversor III');
+    expect(leagueFor(1500).league.name).toBe('Estratega'); // ligas del Preview: Aprendiz · Ahorrador · Estratega · Inversor I-II-III · Élite · Magnate
+    expect(leagueFor(7000).league.name).toBe('Élite');
+    expect(leagueFor(5900).league.name).toBe('Inversor III');
     expect(leagueFor(1200).to_next).toBe(300);
     await db().query('delete from users where id = $1', [u.id]);
   });

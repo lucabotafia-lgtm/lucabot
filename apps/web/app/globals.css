@@ -429,3 +429,19 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mt-heat i.r1 { background: color-mix(in srgb, var(--purple) 35%, var(--line)); } .mt-heat i.r2 { background: color-mix(in srgb, var(--purple) 65%, var(--line)); } .mt-heat i.r3 { background: var(--purple); }
 .cal-svg text { font: 10px var(--body); fill: var(--muted); }
 .cal-opt-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+/* === reportes === */
+.rp-grid2 { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rp-exp { position: absolute; right: 0; top: 40px; z-index: 20; min-width: 240px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.rp-table tbody tr.rp-group td { background: var(--panel-2); font-weight: 600; }
+.rp-table tbody tr.rp-group td:first-child { background: var(--panel-2); }
+.rp-share { background: linear-gradient(135deg, #0F8068, #5B4B9E); color: #fff; border-radius: 12px; padding: 12px; min-width: 0; }
+.rp-mission { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.rp-mission:last-child { border-bottom: 0; }
+.rp-heat12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.rp-heat12 .m { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; }
+.rp-heat12 .m i { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--line); opacity: .55; }
+.rp-heat12 .m i.on { opacity: 1; }
+.rp-heat12 small { display: block; text-align: center; font-size: 9px; color: var(--muted); margin-top: 2px; }
+.rp-medal { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); opacity: .75; }
+.rp-medal.on { background: var(--teal-s); color: var(--teal-d); border-color: transparent; opacity: 1; }
+.rp-notif-dots i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; background: var(--line); }

@@ -21,11 +21,13 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     body: hasBody ? body : undefined,
     cache: "no-store",
   });
-  const text = await upstream.text();
-  return new NextResponse(text, {
-    status: upstream.status,
-    headers: { "Content-Type": upstream.headers.get("content-type") ?? "application/json" },
-  });
+  // binarios (PDF) pasan tal cual, con su nombre de archivo; lo demás como texto
+  const ct = upstream.headers.get("content-type") ?? "application/json";
+  const out = /^(application\/pdf|application\/octet-stream|image\/)/.test(ct) ? await upstream.arrayBuffer() : await upstream.text();
+  const headers: Record<string, string> = { "Content-Type": ct };
+  const cd = upstream.headers.get("content-disposition");
+  if (cd) headers["Content-Disposition"] = cd;
+  return new NextResponse(out, { status: upstream.status, headers });
 }
 
 export { forward as GET, forward as POST, forward as PATCH, forward as PUT, forward as DELETE };

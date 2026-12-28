@@ -5,7 +5,7 @@ import {
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
-  createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo,
+  createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, cardDueByAccount, dayLabel, monthInfo,
   getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase, monthLabel,
   getDiscreet, maskAmounts, maskDigits, markEditedFromWhatsapp, cardsView, cardInterestEstimate, cardTea, listCommitments, subscriptionsView, upcomingPaymentsView, reporteHormiga, reporteRegla, repRange, listSuggestions, greeting, addMonths, monthOf
 } from '@lucabot/core';
@@ -363,9 +363,10 @@ export class Bot {
   private async matchingCommitment(ctx: Ctx, name: string, amountCents?: number, categoryId?: string | null) {
     const info = monthInfo(this.now(), ctx.tz);
     const occ = (await commitmentOccurrences(this.d.db, ctx.user.id, info.first, info.last)).filter((o) => !o.paid);
+    const dueByCard = await cardDueByAccount(this.d.db, ctx.user, this.now(), ctx.accounts).catch(() => undefined);
     const n = norm(name);
     for (const o of occ) {
-      const amount = resolveCommitmentAmount(o, ctx.accounts);
+      const amount = resolveCommitmentAmount(o, ctx.accounts, dueByCard);
       const byName = norm(o.name) === n || norm(o.name).includes(n) || n.includes(norm(o.name));
       if (amountCents === undefined) { if (byName) return { o, amount }; continue; }
       const sameCat = categoryId && o.category_id && (ctx.idx.root(o.category_id)?.id === ctx.idx.root(categoryId)?.id);

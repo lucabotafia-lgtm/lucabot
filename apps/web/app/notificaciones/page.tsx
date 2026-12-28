@@ -12,7 +12,8 @@ import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/componen
 
 type Filtro = "todos" | "sinleer" | "cierres" | "pagos" | "presupuesto" | "otros";
 const FILTROS: [Filtro, string][] = [["todos", "Todos"], ["sinleer", "Sin leer"], ["cierres", "Cierres"], ["pagos", "Pagos"], ["presupuesto", "Presupuesto"], ["otros", "Otros"]];
-const GRUPO: Record<NotifKind, Filtro> = { cierre_dia: "cierres", cierre_semana: "cierres", pago_proximo: "pagos", pago_atrasado: "pagos", presupuesto: "presupuesto", regla_48h: "presupuesto", reporte_mensual: "otros", meta_aporte: "otros", racha: "otros", medalla: "otros", liga: "otros", sistema: "otros" };
+const GRUPO: Record<NotifKind, Filtro> = { cierre_dia: "cierres", cierre_semana: "cierres", pago_proximo: "pagos", pago_atrasado: "pagos", prestamo_cobro: "pagos", tarjeta_corte: "pagos", sueldo: "pagos", presupuesto: "presupuesto", regla_48h: "presupuesto", decision: "presupuesto", ingreso_grande: "presupuesto", reporte_mensual: "otros", meta_aporte: "otros", racha: "otros", medalla: "otros", liga: "otros", sistema: "otros", sugerencias: "otros", por_clasificar: "otros", compartido: "otros", seguimiento: "otros" };
+const COLOR_DOT: Record<string, string> = { verde: "var(--ok)", amarillo: "var(--warn)", rojo: "var(--bad)" };
 
 export default function NotificacionesPage() {
   return <Suspense fallback={<SkCard lines={4} />}><Notificaciones /></Suspense>;
@@ -83,6 +84,7 @@ function Avisos() {
           </button>
         ))}
       </div>
+      <CoachLine items={data.items} />
       {items.length === 0 ? (
         <Empty emoji="🔔" title={filtro === "todos" ? "Aún no tienes avisos" : "Nada por aquí"} example="El cierre del día llega a las 21:00 (puedes cambiar la hora en Preferencias). También te aviso de pagos, topes y tu reporte mensual." />
       ) : grupos.map((g) => (
@@ -91,15 +93,32 @@ function Avisos() {
           {g.items.map((n) => <Aviso key={n.id} n={n} open={abierto === n.id} onToggle={() => abrir(n)} />)}
         </section>
       ))}
-      <p className="hint">Los avisos llegan por WhatsApp si me escribiste en las últimas 24 h; si no, te esperan aquí y te los mando apenas me escribas.</p>
+      <p className="hint">Los avisos llegan por WhatsApp si me escribiste en las últimas 24 h; si no, te esperan aquí y te los mando apenas me escribas. Las sugerencias ya no están aquí: viven en <Link href="/asesor" className="link">Asesor IA ›</Link></p>
     </div>
+  );
+}
+
+/** "N sugerencias nuevas del coach → Asesor IA": la última línea del coach sin leer */
+function CoachLine({ items }: { items: Notif[] }) {
+  const n = items.find((x) => x.kind === "sugerencias" && !x.read);
+  if (!n) return null;
+  const d = (n.payload.data ?? {}) as { count?: number; temas?: string };
+  return (
+    <Link href="/asesor" className="card" style={{ display: "block", margin: "0 0 8px", padding: "10px 12px", borderLeft: "4px solid var(--purple)", color: "inherit" }}>
+      <div className="row" style={{ border: 0, padding: 0 }}>
+        <span>💡 <b>{d.count ?? 1} {d.count === 1 ? "sugerencia nueva" : "sugerencias nuevas"} del coach</b> → Asesor IA<br /><small className="muted">{d.temas}</small></span>
+        <small className="muted">{hora(new Date(n.at))}</small>
+      </div>
+    </Link>
   );
 }
 
 function Aviso({ n, open, onToggle }: { n: Notif; open: boolean; onToggle: () => void }) {
   const p = n.payload;
-  const d = (p.data ?? {}) as { spent_cents?: number; goal_cents?: number; color?: "verde" | "amarillo" | "rojo" | null; streak?: number; total_cents?: number; greens?: number; pct?: number };
+  const d = (p.data ?? {}) as { spent_cents?: number; goal_cents?: number; color?: "verde" | "amarillo" | "rojo" | null; streak?: number; total_cents?: number; greens?: number; pct?: number; avg_cents?: number; pct_vs_avg?: number | null; hormiga_count?: number; hormiga_cents?: number; week_colors?: (string | null)[]; how?: string; missions?: { label: string; points: number; done: boolean }[]; colors?: (string | null)[] };
   const cierre = n.kind === "cierre_dia" && d.goal_cents;
+  const [calc, setCalc] = useState(false);
+  const dots = d.week_colors ?? d.colors;
   const borde = n.kind === "cierre_dia" ? (d.color === "verde" ? "var(--ok)" : d.color === "amarillo" ? "var(--warn)" : d.color === "rojo" ? "var(--bad)" : "var(--line)") : n.kind === "cierre_semana" ? "var(--purple)" : n.kind === "pago_atrasado" ? "var(--bad)" : "transparent";
   const lineas = p.text.split("\n").slice(1).filter(Boolean);
   return (
@@ -112,9 +131,11 @@ function Aviso({ n, open, onToggle }: { n: Notif; open: boolean; onToggle: () =>
             {cierre ? (
               <div style={{ marginTop: 2 }}>
                 <span className="kpi amt" style={{ fontSize: 22, color: borde }}>{soles(d.spent_cents ?? 0)}</span> <small className="muted">de {soles(d.goal_cents ?? 0)}</small>
-                {d.streak ? <small className="muted"> · 🔥 {d.streak} {d.streak === 1 ? "día" : "días"} en verde</small> : null}
+                {d.avg_cents ? <div style={{ fontSize: 12 }}>Tu promedio diario del mes: <b>{soles(d.avg_cents)}</b>.{typeof d.pct_vs_avg === "number" ? <> Hoy gastaste <b>{Math.abs(d.pct_vs_avg)} % {d.pct_vs_avg <= 0 ? "menos" : "más"}</b>.</> : null}</div> : null}
+                <div style={{ fontSize: 12, marginTop: 2 }}>{d.color === "verde" ? "🟢 Día en verde" : d.color === "amarillo" ? "🟡 Día en amarillo" : "🔴 Día en rojo"}{d.streak ? ` · 🔥 racha ${d.streak} ${d.streak === 1 ? "día" : "días"}` : ""}{d.hormiga_count ? ` · 🐜 ${d.hormiga_count} ${d.hormiga_count === 1 ? "hormiga" : "hormigas"} (${soles(d.hormiga_cents ?? 0)})` : ""}</div>
               </div>
             ) : null}
+            {dots && dots.length ? <div className="rp-notif-dots" style={{ marginTop: 4 }} aria-label="Semana">{dots.map((c, i) => <i key={i} style={{ background: c ? COLOR_DOT[c] : "var(--line)" }} />)}<small className="muted"> esta semana</small></div> : null}
           </span>
         </span>
         <small className="muted" style={{ whiteSpace: "nowrap", display: "flex", gap: 6, alignItems: "center" }}>
@@ -125,6 +146,11 @@ function Aviso({ n, open, onToggle }: { n: Notif; open: boolean; onToggle: () =>
       {open && (
         <div className="nt-aviso-body" onClick={(e) => e.stopPropagation()}>
           {lineas.map((l, i) => <div key={i} style={{ fontSize: 13 }}>{l.replace(/\*/g, "")}</div>)}
+          {d.missions?.length ? <div style={{ marginTop: 6 }}>{d.missions.map((m) => <div key={m.label} className="rp-mission"><span>{m.done ? "✅" : "⬜"} {m.label}</span><b style={{ color: "var(--purple)" }}>+{m.points} PL</b></div>)}</div> : null}
+          {d.how ? <>
+            <button className="link" style={{ background: "none", border: 0, padding: 0, marginTop: 8, cursor: "pointer" }} onClick={() => setCalc((v) => !v)}>{calc ? "Cómo se calculó ▴" : "¿Cómo se calculó? ▾"}</button>
+            {calc && <div className="rp-calc">{d.how}</div>}
+          </> : null}
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
             {p.href && <Link href={p.href} className="btn sm">Abrir ›</Link>}
             <span className="chip c-line" style={{ fontSize: 11 }}>{n.channel === "web" ? "Solo aquí" : n.status === "enviada" ? "Enviado por WhatsApp" : n.status === "esperando_ventana" ? "Esperando que me escribas" : "Pendiente de envío"}</span>
@@ -188,8 +214,18 @@ function Preferencias() {
         <p className="hint">Si un gasto pasa ese porcentaje de tu ingreso del mes, te sugiero esperar 48 h antes de decidir y te lo recuerdo.</p>
       </div>
       <div className="card">
-        <div className="lbl" style={{ marginBottom: 6 }}>Progreso</div>
+        <div className="lbl" style={{ marginBottom: 6 }}>Progreso y coach</div>
         {fila(byKey.gamificacion)}
+        {byKey.sugerencias && fila(byKey.sugerencias)}
+        {byKey.por_clasificar && fila(byKey.por_clasificar)}
+      </div>
+      <div className="card">
+        <div className="lbl" style={{ marginBottom: 6 }}>Plata que entra y sale</div>
+        {byKey.ingreso_grande && fila(byKey.ingreso_grande)}
+        {byKey.sueldo && fila(byKey.sueldo)}
+        {byKey.tarjeta_corte && fila(byKey.tarjeta_corte)}
+        {byKey.prestamos && fila(byKey.prestamos)}
+        {byKey.compartidos && fila(byKey.compartidos)}
       </div>
       <p className="hint">Por WhatsApp también: “silencia el cierre del día”, “activa el reporte mensual”, “cierre del día a las 22”.</p>
       <Toast msg={toast} />

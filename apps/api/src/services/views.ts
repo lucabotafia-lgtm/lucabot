@@ -2,7 +2,7 @@
 import {
   monthSummary, weekColors, orderCommitments, budgetItems, greeting, monthLabel, toUser, type UserRow, type Db, type MonthSummary,
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
-  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays,
+  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays, cardDueByAccount,
   type Account, type Goal,
   // frente home
   listSuggestions, countUnread, hasHomeMark, reporteListo, cierreMes, repasoMesAnterior, comoVienes, agruparPresupuesto, excepcionesPorMes, proponerExcepciones,
@@ -390,7 +390,8 @@ export async function upcomingCommitments(db: Db, user: UserRow, days = 30, now 
   const first = monthInfo(now, user.timezone).first;
   const accounts = await listAccounts(db, user.id);
   const occ = await commitmentOccurrences(db, user.id, first, addDays(today, days));
-  return occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts) }));
+  const dueByCard = await cardDueByAccount(db, user, now, accounts).catch(() => undefined); // "pago de tarjeta" vale lo que vence del corte cerrado
+  return occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts, dueByCard) }));
 }
 
 export { color, dayLabel, type MonthSummary };
