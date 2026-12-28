@@ -7,6 +7,9 @@ import type { UserRow } from '../types.js';
 import { formatMoney } from '../money.js';
 import { color } from '../calc.js';
 import { monthSummary, budgetItems, type MonthSummary } from './summary.js';
+import { addMonths, monthLabel, monthInfo } from '../dates.js';
+import { monthTotals } from '../db/reportes.js';
+import type { Simulation } from './simulacion.js';
 import { reporteHormiga, HORMIGA_UMBRAL_CENTS } from './reportes.js';
 import { contextoSimulacion, type SimContext } from './simulacion.js';
 
@@ -109,8 +112,97 @@ export async function generarSugerencias(db: Db, user: UserRow, now = new Date()
       data: { goal_id: g.id, missing_cents: missing, months_left: monthsLeft, needed_cents: needed }
     });
   }
+  // 5) llegó tu sueldo: plan del mes (compromisos · ahorro · libre) los primeros días con ingreso real
+  const inc = user.monthly_income_cents ?? 0;
+  if (s.income_cents > 0 && s.info.day <= 10) {
+    defs.push({
+      rule_key: 'sueldo_llego',
+      title: `💼 Llegó tu ingreso · ${S(s.income_cents)}`,
+      body: `Así queda ${monthLabel(s.info.month)}: compromisos ${S(s.commitments_pending_cents + s.commitments.filter((c) => c.paid).reduce((a, c) => a + c.amount_cents, 0))} · aportes a metas ${S(s.goals_pending_cents)} · libre ${S(s.libre_cents)}. ¿Algo grande este mes? Simúlalo antes.`,
+      how_calculated: `Ingreso real del mes = ${S(s.income_cents)}. Libre = disponible en cuentas para gastar − compromisos pendientes − aportes pendientes a metas = ${S(s.libre_cents)}. Se muestra los primeros 10 días del mes con ingreso registrado.`,
+      data: { income_cents: s.income_cents, libre_cents: s.libre_cents }
+    });
+  }
+  // 6) ingreso extra: lo que entró supera en 30 % o más el ingreso declarado (gratificación, bono, devolución)
+  if (inc > 0 && s.income_cents >= inc * 1.3) {
+    const extra = s.income_cents - inc;
+    defs.push({
+      rule_key: 'ingreso_extra',
+      title: `💰 Te llegaron ${S(extra)} extra`,
+      body: `Entró más que tu ingreso normal (${S(inc)}). Antes de decidir, ¿tienes algo en mente? Lo simulamos con tus números. Si no, una parte al fondo de emergencia y el resto sigue el plan.`,
+      how_calculated: `Ingreso real del mes ${S(s.income_cents)} − ingreso declarado ${S(inc)} = ${S(extra)} (≥ 30 % de más).`,
+      data: { extra_cents: extra }
+    });
+  }
+  // 7) repaso del mes anterior: categorías variables que se pasaron del tope → tope sugerido para este mes (días 1 a 7)
+  if (s.info.day <= 7) {
+    const prevM = addMonths(s.info.month, -1);
+    const p = await monthSummary(db, user, now, prevM);
+    const pb = budgetItems(p, user.income_variable);
+    const pasadas = pb.items.filter((i) => !i.category.is_fixed && i.limit_cents > 0 && i.used_cents > i.limit_cents * 1.05).slice(0, 3);
+    if (pasadas.length) {
+      const prop = pasadas.map((i) => ({ id: i.category.id, name: i.category.name, from: i.limit_cents, to: Math.ceil(i.used_cents / 1000) * 1000 }));
+      defs.push({
+        rule_key: `repaso:${prevM}`,
+        title: `Repaso de ${monthLabel(prevM)} · topes para ${monthLabel(s.info.month)}`,
+        body: prop.map((x) => `${x.name} ${S(x.from)} → ${S(x.to)}`).join(' · ') + '. Un tope realista avisa a tiempo; uno imposible solo se ignora.',
+        how_calculated: `Categorías variables que cerraron ${monthLabel(prevM)} 5 % o más por encima de su tope. Tope sugerido = gasto real del mes anterior redondeado a S/. 10. Lo aplicas en Presupuestos.`,
+        data: { month: prevM, proposals: prop }
+      });
+    }
+    // 8) sobrante del mes anterior a la meta prioridad 1 (o al fondo)
+    const sobrante = p.income_cents - p.expense_cents - p.goals.reduce((a, g) => a + (g.is_active ? g.monthly_cents : 0), 0);
+    if (p.income_cents > 0 && sobrante >= 5000) {
+      const meta = [...s.goals].filter((g) => g.is_active && g.saved_cents < g.target_cents).sort((a, b) => a.priority - b.priority)[0];
+      defs.push({
+        rule_key: `sobrante:${prevM}`,
+        title: `Te sobraron ${S(sobrante)} de ${monthLabel(prevM)}`,
+        body: meta ? `Pásalos a ${meta.emoji} ${meta.name}: adelantas ${S(sobrante)} y llegas antes. Si prefieres, al fondo de emergencia.` : `Pásalos a tu cuenta para guardar: es tu fondo de emergencia creciendo sin esfuerzo.`,
+        how_calculated: `Ingreso ${S(p.income_cents)} − gasto ${S(p.expense_cents)} − aportes a metas ya planificados = ${S(sobrante)}. Se sugiere desde S/. 50. Cuando registres la transferencia queda confirmada; si la aceptas y no la veo en 2 días, te lo recuerdo.`,
+        data: { month: prevM, amount_cents: sobrante, goal_id: meta?.id ?? null }
+      });
+    }
+  }
+  // 9) tope estacional: en este mismo mes del año pasado una categoría gastó 30 % más que su tope actual
+  {
+    const lastYear = addMonths(s.info.month, -12);
+    const infoLY = monthInfo(now, user.timezone, lastYear);
+    const ly = await monthTotals(db, user.id, user.timezone, { from: infoLY.start, to: infoLY.end }, []);
+    if (ly.length) {
+      const py = await monthSummary(db, user, now, lastYear);
+      for (const [id, v] of [...py.spent_by_category.entries()].sort((a, c) => c[1] - a[1]).slice(0, 8)) {
+        const lim = s.budgets.get(id); const cat = s.idx.get(id);
+        if (!lim || !cat || cat.is_fixed || v < lim * 1.3) continue;
+        const prop = Math.ceil(v / 1000) * 1000;
+        defs.push({
+          rule_key: `estacional:${s.info.month}:${id}`,
+          title: `Tope de ${cat.name} en ${monthLabel(s.info.month).split(' ')[0]}`,
+          body: `El año pasado gastaste ${S(v)} en ${cat.name} este mismo mes (tope actual ${S(lim)}). ¿Lo subimos a ${S(prop)} solo este mes?`,
+          how_calculated: `Gasto en ${cat.name} en ${monthLabel(lastYear)} = ${S(v)} ≥ 130 % del tope actual ${S(lim)}. Tope sugerido solo para este mes = gasto del año pasado redondeado a S/. 10.`,
+          data: { category_id: id, last_year_cents: v, limit_cents: lim, suggested_limit_cents: prop }
+        });
+        break;
+      }
+    }
+  }
   for (const d of defs) await upsertSuggestion(db, user.id, { ...d, period: s.info.month });
   return listSuggestions(db, user.id);
+}
+
+export interface Reacomodo { title: string; items: { emoji: string; text: string; href: string }[]; note: string }
+
+/** "Comprar igual y reacomodar": con la simulación, propone mover la meta, bajar topes de gustos y reponer el fondo. No cambia nada solo. */
+export function reacomodo(sim: Simulation): Reacomodo {
+  const c = sim.paths[0];
+  const hueco = Math.max(0, -Math.min(0, c?.libre_this_cents ?? 0));
+  const items: Reacomodo['items'] = [];
+  if (sim.goal && sim.goal.delay_months > 0) items.push({ emoji: '🏁', text: `Mover la meta ${sim.goal.emoji} ${sim.goal.name} ${sim.goal.delay_months} mes(es): el aporte de ${S(sim.goal.monthly_cents)} sigue igual, solo llega después.`, href: '/metas' });
+  if (hueco > 0) items.push({ emoji: '🎯', text: `Bajar los topes de gustos ${S(hueco)} entre ${sim.context.month_label} y ${sim.context.next_month_label} para cubrir el rojo (${S(Math.ceil(hueco / 2 / 1000) * 1000)} por mes).`, href: '/presupuestos' });
+  const usado = c?.savings_used_cents ?? 0;
+  if (usado > 0) { const meses = Math.max(1, Math.ceil(usado / Math.max(1, Math.round(sim.context.income_monthly_cents * 0.1)))); items.push({ emoji: '🛟', text: `Reponer el fondo: ${S(usado)} salen del ahorro; con el 10 % de tu ingreso (${S(Math.round(sim.context.income_monthly_cents * 0.1))} al mes) lo recuperas en ${meses} mes(es).`, href: '/metas' }); }
+  if (sim.mode === 'cuotas' && sim.paths[1]?.installment_cents) items.push({ emoji: '💳', text: `Armar la cuota de ${S(sim.paths[1].installment_cents)} como compromiso mensual por ${sim.paths[1].installments} meses para que el Libre ya la descuente.`, href: '/calendario' });
+  if (!items.length) items.push({ emoji: '✅', text: 'Entra sin mover nada: regístrala como siempre y sigue el plan.', href: '/nuevo' });
+  return { title: `Si compras ${sim.what} igual, esto es lo que reacomodamos`, items, note: 'LucaBot no bloquea: te muestra el costo de la decisión y tres cosas concretas para que no te deje en rojo. Las aplicas tú en cada pantalla.' };
 }
 
 export { color };

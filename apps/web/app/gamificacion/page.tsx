@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { apiNotif, type Challenge, type Gami } from "@/lib/api.notificaciones";
+import { apiNotif, type Challenge, type Gami, type Rachas } from "@/lib/api.notificaciones";
 import { fechaCorta, mesNombre, capitalizar, soles } from "@/lib/format";
 import type { Category } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
@@ -51,11 +52,14 @@ function Liga({ g }: { g: Gami }) {
         <div className="bar" style={{ background: "rgba(255,255,255,.3)", marginTop: 10 }}><i style={{ width: `${l.pct}%`, background: "#fff" }} /></div>
         <div style={{ fontSize: 11, marginTop: 4, opacity: 0.9 }}>{l.next ? `Faltan ${l.to_next.toLocaleString("en-US")} PL para ${l.next.emoji} ${l.next.name}` : "Estás en la liga más alta"} · este mes +{g.month_points} PL</div>
       </div>
+      <Misiones g={g} />
+      <MapaRachas g={g} />
       <div className="nt-grid2">
         <div className="card">
-          <div className="lbl" style={{ marginBottom: 6 }}>🔥 Racha en verde</div>
-          <div className="row"><span>Ahora</span><b>{g.streak.current} {g.streak.current === 1 ? "día" : "días"}</b></div>
-          <div className="row" style={{ border: 0 }}><span>Récord</span><b>{g.streak.record} días{g.streak.record_at ? <small className="muted"> · {fechaCorta(g.streak.record_at)}</small> : null}</b></div>
+          <div className="lbl" style={{ marginBottom: 6 }}>Rachas</div>
+          <div className="row"><span>🔥 Presupuesto (días en verde)</span><b>{g.streak.current} {g.streak.current === 1 ? "día" : "días"}</b></div>
+          <div className="row"><span>📝 Registro (días seguidos anotando)</span><b>{g.registro_streak.current} {g.registro_streak.current === 1 ? "día" : "días"}</b></div>
+          <div className="row" style={{ border: 0 }}><span>Récords</span><b>🔥 {g.streak.record}{g.streak.record_at ? <small className="muted"> · {fechaCorta(g.streak.record_at)}</small> : null} · 📝 {g.registro_streak.record}</b></div>
           {g.streak.current > 0 && g.streak.current >= g.streak.record && g.streak.record >= 3 && <p className="hint">¡Estás en tu mejor racha! Cada día más es un récord nuevo (+30 PL).</p>}
         </div>
         <div className="card">
@@ -82,8 +86,19 @@ function Liga({ g }: { g: Gami }) {
 
 function Medallas({ g }: { g: Gami }) {
   const meses = [...g.medals].sort((a, b) => (a.month < b.month ? -1 : 1)).slice(-11);
+  const lg = g.logros;
   return (
     <div style={{ display: "grid", gap: 10 }}>
+      <div className="card">
+        <div className="lbl" style={{ marginBottom: 6 }}>{lg.total} medallas · {lg.earned} {lg.earned === 1 ? "ganada" : "ganadas"}</div>
+        {lg.families.map((f) => (
+          <div key={f.key} style={{ padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
+            <div className="row" style={{ border: 0, padding: "0 0 4px", fontSize: 12 }}><b>{f.emoji} {f.name}</b><small className="muted">{f.value} · {f.unit}</small></div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{f.levels.map((lv) => <span key={lv.name} className={`rp-medal ${lv.earned ? "on" : ""}`} title={`${lv.min} · ${f.unit}`}>{lv.emoji} {lv.name}{lv.earned ? " ✓" : ""}</span>)}</div>
+          </div>
+        ))}
+        <p className="hint">{lg.next ? `Próxima: ${lg.next.emoji} ${lg.next.name} (${lg.next.family}). Te faltan ${lg.next.missing} · ${lg.next.unit}.` : "Las tienes todas. Impresionante."}</p>
+      </div>
       <div className="card">
         <div className="lbl" style={{ marginBottom: 6 }}>Vitrina mensual · una medalla cada mes</div>
         {meses.length === 0 && <p className="hint" style={{ margin: 0 }}>Tu primera medalla llega al cerrar este mes. Ahora mismo: {g.month.green_days} de {g.month.day} días en verde.</p>}
@@ -154,6 +169,9 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
           {pasados.map((c) => <div className="row" key={c.id}><span>{c.name}<br /><small className="muted">{fechaCorta(c.start_date)} al {fechaCorta(c.end_date)}</small></span><span className={`chip ${ESTADO[c.status][1]}`}>{ESTADO[c.status][0]}</span></div>)}
         </div>
       )}
+      <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
+        <div className="row" style={{ border: 0, padding: 0 }}><span>📅 <b>Tu patrón de la semana</b><br /><small className="muted">Qué día gastas más y cuál es el más tranquilo: sirve para elegir el reto.</small></span><Link href="/reportes?t=semana" className="btn sm ghost">Ver ›</Link></div>
+      </div>
       <NuevoReto open={nuevo} onClose={() => setNuevo(false)} onCreated={(c) => { setData((d) => (d ? { ...d, challenges: [c, ...d.challenges] } : d)); setNuevo(false); show(`🎯 Reto “${c.name}” en curso`); }} />
       <Toast msg={toast} />
     </div>
@@ -217,6 +235,7 @@ function ComoGanar({ g }: { g: Gami }) {
         <div className="lbl" style={{ marginBottom: 6 }}>Cómo se ganan los PL</div>
         <table className="mt nt-table"><tbody>
           {g.actions.map((a) => <tr key={a.kind}><td>{a.label}</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--purple)" }}>+{a.points}</b></td></tr>)}
+          <tr><td>Sábado y domingo (registro, día en verde, cero delivery)</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--purple)" }}>×{g.weekend_multiplier}</b></td></tr>
         </tbody></table>
         <p className="hint">Los PL no caducan y no se pierden: la gamificación premia el hábito, no castiga.</p>
       </div>
@@ -229,6 +248,68 @@ function ComoGanar({ g }: { g: Gami }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+
+/* ---------- Misiones de hoy ---------- */
+
+function Misiones({ g }: { g: Gami }) {
+  const hechas = g.missions.filter((m) => m.done).length;
+  return (
+    <div className="card">
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Misiones de hoy{g.weekend ? ` · fin de semana ×${g.weekend_multiplier}` : ""}</span><small className="muted">{hechas} de {g.missions.length}</small></div>
+      {g.missions.map((m) => (
+        <div key={m.key} className="rp-mission">
+          <span>{m.done ? "✅" : "⬜"} {m.label}{m.pending ? <small className="muted"> · {m.pending}</small> : null}</span>
+          <b style={{ color: "var(--purple)" }}>+{m.points} PL</b>
+        </div>
+      ))}
+      <p className="hint">Se cierran con el cierre del día: lo que cumplas suma solo, sin tocar nada.</p>
+    </div>
+  );
+}
+
+/* ---------- Mapa de rachas · 12 meses · Presupuesto | Registro ---------- */
+
+const MES3 = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"];
+
+function MapaRachas({ g }: { g: Gami }) {
+  const [modo, setModo] = useState<"presupuesto" | "registro">("presupuesto");
+  const { data, loading, error } = useQuery(() => apiNotif.rachas(), []);
+  const r: Rachas | null = data ?? null;
+  return (
+    <div className="card">
+      <div className="row" style={{ border: 0, padding: "0 0 8px" }}>
+        <span className="lbl">Mapa de rachas · últimos 12 meses</span>
+        <div className="seg"><button aria-pressed={modo === "presupuesto"} onClick={() => setModo("presupuesto")}>Presupuesto</button><button aria-pressed={modo === "registro"} onClick={() => setModo("registro")}>Registro</button></div>
+      </div>
+      {error && <small className="muted">No se pudo cargar el mapa.</small>}
+      {loading && !r && <SkCard lines={3} />}
+      {r && (
+        <>
+          <div className="rp-heat12" aria-label={modo === "presupuesto" ? "Días en verde, amarillo y rojo por mes" : "Días con registro por mes"}>
+            {r.months.map((m) => (
+              <div key={m.month}>
+                <div className="m">
+                  {m.days.map((d) => {
+                    const on = modo === "presupuesto" ? !!d.color : d.reg;
+                    const bg = modo === "presupuesto" ? (d.color ? colorVar(d.color) : "var(--line)") : d.reg ? "var(--teal)" : "var(--line)";
+                    return <i key={d.d} className={on ? "on" : ""} title={`${d.d}${modo === "presupuesto" ? ` · ${d.color ?? "sin datos"}` : d.reg ? " · registraste" : ""}`} style={{ background: bg }} />;
+                  })}
+                </div>
+                <small>{MES3[Number(m.month.slice(5, 7)) - 1]}</small>
+              </div>
+            ))}
+          </div>
+          <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}>
+            {modo === "presupuesto"
+              ? <><span>🏆 Mejor racha histórica: {Math.max(r.record, g.streak.record)} días</span><span>{r.greens} de {r.total} días en verde ({r.green_pct} %)</span></>
+              : <><span>📝 Récord de registro: {g.registro_streak.record} días</span><span>{r.registered_days} días con registro en el año</span></>}
+          </div>
+        </>
+      )}
     </div>
   );
 }

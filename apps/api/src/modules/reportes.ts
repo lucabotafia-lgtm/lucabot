@@ -5,8 +5,15 @@ import {
   listAdvisorMessages, addAdvisorMessage, contextoAsesor, asesorSystemPrompt, generarSugerencias, setSuggestionStatus, listSuggestions,
   simularCompra, simulacionTexto, contextoSimulacion, createDecision, listDecisions, setDecisionStatus, findDecision, ENFRIAMIENTO_HORAS,
   vistaDiagnostico, guardarDiagnostico, todayYmd, type Simulation,
-  reporteAnual, listTx, periodRange, dayLabel, timeLabel, monthLabel, listAccounts, type Tx, type TxFilter
+  reporteAnual, listTx, periodRange, dayLabel, timeLabel, monthLabel, listAccounts, type Tx, type TxFilter,
+  reacomodo, listChallenges, monthInfo, getUserSettings, BETA_ABIERTA, type Db
 } from '@lucabot/core';
+
+/** Preguntas al Asesor (mensajes del usuario en el chat) desde `from`: contador del cupo Pro (10 al mes) */
+async function countAdvisorQuestions(db: Db, userId: string, from: Date): Promise<number> {
+  const r = await db.query<{ n: number }>(`select count(*)::int as n from advisor_messages where user_id = $1 and role = 'user' and created_at >= $2 and coalesce(meta->>'kind', '') <> 'simulacion'`, [userId, from]);
+  return r.rows[0]?.n ?? 0;
+}
 import { pdfTransacciones, pdfResumenMensual, type PdfTxRow } from '../services/pdf.js';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
@@ -159,8 +166,14 @@ export async function register(app: FastifyInstance): Promise<void> {
     // ---------- Asesor IA ----------
     r.get('/api/asesor', async (req) => {
       const u = currentUser(req);
-      const [messages, decisions, suggestions] = await Promise.all([listAdvisorMessages(app.db, u.id), listDecisions(app.db, u.id), listSuggestions(app.db, u.id)]);
-      return { has_llm: !!llm, messages, decisions, suggestions_new: suggestions.filter((s) => s.status === 'nueva').length, cooling_hours: ENFRIAMIENTO_HORAS };
+      const [messages, decisions, suggestions, retos] = await Promise.all([listAdvisorMessages(app.db, u.id), listDecisions(app.db, u.id), listSuggestions(app.db, u.id), listChallenges(app.db, u.id, 'en_curso')]);
+      const info = monthInfo(new Date(), u.timezone);
+      const used = await countAdvisorQuestions(app.db, u.id, info.start);
+      const plan = await getUserSettings(app.db, u.id);
+      const quota = BETA_ABIERTA ? null : plan.plan === 'ultra' ? null : plan.plan === 'pro' ? 10 : 0;
+      return { has_llm: !!llm, messages, decisions, suggestions_new: suggestions.filter((s) => s.status === 'nueva').length, cooling_hours: ENFRIAMIENTO_HORAS,
+        retos_en_curso: retos.map((r) => ({ id: r.id, name: r.name, end_date: r.end_date, points: r.points })),
+        quota: { used, limit: quota, beta: BETA_ABIERTA, plan: plan.plan } };
     });
     r.post('/api/asesor/mensajes', async (req) => {
       const u = currentUser(req);
@@ -193,6 +206,11 @@ export async function register(app: FastifyInstance): Promise<void> {
       return { simulation: sim, text: text ?? plain.replace(/\*/g, ''), plain };
     });
 
+    // "Comprar igual y reacomodar": propuestas concretas a partir de la simulación (no cambia nada solo)
+    r.post('/api/asesor/reacomodar', async (req) => {
+      const b = parse(z.object({ simulation: z.unknown() }), req.body);
+      return reacomodo(b.simulation as Simulation);
+    });
     r.get('/api/asesor/decisiones', async (req) => ({ items: await listDecisions(app.db, currentUser(req).id) }));
     r.post('/api/asesor/decisiones', async (req, reply) => {
       const u = currentUser(req);

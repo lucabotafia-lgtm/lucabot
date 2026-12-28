@@ -17,7 +17,8 @@ import {
   getUserSettings, updateUserSettings, setModulesOff, MODULE_DEFS, isModuleOn, updateUser, findUserById, findCategory,
   listSessions, deleteAllSessions, touchSession, deleteUserCompletely, exportAllRows, txCountBetween,
   createPendingAction, latestPendingAction, deletePendingAction,
-  totalPoints, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary,
+  totalPoints, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary, WEEKEND_MULTIPLIER, pointsFor,
+  medalFamilies, netWorthRisingStreak, registeredDaysBetween, registroStreak, listSnapshots, listSuggestions, listDiagnostics, monthTotals, categoryIndex, spentByDayInCategory, dayStart, dayEnd, weekdayOf, addMonths, monthOf, dayOfMonth,
   PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, BETA_ABIERTA, BETA_TEXT, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
   todayYmd, monthInfo, addDays
 } from '@lucabot/core';
@@ -56,7 +57,14 @@ export const PREF_LABELS: { key: keyof NotificationPrefs; label: string; detail:
   { key: 'meta_aporte', label: 'Metas: recordatorio de aporte', detail: 'Día 2 de cada mes' },
   { key: 'reporte_mensual', label: 'Reporte mensual', detail: 'Día 1, 9:00: "tu reporte está listo"' },
   { key: 'regla_48h', label: 'Regla de 48 h', detail: 'Gasto grande: te sugiero esperar antes de decidir' },
-  { key: 'gamificacion', label: 'Rachas, medallas y ligas', detail: 'Récords, medalla del mes y cambios de liga' }
+  { key: 'gamificacion', label: 'Rachas, medallas y ligas', detail: 'Récords, medalla del mes y cambios de liga' },
+  { key: 'sugerencias', label: 'Tips del Asesor', detail: '"N sugerencias nuevas del coach" (10:00) y seguimiento de lo que aceptaste' },
+  { key: 'ingreso_grande', label: 'Avisar ingreso grande', detail: 'Si entra 50 % o más de tu ingreso mensual: ¿algo en mente? simúlalo' },
+  { key: 'compartidos', label: 'Gastos de tu pareja en compartidas', detail: '"Brenda registró Mercado S/. 86" (solo en la web)' },
+  { key: 'prestamos', label: 'Cobros de préstamos', detail: '3 días antes y el día que te deben pagar' },
+  { key: 'tarjeta_corte', label: 'Corte de tarjeta', detail: '3 días antes del corte y "hoy cerró, ¿coincide?"' },
+  { key: 'sueldo', label: 'Sueldo que no llegó', detail: 'El día siguiente a tu día de pago, si no veo el ingreso' },
+  { key: 'por_clasificar', label: 'Por clasificar', detail: 'Domingo 11:00: "tienes N por clasificar"' }
 ];
 
 export async function register(app: FastifyInstance): Promise<void> {
@@ -82,7 +90,9 @@ export async function register(app: FastifyInstance): Promise<void> {
   const prefsBody = z.object({
     cierre_dia: z.boolean().optional(), cierre_dia_hora: z.number().int().min(18).max(23).optional(), cierre_semana: z.boolean().optional(), presupuesto: z.boolean().optional(),
     pago_proximo: z.boolean().optional(), pago_atrasado: z.boolean().optional(), meta_aporte: z.boolean().optional(), reporte_mensual: z.boolean().optional(),
-    regla_48h: z.boolean().optional(), regla_48h_pct: z.number().int().min(10).max(100).optional(), gamificacion: z.boolean().optional()
+    regla_48h: z.boolean().optional(), regla_48h_pct: z.number().int().min(10).max(100).optional(), gamificacion: z.boolean().optional(),
+    sugerencias: z.boolean().optional(), ingreso_grande: z.boolean().optional(), compartidos: z.boolean().optional(), prestamos: z.boolean().optional(),
+    tarjeta_corte: z.boolean().optional(), sueldo: z.boolean().optional(), por_clasificar: z.boolean().optional()
   });
   app.put('/api/notificaciones/preferencias', { preHandler: authed }, async (req) => {
     const u = currentUser(req);
@@ -161,10 +171,32 @@ export async function register(app: FastifyInstance): Promise<void> {
     const u = currentUser(req);
     const now = new Date();
     const today = todayYmd(now, u.timezone);
-    const [points, s, settings, medals, challenges, ledger] = await Promise.all([
-      totalPoints(app.db, u.id), monthSummary(app.db, u, now), getUserSettings(app.db, u.id), listMedals(app.db, u.id), listChallenges(app.db, u.id), listPoints(app.db, u.id, 15)
-    ]);
     const info = monthInfo(now, u.timezone);
+    const yearAgo = dayStart(`${addMonths(info.month, -12)}-01`, u.timezone);
+    const [points, s, settings, medals, challenges, ledger, regDays, snaps, sugs, diags, totals] = await Promise.all([
+      totalPoints(app.db, u.id), monthSummary(app.db, u, now), getUserSettings(app.db, u.id), listMedals(app.db, u.id), listChallenges(app.db, u.id), listPoints(app.db, u.id, 15),
+      registeredDaysBetween(app.db, u.id, u.timezone, yearAgo, dayEnd(today, u.timezone)), listSnapshots(app.db, u.id, 24), listSuggestions(app.db, u.id, 200), listDiagnostics(app.db, u.id, 50),
+      monthTotals(app.db, u.id, u.timezone, { from: yearAgo, to: dayEnd(today, u.timezone) }, [])
+    ]);
+    // misiones de hoy (+5 registrar, +10 verde, +15 cero delivery; sábado y domingo ×1.5)
+    const finde = weekdayOf(today) === 0 || weekdayOf(today) === 6;
+    const regHoy = regDays.includes(today);
+    const delivery = s.idx.byName('Delivery', 'gasto');
+    const dv = delivery ? await spentByDayInCategory(app.db, u.id, u.timezone, delivery.id, dayStart(today, u.timezone), dayEnd(today, u.timezone)) : new Map<string, number>();
+    const missions = [
+      { key: 'registro', label: 'Registra tus gastos del día', points: pointsFor('registro', finde), done: regHoy },
+      { key: 'dia_verde', label: 'Mantente en verde', points: pointsFor('dia_verde', finde), done: s.today.goal_cents > 0 && s.today.color === 'verde', pending: s.today.goal_cents <= 0 ? 'sin presupuesto' : undefined },
+      ...(delivery ? [{ key: 'cero_delivery', label: 'Cero delivery hoy', points: pointsFor('cero_delivery', finde), done: regHoy && !(dv.get(today) ?? 0) }] : [])
+    ];
+    // racha de registro (hoy o ayer hacia atrás) y récord dentro del último año
+    const regStreak = registroStreak(regDays, today, addDays);
+    let regRecord = 0, run = 0, prevDay: string | null = null;
+    for (const d of regDays) { run = prevDay && addDays(prevDay, 1) === d ? run + 1 : 1; regRecord = Math.max(regRecord, run); prevDay = d; }
+    // 24 medallas por logro
+    const savingMonths = totals.filter((t) => t.income_cents > 0 && t.saving_cents / t.income_cents >= 0.2).length;
+    const budgetMonths = medals.filter((m) => (m.detail as { budget_ok?: boolean }).budget_ok && Number((m.detail as { green_pct?: number }).green_pct ?? 0) >= 40).length;
+    const aprendizaje = challenges.filter((c) => c.status === 'cumplido').length + sugs.filter((x) => x.status === 'aplicada').length + diags.length;
+    const logros = medalFamilies({ ahorro: savingMonths, presupuesto: budgetMonths, racha_presupuesto: Math.max(settings.streak_record, s.streak_days), racha_registro: Math.max(regRecord, regStreak), aprendizaje, patrimonio: netWorthRisingStreak(snaps) });
     const monthPoints = ledger.filter((e) => new Date(e.created_at) >= info.start).reduce((a, e) => a + e.points, 0);
     const retos = [] as unknown[];
     for (const ch of challenges) {
@@ -176,10 +208,30 @@ export async function register(app: FastifyInstance): Promise<void> {
     return {
       points, month_points: monthPoints, league: leagueFor(points), leagues: LEAGUES, actions: PL_ACTIONS,
       streak: { current: s.streak_days, record: Math.max(settings.streak_record, s.streak_days), record_at: settings.streak_record_at },
+      registro_streak: { current: regStreak, record: Math.max(regRecord, regStreak) },
+      missions, weekend: finde, weekend_multiplier: WEEKEND_MULTIPLIER, logros,
       month: { month: info.month, day: info.day, days_in_month: info.days_in_month, green_days: green, green_pct: info.day ? Math.round((green / info.day) * 100) : 0, budget_ok, day_colors: s.day_colors },
       medals: medals.map((m) => ({ ...m, ...MEDALS[m.medal as keyof typeof MEDALS] })), medal_defs: MEDALS,
       challenges: retos, ledger
     };
+  });
+  // Mapa de rachas de 12 meses: color de cada día (presupuesto) y si hubo registro
+  app.get('/api/gamificacion/rachas', { preHandler: authed }, async (req) => {
+    const u = currentUser(req);
+    const now = new Date(); const today = todayYmd(now, u.timezone);
+    const info = monthInfo(now, u.timezone);
+    const months: string[] = []; for (let i = 11; i >= 0; i--) months.push(addMonths(info.month, -i));
+    const from = dayStart(`${months[0]}-01`, u.timezone);
+    const reg = new Set(await registeredDaysBetween(app.db, u.id, u.timezone, from, dayEnd(today, u.timezone)));
+    const out: { month: string; days: { d: string; color: 'verde' | 'amarillo' | 'rojo' | null; reg: boolean }[] }[] = [];
+    let greens = 0, total = 0;
+    for (const m of months) {
+      const ms = await monthSummary(app.db, u, now, m);
+      const days = ms.day_colors.map((c, i) => { const d = `${m}-${String(i + 1).padStart(2, '0')}`; const past = d <= today; if (past) { total++; if (c === 'verde') greens++; } return { d, color: past ? c : null, reg: reg.has(d) }; });
+      out.push({ month: m, days });
+    }
+    const s = await getUserSettings(app.db, u.id);
+    return { months: out, greens, total, green_pct: total ? Math.round((greens / total) * 100) : 0, record: s.streak_record, registered_days: reg.size };
   });
   app.post('/api/gamificacion/retos', { preHandler: authed }, async (req, reply) => {
     const u = currentUser(req);

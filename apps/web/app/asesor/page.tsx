@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { apiReportes, type AdvisorMessage, type Decision, type SimInput, type SimPath, type Simulation, type Suggestion } from "@/lib/api.reportes";
+import { apiReportes, type AdvisorMessage, type Decision, type Reacomodo, type SimInput, type SimPath, type Simulation, type Suggestion } from "@/lib/api.reportes";
 import { fechaCorta, hora, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useIsPC, useToast } from "@/components/ui";
@@ -30,9 +30,9 @@ function Asesor() {
         <button role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>💬 Pregúntale</button>
       </div>
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
-      {tab === "sugerencias" && <Sugerencias pc={pc} show={show} />}
-      {tab === "alcanza" && a && <Alcanza pc={pc} initial={a} show={show} onChange={q.refetch} prefill={sp.get("q") ?? ""} />}
-      {tab === "chat" && a && <Chat pc={pc} initial={a.messages} hasLlm={a.has_llm} />}
+      {tab === "sugerencias" && <Sugerencias pc={pc} show={show} retos={a?.retos_en_curso ?? []} />}
+      {tab === "alcanza" && a && <Alcanza pc={pc} initial={a} show={show} onChange={q.refetch} prefill={sp.get("q") ?? sp.get("simular") ?? ""} />}
+      {tab === "chat" && a && <Chat pc={pc} initial={a.messages} hasLlm={a.has_llm} quota={a.quota} />}
       {!a && !q.error && tab !== "sugerencias" && <SkCard lines={5} />}
       <Toast msg={toast} />
     </div>
@@ -41,7 +41,17 @@ function Asesor() {
 
 /* ---------- Sugerencias con estado y "cómo se calculó" ---------- */
 
-function Sugerencias({ pc, show }: { pc: boolean; show: (m: string) => void }) {
+function RetosCard({ retos }: { retos: { id: string; name: string; end_date: string; points: number }[] }) {
+  return (
+    <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🎯 Retos en curso · {retos.length}</span><Link href="/gamificacion?t=retos" className="btn sm ghost">{retos.length ? "Ver" : "+ Nuevo reto"} ›</Link></div>
+      {retos.length === 0 && <small className="muted">Un consejo se vuelve reto cuando se puede medir desde tus gastos (Taxis máximo S/. 30 al día, 7 días sin Delivery). Se mide solo; cumplirlo da PL.</small>}
+      {retos.map((r) => <div className="row" key={r.id}><span>{r.name}<br /><small className="muted">hasta {fechaCorta(r.end_date)}</small></span><span className="chip c-teal">+{r.points} PL</span></div>)}
+    </div>
+  );
+}
+
+function Sugerencias({ pc, show, retos }: { pc: boolean; show: (m: string) => void; retos: { id: string; name: string; end_date: string; points: number }[] }) {
   const q = useQuery(() => apiReportes.sugerencias(), []);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (q.error) return <ErrorCard msg={q.error} retry={q.refetch} />;
@@ -66,26 +76,29 @@ function Sugerencias({ pc, show }: { pc: boolean; show: (m: string) => void }) {
       {open[s.id] && <div className="rp-calc">{s.how_calculated}</div>}
       {(s.status === "nueva" || s.status === "vista") && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-          {s.rule_key.startsWith("sin_presupuesto") || s.rule_key.startsWith("categoria_roja") ? <Link href="/presupuestos" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>Ir a Presupuestos</Link> : s.rule_key.startsWith("meta") ? <Link href="/mas#metas" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>Ver la meta</Link> : <button className="btn sm" onClick={() => void marcar(s, "aplicada", "Marcada como aplicada.")}>Lo aplico</button>}
-          <button className="btn sm ghost" onClick={() => void marcar(s, "descartada", "Descartada. No te la vuelvo a mostrar este mes.")}>Descartar</button>
+          {s.rule_key.startsWith("sin_presupuesto") || s.rule_key.startsWith("categoria_roja") || s.rule_key.startsWith("repaso") || s.rule_key.startsWith("estacional") ? <Link href="/presupuestos" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>{s.rule_key.startsWith("repaso") || s.rule_key.startsWith("estacional") ? "Aplicar en Presupuestos" : "Ir a Presupuestos"}</Link>
+            : s.rule_key.startsWith("meta") ? <Link href="/metas" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>Ver la meta</Link>
+            : s.rule_key === "ingreso_extra" || s.rule_key === "sueldo_llego" ? <Link href="/asesor?t=alcanza" className="btn sm" onClick={() => void marcar(s, "vista", "")}>🧮 ¿Me alcanza…?</Link>
+            : s.rule_key.startsWith("sobrante") ? <button className="btn sm" onClick={() => void marcar(s, "aplicada", "Anotado. Cuando registres la transferencia queda confirmada; si no la veo en 2 días te lo recuerdo.")}>Sí, lo paso</button>
+            : <button className="btn sm" onClick={() => void marcar(s, "aplicada", "Marcada como aplicada.")}>Lo aplico</button>}
+          <button className="btn sm ghost" onClick={() => void marcar(s, "descartada", "Descartada. No te la vuelvo a mostrar este mes.")}>{s.rule_key === "ingreso_extra" || s.rule_key === "sueldo_llego" ? "Seguir el plan" : "Descartar"}</button>
         </div>
       )}
     </div>
   );
-  if (!items.length) return <Empty emoji="🌱" title="Sin sugerencias por ahora" example="Aparecen cuando una categoría se pone en rojo, la hormiga sube, falta un tope o una meta va atrasada. Se calculan con tus números, no con promedios." action={<Link href="/presupuestos" className="btn sm">Poner topes</Link>} />;
+  if (!items.length) return <div style={{ display: "grid", gap: 10 }}><Empty emoji="🌱" title="Todo al día" example="Las sugerencias aparecen cuando una categoría se pone en rojo, la hormiga sube, falta un tope, una meta va atrasada, llega un ingreso extra o toca el repaso del mes. Se calculan con tus números, no con promedios." action={<Link href="/presupuestos" className="btn sm">Poner topes</Link>} /><RetosCard retos={retos} /></div>;
   return (
-    <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc && cerradas.length ? "1.2fr 1fr" : "1fr", alignItems: "start" }}>
+    <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc ? "1.2fr 1fr" : "1fr", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
-        <div className="lbl">Para revisar · {nuevas.length}</div>
+        <div className="lbl">Nuevas · {nuevas.length}</div>
         {nuevas.length === 0 && <small className="muted">Todo revisado. Las nuevas aparecen cuando cambien tus números.</small>}
         {nuevas.map((s) => <Card key={s.id} s={s} />)}
       </div>
-      {cerradas.length > 0 && (
-        <div style={{ display: "grid", gap: 10 }}>
-          <div className="lbl">Cerradas</div>
-          {cerradas.map((s) => <Card key={s.id} s={s} />)}
-        </div>
-      )}
+      <div style={{ display: "grid", gap: 10 }}>
+        <div className="lbl">En curso</div>
+        <RetosCard retos={retos} />
+        {cerradas.length > 0 && <><div className="lbl">Cerradas</div>{cerradas.map((s) => <Card key={s.id} s={s} />)}</>}
+      </div>
     </div>
   );
 }
@@ -185,6 +198,8 @@ function Resultado({ sim, text, busy, esperada, onEsperar, coolingHours }: { sim
   const neg = (v: number) => ({ color: v < 0 ? "var(--bad)" : "var(--fg)" });
   const chipOf: Record<string, string> = { rojo: "c-bad", ajustado: "c-warn", ok: "c-ok", "0 impacto": "c-ok" };
   const [decidir, setDecidir] = useState(false);
+  const [re, setRe] = useState<Reacomodo | null>(null);
+  const comprarIgual = async () => { setDecidir(true); try { setRe(await apiReportes.reacomodar(sim)); } catch { setRe(null); } };
   return (
     <>
       <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
@@ -211,19 +226,29 @@ function Resultado({ sim, text, busy, esperada, onEsperar, coolingHours }: { sim
           <p className="hint" style={{ margin: "2px 0 8px", fontSize: 13, color: "var(--fg)" }}>¿Esperamos {coolingHours} horas? Te lo recordamos con esto mismo actualizado. Buena parte de las compras impulsivas no sobreviven dos días.</p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button className="btn sm" onClick={onEsperar} disabled={busy}>Esperar {coolingHours} h</button>
-            <button className="btn sm ghost" onClick={() => setDecidir(true)}>Decidir ahora</button>
+            <button className="btn sm ghost" onClick={comprarIgual}>Comprar igual y reacomodar</button>
           </div>
         </div>
       )}
       {esperada && <div className="card" style={{ borderLeft: "4px solid var(--ok)" }}><b>Queda en espera.</b> <small className="muted">En {coolingHours} h te preguntamos si la sigues queriendo, con los tres caminos recalculados.</small></div>}
-      {decidir && <div className="card"><b>Es tu decisión.</b> <small className="muted">Camino recomendado: {sim.paths.find((p) => p.recommended)?.title}. Si compras, regístralo como siempre y te ayudo a reacomodar.</small></div>}
+      {!sim.cooling && !decidir && <div className="rp-grid2"><button className="btn sm ghost" onClick={comprarIgual}>Comprar igual y reacomodar</button></div>}
+      {decidir && (
+        <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+          <div className="lbl">{re?.title ?? "Es tu decisión"}</div>
+          {re ? <>
+            {re.items.map((it) => <div className="row" key={it.text}><span>{it.emoji} {it.text}</span><Link href={it.href} className="btn sm ghost">Ir ›</Link></div>)}
+            <p className="hint">{re.note}</p>
+          </> : <small className="muted">Camino recomendado: {sim.paths.find((p) => p.recommended)?.title}. Si compras, regístralo como siempre y te ayudo a reacomodar.</small>}
+        </div>
+      )}
     </>
   );
 }
 
 /* ---------- Chat ---------- */
 
-function Chat({ pc, initial, hasLlm }: { pc: boolean; initial: AdvisorMessage[]; hasLlm: boolean }) {
+function Chat({ pc, initial, hasLlm, quota }: { pc: boolean; initial: AdvisorMessage[]; hasLlm: boolean; quota?: { used: number; limit: number | null; beta: boolean; plan: string } }) {
+  const [usadas, setUsadas] = useState(quota?.used ?? 0);
   const [msgs, setMsgs] = useState(initial);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -235,7 +260,7 @@ function Chat({ pc, initial, hasLlm }: { pc: boolean; initial: AdvisorMessage[];
     setBusy(true); setErr(null); setText("");
     const tmp: AdvisorMessage = { id: -Date.now(), role: "user", content: m, meta: null, created_at: new Date().toISOString() };
     setMsgs((x) => [...x, tmp]);
-    try { const r = await apiReportes.preguntar(m); setMsgs((x) => [...x.filter((y) => y.id !== tmp.id), r.user, r.assistant]); }
+    try { const r = await apiReportes.preguntar(m); setMsgs((x) => [...x.filter((y) => y.id !== tmp.id), r.user, r.assistant]); setUsadas((n) => n + 1); }
     catch (e) { setErr(e instanceof Error ? e.message : "No se pudo enviar"); setMsgs((x) => x.filter((y) => y.id !== tmp.id)); setText(m); }
     finally { setBusy(false); }
   }
@@ -256,6 +281,7 @@ function Chat({ pc, initial, hasLlm }: { pc: boolean; initial: AdvisorMessage[];
         <button className="btn" type="submit" disabled={busy || !text.trim()}>Enviar</button>
       </form>
       <p className="hint">Responde solo con tus datos: resumen del mes, presupuestos, metas, compromisos y tus últimos movimientos. Nunca ve los de otra persona.</p>
+      {quota && <p className="hint">{quota.beta || quota.limit === null ? `${usadas} ${usadas === 1 ? "consulta" : "consultas"} este mes · ${quota.beta ? "beta: sin límite" : "Ultra: ilimitado"}` : `Pro: te quedan ${Math.max(0, quota.limit - usadas)} de ${quota.limit} consultas este mes`}</p>}
     </div>
   );
 }

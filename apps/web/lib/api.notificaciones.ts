@@ -13,7 +13,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 const d = async <T,>(v: T, ms = 200): Promise<T> => { await new Promise((r) => setTimeout(r, ms)); return v; };
 
 // ---------- tipos ----------
-export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema";
+export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema"
+  | "sugerencias" | "por_clasificar" | "compartido" | "prestamo_cobro" | "tarjeta_corte" | "sueldo" | "decision" | "seguimiento" | "ingreso_grande";
 export type Notif = {
   id: string; kind: NotifKind; at: string; read: boolean; status: string; channel: "whatsapp" | "web";
   payload: { title: string; text: string; emoji?: string; href?: string; options?: { id: string; title: string }[]; data?: Record<string, unknown> };
@@ -21,6 +22,7 @@ export type Notif = {
 export type Prefs = {
   cierre_dia: boolean; cierre_dia_hora: number; cierre_semana: boolean; presupuesto: boolean; pago_proximo: boolean; pago_atrasado: boolean;
   meta_aporte: boolean; reporte_mensual: boolean; regla_48h: boolean; regla_48h_pct: number; gamificacion: boolean;
+  sugerencias: boolean; ingreso_grande: boolean; compartidos: boolean; prestamos: boolean; tarjeta_corte: boolean; sueldo: boolean; por_clasificar: boolean;
 };
 export type PrefLabel = { key: keyof Prefs; label: string; detail: string };
 export type Perfil = { id: string; name: string; phone: string; email: string | null; contact_phone: string | null; timezone: string; currency: string; income_variable: boolean; monthly_income_cents: number | null; day_close_hour: number; font_size: "normal" | "grande"; created_at: string };
@@ -37,10 +39,14 @@ export type PlanView = {
 export type Config = { user: Perfil; settings: { modules_off: string[]; streak_record: number; plan: PlanKey; plan_trial_until: string | null }; modules: Modules; plan: PlanView };
 export type League = { key: string; name: string; emoji: string; min: number; max: number | null };
 export type Challenge = { id: string; name: string; kind: "sin_categoria" | "dias_verdes" | "tope_diario"; category_id: string | null; target_days: number; limit_cents: number | null; start_date: string; end_date: string; status: "en_curso" | "cumplido" | "fallido" | "abandonado"; points: number; progress: { done: number; target: number; failed: boolean; days_left: number } | null };
+export type Rachas = { months: { month: string; days: { d: string; color: "verde" | "amarillo" | "rojo" | null; reg: boolean }[] }[]; greens: number; total: number; green_pct: number; record: number; registered_days: number };
 export type Gami = {
   points: number; month_points: number; league: { league: League; next: League | null; points: number; to_next: number; pct: number }; leagues: League[];
   actions: { kind: string; label: string; points: number }[];
   streak: { current: number; record: number; record_at: string | null };
+  registro_streak: { current: number; record: number };
+  missions: { key: string; label: string; points: number; done: boolean; pending?: string }[]; weekend: boolean; weekend_multiplier: number;
+  logros: { families: { key: string; name: string; emoji: string; unit: string; value: number; levels: { name: string; emoji: string; min: number; earned: boolean }[]; earned: number; next: { name: string; emoji: string; min: number } | null }[]; earned: number; total: number; next: { family: string; name: string; emoji: string; missing: number; unit: string } | null };
   month: { month: string; day: number; days_in_month: number; green_days: number; green_pct: number; budget_ok: boolean; day_colors: ("verde" | "amarillo" | "rojo")[] };
   medals: { id: string; month: string; medal: string; name: string; emoji: string; rule: string; detail: Record<string, number | boolean> }[];
   medal_defs: Record<string, { name: string; emoji: string; rule: string }>;
@@ -55,7 +61,7 @@ const DEMO_PLANS: PlanInfo[] = [
   { key: "ultra", name: "Ultra", price_cents: 2500, price_label: "S/. 25 / mes", intro: "Todo lo incluido en Pro, más:", features: ["Asesor IA ilimitado", "Compartidos hasta 5 personas", "Bot en tu grupo de WhatsApp", "Conciliación con el estado de cuenta", "Importar historial"] },
 ];
 const DEMO_PLAN: PlanView = { plan: "pro", effective: "pro", name: "Pro", trial_until: null, trial_active: false, trial_used: false, plans: DEMO_PLANS, free_limit: 50, used_tx: 38, remaining_tx: null, features: { asesor: true, tx_ilimitadas: true, compartidos: false } };
-const DEMO_PREFS: Prefs = { cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true, meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true };
+const DEMO_PREFS: Prefs = { cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true, meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true, sugerencias: true, ingreso_grande: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true };
 const DEMO_LABELS: PrefLabel[] = [
   { key: "cierre_dia", label: "Cierre del día", detail: "Cómo cerraste el día, a la hora que elijas" }, { key: "cierre_semana", label: "Cierre de semana", detail: "Domingo 20:00" },
   { key: "presupuesto", label: "Alertas de presupuesto", detail: "Al 70 % y 90 % (60 % y 80 % si tu ingreso varía)" }, { key: "pago_proximo", label: "Pagos próximos", detail: "1 día antes, 9:00" },
@@ -73,6 +79,9 @@ const DEMO_GAMI: Gami = {
   leagues: [{ key: "aprendiz", name: "Aprendiz", emoji: "🌱", min: 0, max: 500 }, { key: "ahorrador", name: "Ahorrador", emoji: "🥉", min: 500, max: 1500 }, { key: "inversor1", name: "Inversor I", emoji: "🥈", min: 1500, max: 3500 }, { key: "inversor2", name: "Inversor II", emoji: "🥇", min: 3500, max: 7000 }, { key: "inversor3", name: "Inversor III", emoji: "💎", min: 7000, max: 12500 }, { key: "elite", name: "Élite", emoji: "⭐", min: 12500, max: 25000 }, { key: "magnate", name: "Magnate", emoji: "👑", min: 25000, max: null }],
   actions: [{ kind: "registro", label: "Registrar un gasto", points: 2 }, { kind: "dia_verde", label: "Día en verde", points: 10 }, { kind: "semana_verde", label: "Semana en verde (7 días seguidos)", points: 50 }, { kind: "presupuesto_armado", label: "Armar tu presupuesto del mes", points: 80 }, { kind: "presupuesto_cumplido", label: "Cumplir el presupuesto del mes", points: 80 }, { kind: "pago_a_tiempo", label: "Pagar un compromiso a tiempo", points: 20 }, { kind: "reto_cumplido", label: "Cumplir un reto", points: 20 }, { kind: "racha_record", label: "Nuevo récord de racha", points: 30 }, { kind: "meta_cumplida", label: "Completar una meta", points: 200 }],
   streak: { current: 6, record: 12, record_at: "2026-03-20" },
+  registro_streak: { current: 27, record: 27 },
+  missions: [{ key: "registro", label: "Registra tus gastos del día", points: 5, done: true }, { key: "dia_verde", label: "Mantente en verde", points: 10, done: false }, { key: "cero_delivery", label: "Cero delivery hoy", points: 15, done: false }], weekend: false, weekend_multiplier: 1.5,
+  logros: { families: [], earned: 0, total: 24, next: null },
   month: { month: "2026-04", day: 15, days_in_month: 30, green_days: 12, green_pct: 80, budget_ok: true, day_colors: ["verde", "verde", "amarillo", "verde", "verde", "verde", "verde", "verde", "verde", "rojo", "verde", "verde", "amarillo", "verde", "verde"] },
   medals: [{ id: "m1", month: "2026-03-01", medal: "destacado", name: "Destacado", emoji: "🥈", rule: "60 % o más de días en verde", detail: { green_days: 20, days: 31, green_pct: 65 } }, { id: "m2", month: "2026-02-01", medal: "logrado", name: "Logrado", emoji: "🥉", rule: "40 % o más de días en verde", detail: { green_days: 13, days: 28, green_pct: 46 } }],
   medal_defs: { campeon: { name: "Campeón", emoji: "🥇", rule: "80 % o más de días en verde y presupuesto cumplido" }, destacado: { name: "Destacado", emoji: "🥈", rule: "60 % o más de días en verde" }, logrado: { name: "Logrado", emoji: "🥉", rule: "40 % o más de días en verde" }, resiliente: { name: "Resiliente", emoji: "🎯", rule: "Mes difícil, pero terminaste mejor de lo que empezaste" }, evolucionando: { name: "Evolucionando", emoji: "💪", rule: "Registraste todo el mes: el hábito ya está" } },
@@ -104,6 +113,7 @@ export const apiNotif = {
   deleteAccount(step: "pedir" | "confirmar", b: { code?: string; confirm?: string } = {}): Promise<{ ok: boolean; sent_to?: string; deleted?: boolean }> { return IS_DEMO ? d({ ok: true, sent_to: "WhatsApp (demo)", deleted: step === "confirmar" }) : call("POST", "/api/configuracion/borrar-cuenta", { step, ...b }); },
 
   gami(): Promise<Gami> { return IS_DEMO ? d(DEMO_GAMI, 300) : call("GET", "/api/gamificacion"); },
+  rachas(): Promise<Rachas> { return IS_DEMO ? d({ months: [], greens: 0, total: 0, green_pct: 0, record: 12, registered_days: 0 }, 200) : call("GET", "/api/gamificacion/rachas"); },
   createChallenge(b: { kind: Challenge["kind"]; category_id?: string | null; target_days?: number; limit_cents?: number | null; name?: string }): Promise<Challenge> {
     const base: Challenge = DEMO_GAMI.challenges[0]!;
     return IS_DEMO ? d<Challenge>({ ...base, id: `c${Date.now()}`, name: b.name ?? "Nuevo reto", kind: b.kind, progress: { done: 0, target: b.target_days ?? 7, failed: false, days_left: (b.target_days ?? 7) - 1 } }) : call("POST", "/api/gamificacion/retos", b);

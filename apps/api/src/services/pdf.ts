@@ -14,12 +14,14 @@ const ZEBRA = '#F4F7F6';
 const BAD = '#D9534F';
 const OK = '#2E9E6B';
 
-const S = (c: number) => formatMoney(c, { compact: true });
+const S = (c: number) => formatMoney(Math.round(c / 100) * 100, { compact: true });
 
 /** Quita emojis y símbolos que Helvetica no dibuja; conserva tildes, ñ y signos ¿¡ */
 export function limpiarTexto(s: string | null | undefined): string {
   if (!s) return '';
-  return s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+  return s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}]/gu, '')
+    .replace(/\u2212/g, '-').replace(/\u2192/g, '->').replace(/\u2194/g, '<->').replace(/[\u2713\u2714]/g, '').replace(/\u2248/g, '~')  // signos fuera de WinAnsi
+    .replace(/\s{2,}/g, ' ').trim();
 }
 
 interface Col { title: string; width: number; align?: 'left' | 'right'; key: string }
@@ -52,7 +54,7 @@ class Pdf {
     if (this.doc.y + h > this.bottom) { this.doc.addPage(); this.doc.y = 50; }
   }
   section(title: string) {
-    this.ensure(30);
+    this.ensure(90); // que el título no quede solo al pie de la página
     const d = this.doc;
     d.moveDown(0.6);
     d.save().rect(this.left, d.y, 3, 13).fill(PURPLE).restore();
@@ -90,10 +92,12 @@ class Pdf {
       if (opts.zebra !== false && i % 2 === 1) d.save().rect(this.left, y, this.right - this.left, rowH).fill(ZEBRA).restore();
       let x = this.left;
       const tone = opts.colorKey ? String(r[opts.colorKey] ?? '') : '';
+      const strong = r._strong === 1;
+      if (strong) d.save().rect(this.left, y, this.right - this.left, rowH).fill('#EEF4F2').restore();
       for (const c of cols) {
         const v = r[c.key]; const txt = typeof v === 'number' ? String(v) : limpiarTexto(v);
         const color = c.align === 'right' && tone === 'neg' ? BAD : c.align === 'right' && tone === 'pos' ? OK : INK;
-        d.fillColor(color).font(c.align === 'right' ? 'Helvetica-Bold' : 'Helvetica').fontSize(fs).text(txt, x + 4, y + 4, { width: c.width - 8, align: c.align ?? 'left', lineBreak: false, ellipsis: true });
+        d.fillColor(color).font(c.align === 'right' || strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(fs).text(txt, x + 4, y + 4, { width: c.width - 8, height: fs + 3, align: c.align ?? 'left', ellipsis: true });
         x += c.width;
       }
       d.y = y + rowH;
@@ -114,14 +118,14 @@ class Pdf {
     this.doc.moveDown(0.3);
   }
   bars(items: { label: string; value: number; pct: number; color?: string }[]) {
-    const d = this.doc; const h = 14; const lw = 150; const bw = this.right - this.left - lw - 70;
+    const d = this.doc; const h = 14; const lw = 215; const bw = this.right - this.left - lw - 76;
     for (const it of items) {
       this.ensure(h + 4);
       const y = d.y;
-      d.fillColor(INK).font('Helvetica').fontSize(8.5).text(limpiarTexto(it.label), this.left, y + 2, { width: lw - 6, lineBreak: false, ellipsis: true });
+      d.fillColor(INK).font('Helvetica').fontSize(8.5).text(limpiarTexto(it.label), this.left, y + 2, { width: lw - 6, height: 11, ellipsis: true });
       d.save().roundedRect(this.left + lw, y + 3, bw, 8, 4).fill('#EEF1F0').restore();
       d.save().roundedRect(this.left + lw, y + 3, Math.max(2, (bw * Math.min(100, it.pct)) / 100), 8, 4).fill(it.color ?? TEAL).restore();
-      d.fillColor(INK).font('Helvetica-Bold').fontSize(8.5).text(`${S(it.value)} · ${it.pct} %`, this.left + lw + bw + 4, y + 2, { width: 66, align: 'right', lineBreak: false });
+      d.fillColor(INK).font('Helvetica-Bold').fontSize(8.5).text(`${S(it.value)} · ${it.pct} %`, this.left + lw + bw + 4, y + 2, { width: 72, align: 'right', lineBreak: false });
       d.y = y + h + 2;
     }
     d.moveDown(0.3);
@@ -131,6 +135,7 @@ class Pdf {
     const range = d.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       d.switchToPage(i);
+      d.page.margins.bottom = 0; // escribir en el pie no debe abrir otra página
       d.save().rect(0, 812, 595, 30).fill('#FAFBFB').restore();
       d.fillColor(MUTED).font('Helvetica').fontSize(7.5).text('Generado por LucaBot · Datos privados: solo tú los ves. Los montos están en soles.', this.left, 820, { width: 380, lineBreak: false });
       d.fillColor(PURPLE).font('Helvetica-Bold').fontSize(7.5).text(`Página ${i - range.start + 1} de ${range.count}`, 400, 820, { width: 155, align: 'right', lineBreak: false });
@@ -193,7 +198,7 @@ export async function pdfResumenMensual(usuario: string, r: ResumenReportes, h: 
   const rowsT: Record<string, string | number>[] = [];
   for (const grp of t.groups) {
     if (!grp.total_cents) continue;
-    rowsT.push({ nombre: grp.name.toUpperCase(), total: S(grp.total_cents), pct: `${grp.pct} %`, ing: t.income_total_cents > 0 ? `${grp.pct_income} %` : '—', tone: '' });
+    rowsT.push({ nombre: grp.name.toUpperCase(), total: S(grp.total_cents), pct: `${grp.pct} %`, ing: t.income_total_cents > 0 ? `${grp.pct_income} %` : '—', tone: '', _strong: 1 });
     for (const c of (grp.children ?? []) as typeof grp[]) rowsT.push({ nombre: `    ${c.name}`, total: S(c.total_cents), pct: `${c.pct} %`, ing: t.income_total_cents > 0 ? `${c.pct_income} %` : '—', tone: '' });
   }
   if (rowsT.length) {
