@@ -22,7 +22,7 @@ import { detallePorNombre, esperaCaptura, last4Desconocido, preguntarLast4, prop
 import { emparejar } from '../services/billetera.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
-import { parseByRules, norm, isConfigPhrase } from './rules-parser.js';
+import { parseByRules, norm, isConfigPhrase, NO_GASTO_RE } from './rules-parser.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson, withCaption } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
@@ -300,7 +300,7 @@ export class Bot {
       case 'registrar': return u.items.length ? this.registerItems(ctx, u.items, source) : this.saveUnparsed(ctx);
       default:
         // frase de configuración que ningún módulo atendió: se explica, no se guarda como gasto "por confirmar"
-        if (isConfigPhrase(text)) return this.reply(ctx, { text: 'Eso parece un ajuste, no un gasto, pero no lo entendí del todo 🤔 Prueba: "compromiso alquiler 1400 el 21", "netflix subió a 35", "tope comida 500", "cierre del día a las 22" o /registro para ver más.', buttons: [{ id: 'q:registro', title: 'Cómo registrar' }, { id: 'q:menu', title: 'Menú' }] });
+        if (isConfigPhrase(text) || NO_GASTO_RE.test(norm(text).replace(/[¿?¡!]/g, '').trim())) return this.reply(ctx, { text: 'Eso parece un ajuste, no un gasto, pero no lo entendí del todo 🤔 Prueba: "compromiso alquiler 1400 el 21", "netflix subió a 35", "tope comida 500", "cierre del día a las 22" o /registro para ver más.', buttons: [{ id: 'q:registro', title: 'Cómo registrar' }, { id: 'q:menu', title: 'Menú' }] });
         return this.saveUnparsed(ctx);
     }
   }
@@ -310,6 +310,8 @@ export class Bot {
     const context = { categories: ctx.idx.all.filter((c) => c.kind === 'gasto' && !ctx.idx.isHidden(c)).map((c) => ctx.idx.label(c.id)), accounts: ctx.accounts.map((a) => a.name), today: ctx.today };
     if (this.d.gemini) {
       const g = await this.d.gemini.understand(input, context);
+      // Gemini a veces lee un ajuste con número como gasto ("cambia el corte al 25"): si la frase es de ajuste, no se anota
+      if (g && g.intent === 'registrar' && NO_GASTO_RE.test(norm(input.text ?? ''))) return { ...g, intent: 'otro', items: [] };
       if (g) return g;
     }
     if (input.text) return parseByRules(input.text, ctx.accounts.map((a) => a.name), ctx.accounts.filter((a) => a.type === 'credito' && a.is_active).map((a) => a.name));
@@ -600,6 +602,7 @@ export class Bot {
       const notice = await this.cardPaymentNotice(ctx, row.to_account_id, row).catch(() => null);
       if (notice) { extra.push(...notice.lines); cardButton = notice.button; }
     }
+    if (tx.type === 'gasto' && (p.installments_total ?? 0) > 1) extra.push(`🗓️ En ${p.installments_total} cuotas de ${F.S(Math.round(p.amount_home_cents / p.installments_total!))} al mes.`);
     if (tx.currency === 'USD' && row.fx_rate) extra.push(`Tasa usada: ${Number(row.fx_rate).toFixed(2)} (referencial). Si te cobraron otra, toca "Otra tasa".`);
     const text = prefix ? F.registeredText(tx, p.label, F.hoyLine(s), extra).replace(/^✅ /, prefix) : F.registeredText(tx, p.label, F.hoyLine(s), extra);
     if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
@@ -715,7 +718,7 @@ export class Bot {
   /** Texto que es solo una categoría ("antojos", "ponlo en antojos", "era comida"): la aplica al último gasto por clasificar */
   private async categoryByText(ctx: Ctx, text: string): Promise<boolean> {
     const t = norm(text);
-    if (t.length > 60 || /\d/.test(t) || t.startsWith('/')) return false;
+    if (t.length > 60 || /\d/.test(t) || t.startsWith('/') || /^(cuanto|cuando|cual|que|como|donde|por que|en que|quien)\b|\?\s*$/.test(t)) return false;
     const last = await lastWhatsappTx(this.d.db, ctx.user.id, 6);
     if (!last || last.type !== 'gasto' || last.status !== 'por_clasificar') return false;
     const cats = ctx.idx.all.filter((c) => c.kind === 'gasto');
@@ -746,6 +749,7 @@ export class Bot {
       db: this.d.db,
       now: () => this.now(),
       reply: (ctx, msg) => this.reply(ctx, msg),
+      command: async (ctx, cmd) => { const u = parseByRules(cmd); await this.act(ctx as Ctx, u, cmd, 'whatsapp_texto'); },
       webUrl: () => this.d.env.WEB_URL.replace(/\/$/, ''),
       loginLink: async (userId, next) => {
         const token = await createLoginToken(this.d.db, userId, 60 * 24);
@@ -949,8 +953,10 @@ export class Bot {
   private async correct(ctx: Ctx, c: NonNullable<Understanding['correction']>): Promise<void> {
     const db = this.d.db;
     const target = c.target ? await lastWhatsappTx(db, ctx.user.id, 24, c.target) : null;
-    const row = target ?? (await lastWhatsappTx(db, ctx.user.id, 2));
-    if (!row) return this.reply(ctx, { text: c.target ? `No encuentro un movimiento reciente de "${c.target}".` : 'No encuentro un movimiento reciente (últimas 2 horas) para corregir. Puedes editarlo en la web con /web.' });
+    // si nombró un movimiento y no existe, no se toca otro: antes "cambia el uber a 20" sin uber cambiaba el último
+    const nombrado = !!c.target && !/^(ultimo|gasto|monto|eso|precio|total|valor|importe)$/.test(norm(c.target));
+    const row = target ?? (nombrado ? null : await lastWhatsappTx(db, ctx.user.id, 2));
+    if (!row) return this.reply(ctx, { text: c.target ? `No encuentro un movimiento reciente de "${c.target}". Mira los últimos con /movimientos.` : 'No encuentro un movimiento reciente (últimas 2 horas) para corregir. Puedes editarlo en la web con /web.' });
     let updated: TxRow | null = null;
     let what = '';
     if (c.field === 'amount') {
@@ -966,6 +972,7 @@ export class Bot {
       what = `quedó con fecha ${F.capital(day === addDays(ctx.today, -1) ? 'ayer' : day)}`;
     } else if (c.field === 'category') {
       const cat = ctx.idx.byName(c.value, row.type === 'ingreso' ? 'ingreso' : 'gasto') ?? categorize({ type: row.type, amount: null, currency: 'PEN', merchant: c.value }, ctx.idx, ctx.rules).category;
+      if (row.type === 'ingreso' && !ctx.idx.byName(c.value, 'ingreso')) return this.reply(ctx, { text: `Lo último que anotaste es un ingreso (${row.merchant ?? 'Ingreso'} ${F.S(row.amount_home_cents)}). Si era un gasto, escribe *deshacer* y anótalo de nuevo, por ejemplo "${c.value} ${Math.round(row.amount_home_cents / 100)}".` });
       if (!cat) return this.reply(ctx, { text: `No encontré la categoría "${c.value}". Elígela de la lista.`, list: this.categoryList(ctx, row, 0) });
       if (row.type === 'gasto') return this.applyCategory(ctx, row, cat.id);
       updated = await updateTx(db, ctx.user.id, row.id, { category_id: cat.id });
@@ -1105,6 +1112,9 @@ export class Bot {
       }
       case 'compromisos': {
         const items = await upcomingCommitments(db, ctx.user, 30, now);
+        // la tarjeta por pagar también es un pago que viene, aunque no la hayan creado como compromiso
+        for (const c of await cardsView(db, ctx.user, now)) if ((c.closed?.pending_cents ?? 0) > 0 && !items.some((i) => (i as { account_id?: string | null }).account_id === c.account.id && i.amount_cents > 0)) items.push({ name: `Pago ${c.account.name}`, emoji: '💳', amount_cents: c.closed!.pending_cents, next_due: c.closed!.pay_date, paid: false } as unknown as (typeof items)[number]);
+        items.sort((a, b) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0));
         return this.reply(ctx, { text: F.compromisosText(items, items.length), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }] });
       }
     }
@@ -1132,6 +1142,8 @@ export class Bot {
     const text = ctx.msg.text?.trim();
     if (!text || ctx.msg.kind === 'interactive') return this.reply(ctx, { text: `${prefix} Escríbeme el gasto así: "café 12 con yape", o /menu para ver opciones.` });
     const hasAmount = /\d/.test(text);
+    // una pregunta no es un gasto mal escrito: se dice qué sí puede contestar
+    if (!hasAmount && /^(que|cual|cuales|cuanto|cuanta|cuando|como|donde|por que|quien|en que|puedo|estoy|dime|dame)\b|\?\s*$/.test(norm(text).replace(/[¿¡]/g, ''))) return this.reply(ctx, { text: `${prefix} Puedo contestarte cosas como:\n· "cuánto gasté en comida la semana pasada"\n· "cuánto me queda" · "en qué se me va la plata"\n· "qué me toca pagar" · "cuánto debo en la black"\n· "¿me alcanza una tele de 2000?"`, buttons: [{ id: 'q:mes', title: 'Ver mes' }, { id: 'q:menu', title: 'Menú' }] });
     if (!hasAmount) {
       return this.reply(ctx, { text: `${prefix} No vi ningún monto en "${text.slice(0, 60)}". Si fue un gasto, escríbelo con el monto: "${text.split(/\s+/).slice(0, 3).join(' ').toLowerCase()} 12". Si querías otra cosa, /menu.`, buttons: [{ id: 'q:menu', title: 'Menú' }, { id: 'q:ayuda', title: 'Ayuda' }] });
     }

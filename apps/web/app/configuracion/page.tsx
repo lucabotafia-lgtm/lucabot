@@ -124,7 +124,7 @@ function MonedaCampo({ user, currencies, onSaved, show }: { user: Perfil; curren
       </select>
       <small className="muted">{user.currency_locked ? "Ya tienes movimientos o saldos anotados, así que queda fija: cambiarla no convertiría lo que ya registraste." : "Elígela antes de anotar tu primer movimiento."}</small>
       {user.currency !== "USD" && <>
-        <label className="lbl" htmlFor="cf-fx" style={{ display: "block", marginTop: 10 }}>1 dólar equivale a ({c?.symbol ?? "S/."})</label>
+        <label className="lbl" htmlFor="cf-fx" style={{ display: "block", marginTop: 10 }}>1 dólar equivale a ({(c?.symbol ?? "S/.").trim()})</label>
         <div style={{ display: "flex", gap: 8 }}><input id="cf-fx" className="field" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} /><button className="btn ghost" disabled={busy || !(n > 0) || n === user.fx_usd} onClick={() => void run({ fx_usd: n })}>Guardar</button></div>
         <small className="muted">Se usa para tus cuentas, gastos e inversiones en dólares. Es de referencia: actualízalo cuando cambie.</small>
       </>}

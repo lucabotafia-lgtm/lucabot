@@ -140,7 +140,7 @@ function Bienvenida() {
   const [monedas, setMonedas] = useState<Moneda[]>([]);
   const [locked, setLocked] = useState(true);
   useEffect(() => { apiNotif.config().then((c) => { setMonedas(c.currencies ?? []); setLocked(!!c.user.currency_locked); }).catch(() => undefined); }, []);
-  const cambiarMoneda = async (code: string) => { try { await apiNotif.patchConfig({ currency: code }); const m = monedas.find((x) => x.code === code); if (m) fijarMoneda(m); } catch (e) { show((e as Error).message); } };
+  const cambiarMoneda = async (code: string) => { try { await apiNotif.patchConfig({ currency: code }); const m = monedas.find((x) => x.code === code); if (m) fijarMoneda(m); setSt(await apiOnboarding.state()); setPerfil(null); setSel([]); } catch (e) { show((e as Error).message); } };
   const siguiente = () => { if (puede()) setI((p) => Math.min(pasos.length - 1, p + 1)); };
   const atras = () => setI((p) => Math.max(0, p - 1));
 
@@ -257,7 +257,7 @@ function Bienvenida() {
             <div className="card" style={{ marginTop: 8 }}>
               <input className="field" value={otraNombre} onChange={(e) => setOtraNombre(e.target.value)} placeholder="Nombre (ej. Crédito BBVA Black)" autoFocus />
               <select className="field" style={{ marginTop: 8 }} value={otraTipo} onChange={(e) => setOtraTipo(e.target.value as CatalogItem["type"])}>
-                <option value="billetera">Billetera (Yape, Plin, Tunki)</option>
+                <option value="billetera">Billetera digital{mon.code === "PEN" ? " (Yape, Plin, Tunki)" : ""}</option>
                 <option value="debito">Débito</option>
                 <option value="efectivo">Efectivo</option>
                 <option value="ahorro">Ahorro (para guardar)</option>
@@ -404,7 +404,7 @@ function Bienvenida() {
               <p className="hint">Entraste con tu usuario de WhatsApp, así que no vemos tu número. Con él también podemos recuperar tu cuenta.</p>
             </>
           )}
-          <p className="hint">Por ahora queda guardado sin confirmar; pronto te mandaremos un código para confirmarlo. No lo usamos para publicidad.</p>
+          <p className="hint">Se guarda solo para reconocerte si cambias de número. No te mandamos correos ni publicidad.</p>
         </>
       )}
 
@@ -431,7 +431,7 @@ function Bienvenida() {
           )}
           {reabrir
             ? <p className="sub" style={{ marginTop: 12 }}>{reabrir === "presupuesto" ? "Te aviso cuando te acerques a cada tope. Cámbialos cuando quieras en Presupuestos." : "Tu aporte mensual se descuenta de tu Libre para gastar."}</p>
-            : <p className="sub" style={{ marginTop: 12 }}>Te mandé este resumen por WhatsApp. Desde ahora escríbele tus gastos a LucaBot: <b>"café 12 con yape"</b>.</p>}
+            : <p className="sub" style={{ marginTop: 12 }}>Te mandé este resumen por WhatsApp. Desde ahora escríbele tus gastos a LucaBot: <b>{mon.code === "PEN" ? '"café 12 con yape"' : '"café 45 en efectivo"'}</b>.</p>}
           {!reabrir && <a className="btn block" href={`https://wa.me/${process.env.NEXT_PUBLIC_WA_NUMBER ?? "15556595265"}?text=hola`}>💬 Seguir en WhatsApp</a>}
           {reabrir === "presupuesto" && <button className="btn block" onClick={() => router.replace("/presupuestos")}>🎯 Ver mis presupuestos</button>}
           <button className={`btn block ${reabrir !== "meta" ? "ghost" : ""}`} style={{ marginTop: 8 }} onClick={() => router.replace("/")}>💻 Ver mi Home</button>

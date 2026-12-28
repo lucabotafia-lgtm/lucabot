@@ -112,7 +112,7 @@ export async function register(app: FastifyInstance): Promise<void> {
   app.get('/api/configuracion', { preHandler: authed }, async (req) => {
     const u = currentUser(req);
     const s = await getUserSettings(app.db, u.id);
-    return { user: { ...perfilView(u, s), currency_locked: await hasMoneyData(app.db, u.id) }, currencies: CURRENCIES.map(({ words: _w, ...c }) => c), settings: s, modules: modulesView(s.modules_off), plan: await planView(u, s) };
+    return { user: { ...perfilView(u, s), currency_locked: await hasMoneyData(app.db, u.id) }, currencies: CURRENCIES.map(({ words: _w, ...c }) => ({ ...c, symbol: c.code === 'PEN' ? 'S/.\u00a0' : c.symbol })), settings: s, modules: modulesView(s.modules_off), plan: await planView(u, s) };
   });
   app.patch('/api/configuracion', { preHandler: authed }, async (req) => {
     const u = currentUser(req);

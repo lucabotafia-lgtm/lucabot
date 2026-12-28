@@ -52,7 +52,7 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
     <div ref={ref}>
       <svg viewBox={`0 0 ${w} ${h}`} style={{ display: "block", width: "100%", height: "auto" }} role="img" aria-label={`Libre que te queda: hoy ${soles(libre)}`}>
         <path d={`M${X(0)},${Y(top)} L${X(days)},${Y(0)}`} stroke="var(--line)" strokeWidth="2" strokeDasharray="4 3" fill="none" />
-        <text x="0" y={Y(top) + 4} fontSize="11" fill="var(--muted)">{num(top)}</text>
+        <text x="0" y={Y(top) + 4} fontSize="11" fill="var(--muted)">{top >= 100 ? num(top) : ""}</text>
         <text x="0" y={Y(0) + 2} fontSize="11" fill="var(--muted)">0</text>
         <line x1={X(today)} x2={X(today)} y1="2" y2={h} stroke="var(--muted)" strokeWidth="1" strokeDasharray="2 2" />
         <path d={path(curve)} stroke="var(--teal)" strokeWidth="2.5" fill="none" strokeLinecap="round"
@@ -63,7 +63,7 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
           return p ? <circle key={d} cx={X(d)} cy={Y(p.libre_cents)} r="3.5" fill="var(--bad)" /> : null;
         })}
         {todayPt && <circle cx={X(todayPt.day)} cy={Y(todayPt.libre_cents)} r="4.5" fill="var(--teal)" stroke="var(--panel)" strokeWidth="2" />}
-        {todayPt && <text x={Math.min(X(todayPt.day) + 6, w - 90)} y={Math.max(12, Y(todayPt.libre_cents) - 9)} fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(libre)}</text>}
+        {todayPt && <text x={X(todayPt.day) > w * 0.6 ? w - 2 : X(todayPt.day) + 6} textAnchor={X(todayPt.day) > w * 0.6 ? "end" : "start"} y={Math.max(12, Y(todayPt.libre_cents) - 9)} fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(Math.round(libre / 100) * 100)}</text>}
         <text x={X(0)} y={h} fontSize="11" fill="var(--muted)">1</text>
         <text x={X(days)} y={h} textAnchor="end" fontSize="11" fill="var(--muted)">{days}</text>
       </svg>

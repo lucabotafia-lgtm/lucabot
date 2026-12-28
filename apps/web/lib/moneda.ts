@@ -18,6 +18,7 @@ export const symDe = (cur: string | null | undefined): string => (!cur || cur ==
 /** Guarda la moneda y dice si cambió (para volver a dibujar) */
 export function fijarMoneda(m: Moneda): boolean {
   const cambio = m.code !== actual.code || m.fx_usd !== actual.fx_usd;
+  m = { ...m, symbol: m.symbol.replace(/\u00a0/g, "") };
   actual = m;
   try { if (m.code === "PEN" && m.fx_usd === PEN.fx_usd) localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* sin storage */ }
   if (cambio && typeof window !== "undefined") window.dispatchEvent(new Event("lb:moneda-lista"));

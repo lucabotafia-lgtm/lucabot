@@ -2,7 +2,7 @@
 // nombre → ingreso fijo/variable → monto del ingreso → cuentas (lista, varias) → saldo de cada cuenta → pagos fijos del mes → resumen con Libre para gastar.
 // Reglas: la última respuesta válida de un paso anterior manda (si en "cuentas" llega "Varía", se actualiza el ingreso y se repregunta cuentas);
 // cada paso que no sea esencial acepta "después"; nada se pierde.
-import {
+import { home,
   type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser, findUserById,
   parseAmount, toCents, formatMoney, monthSummary, createLoginToken
 } from '@lucabot/core';
@@ -64,10 +64,17 @@ export const BANKS: BankDef[] = [
   { key: 'efectivo', re: /\befectivo\b|\bcash\b/, make: () => ({ name: 'Efectivo', bank: 'Efectivo', type: 'efectivo', kind: 'gastar' }) },
   { key: 'ahorro', re: /\bahorro(s)?\b/, make: () => ({ name: 'Ahorro', bank: 'Otro', type: 'ahorro', kind: 'guardar' }) }
 ];
-export const bankByKey = (k: string) => BANKS.find((b) => b.key === k) ?? null;
+/** Fuera del Perú no hay catálogo de bancos: se ofrecen cuentas genéricas y la persona les pone nombre (28/12/2026) */
+export const GENERICAS: BankDef[] = [
+  { key: 'g-debito', re: /\bdebito\b|\bbanco\b|\bcuenta\b/, make: () => ({ name: 'Tarjeta de débito', bank: 'Otro', type: 'debito', kind: 'gastar' }) },
+  { key: 'g-billetera', re: /\bbilletera\b|\bwallet\b/, make: () => ({ name: 'Billetera digital', bank: 'Otro', type: 'billetera', kind: 'gastar' }) },
+  BANKS.find((b) => b.key === 'efectivo')!, BANKS.find((b) => b.key === 'ahorro')!
+];
+export const bancos = (): BankDef[] => (home().code === 'PEN' ? BANKS : GENERICAS);
+export const bankByKey = (k: string) => BANKS.find((b) => b.key === k) ?? GENERICAS.find((b) => b.key === k) ?? null;
 export function banksInText(text: string): BankDef[] {
   const t = norm(text);
-  return BANKS.filter((b) => b.re.test(t));
+  return bancos().filter((b) => b.re.test(t));
 }
 
 const INGRESO_BTNS = [{ id: 'ob:ingreso:fijo', title: 'Fijo' }, { id: 'ob:ingreso:varia', title: 'Varía' }];
@@ -87,8 +94,8 @@ export function montoMessage(variable: boolean, prefix?: string): OutMessage {
 
 /** Lista de cuentas: las que faltan por elegir + "Listo". Se repite hasta que diga Listo. */
 export function cuentasMessage(picked: string[] = [], prefix?: string, extra: string[] = []): OutMessage {
-  const rows: ListRow[] = BANKS.filter((b) => !picked.includes(b.key)).map((b) => ({ id: `ob:cuentas:${b.key}`, title: b.make().name, description: b.key === 'ahorro' ? 'Cuenta para guardar (no cuenta como Disponible)' : undefined }));
-  rows.push({ id: 'ob:cuentas:otra', title: '➕ Otra (escribir)', description: 'Banco de la Nación, Mibanco, cajas, otra billetera' });
+  const rows: ListRow[] = bancos().filter((b) => !picked.includes(b.key)).map((b) => ({ id: `ob:cuentas:${b.key}`, title: b.make().name, description: b.key === 'ahorro' ? 'Cuenta para guardar (no cuenta como Disponible)' : undefined }));
+  rows.push({ id: 'ob:cuentas:otra', title: '➕ Otra (escribir)', description: home().code === 'PEN' ? 'Banco de la Nación, Mibanco, cajas, otra billetera' : 'El nombre de tu banco o billetera' });
   const has = picked.length + extra.length > 0;
   if (has) rows.push({ id: 'ob:cuentas:listo', title: '✅ Listo, ya están todas' });
   const names = [...picked.map((k) => bankByKey(k)?.make().name).filter(Boolean), ...extra];
@@ -379,7 +386,7 @@ export async function setBalanceByText(db: Db, user: UserRow, accounts: Account[
 /** /cuentas: lista las cuentas con saldo y ofrece agregar las que faltan */
 export function cuentasListMessage(accounts: Account[]): OutMessage {
   const have = new Set(accounts.map((x) => norm(x.name)));
-  const rows: ListRow[] = BANKS.filter((b) => !have.has(norm(b.make().name))).map((b) => ({ id: `acc:add:${b.key}`, title: `+ ${b.make().name}` }));
+  const rows: ListRow[] = bancos().filter((b) => !have.has(norm(b.make().name))).map((b) => ({ id: `acc:add:${b.key}`, title: `+ ${b.make().name}` }));
   const lines = accounts.length ? accounts.map((x) => `· ${x.name}: ${S(x.balance_cents)}${x.linked_to ? ` (mismo saldo que ${accounts.find((m) => m.id === x.linked_to)?.name ?? 'su cuenta madre'})` : ''}`) : ['Aún no tienes cuentas.'];
   const text = [`🏦 *Tus cuentas*`, ...lines, '', 'Para corregir un saldo: "saldo yape 350". Para agregar una, elige de la lista.'].join('\n');
   return rows.length ? { text, list: { button: 'Agregar cuenta', rows: rows.slice(0, 10) } } : { text };

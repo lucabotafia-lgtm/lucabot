@@ -22,6 +22,10 @@ export const PERFILES: PerfilDef[] = [
   { key: 'profesional', emoji: '💼', label: 'Profesional', hint: 'BCP, Yape y BBVA; sin educación', cuentas: ['bcp', 'yape', 'bbva'], oculta: ['Educación'] },
   { key: 'cero', emoji: '⏭️', label: 'Empezar desde cero', hint: 'Sin preselección, tú eliges todo', cuentas: [], oculta: [] }
 ];
+const HINT_GEN: Record<string, string> = { estudiante: 'Débito y efectivo; sin vivienda ni cuotas', familia: 'Débito, ahorro y efectivo; todas las categorías', profesional: 'Débito, billetera y efectivo; sin educación' };
+const CUENTAS_GEN: Record<string, string[]> = { estudiante: ['g-debito', 'efectivo'], familia: ['g-debito', 'ahorro', 'efectivo'], profesional: ['g-debito', 'g-billetera', 'efectivo'] };
+/** Los perfiles preseleccionan bancos del Perú; con otra moneda, cuentas genéricas */
+export const perfilesPara = (currency: string): PerfilDef[] => (currency === 'PEN' ? PERFILES : PERFILES.map((p) => ({ ...p, hint: HINT_GEN[p.key] ?? p.hint, cuentas: CUENTAS_GEN[p.key] ?? p.cuentas })));
 export const perfilByKey = (k: string | null | undefined): PerfilDef | null => PERFILES.find((p) => p.key === k) ?? null;
 
 /** Pesos por perfil (relativos dentro de cada bloque). Comida es la mayor necesidad variable y Transporte la segunda. */

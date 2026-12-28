@@ -1,10 +1,10 @@
 // Ronda 3 · Bienvenida web: GET /api/onboarding (estado y catálogo) · POST /api/onboarding (guarda todo, cierra el registro y avisa por WhatsApp)
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { setCuentasModo, listAccounts, createAccount, updateAccount, createCommitment, listCommitments, updateUser, findUserById, monthSummary, formatMoney, toUser, listCategories, getOnboardingExtras, setOnboardingExtras, budgetTotalForMonth, todayYmd, PERFILES, METAS, listGoals } from '@lucabot/core';
+import { setCuentasModo, listAccounts, createAccount, updateAccount, createCommitment, listCommitments, updateUser, findUserById, monthSummary, formatMoney, toUser, listCategories, getOnboardingExtras, setOnboardingExtras, budgetTotalForMonth, todayYmd, perfilesPara, METAS, listGoals } from '@lucabot/core';
 import { badRequest } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
-import { BANKS, ONBOARDING_KIND, pendingOnboarding } from '../bot/onboarding.js';
+import { bancos, bankByKey, ONBOARDING_KIND, pendingOnboarding } from '../bot/onboarding.js';
 import { deletePendingAction } from '@lucabot/core';
 import { norm } from '../bot/rules-parser.js';
 import { perfilSchema, presupuestoItemSchema, metaSchema, phoneIsDigits, guardarPerfil, guardarPresupuesto, crearMetaPrincipal } from '../modules/onboarding.js';
@@ -49,9 +49,9 @@ export async function onboardingRoutes(app: FastifyInstance) {
       user: { ...toUser(u), monthly_income_cents: u.monthly_income_cents, pay_day: u.pay_day, email: u.email, onboarded_at: u.onboarded_at, profile: extras.profile, contact_phone: extras.contact_phone },
       pending: !!pending || (!u.onboarded_at && accounts.length === 0),
       accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, kind: a.kind, balance_cents: a.balance_cents })),
-      catalog: BANKS.map((b) => ({ key: b.key, ...b.make() })),
+      catalog: bancos().map((b) => ({ key: b.key, ...b.make() })),
       // Ronda final: perfiles, tipos de meta, categorías de gasto visibles (para la propuesta 50/30/20) y si pide celular
-      perfiles: PERFILES, metas: METAS,
+      perfiles: perfilesPara(u.currency), metas: METAS,
       categories: cats.filter((c) => !c.parent_id).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, nature: c.nature, is_fixed: c.is_fixed, user_id: c.user_id, parent_id: c.parent_id })),
       ask_phone: !phoneIsDigits(u.phone),
       month, has_budget: budgetTotal > 0, has_goal: goals.length > 0
@@ -77,7 +77,7 @@ export async function onboardingRoutes(app: FastifyInstance) {
     const existing = await listAccounts(app.db, u.id);
     let order = existing.length;
     for (const a of d.accounts) {
-      const def = a.key ? BANKS.find((b) => b.key === a.key)?.make() : null;
+      const def = a.key ? bankByKey(a.key)?.make() : null;
       const nm = def?.name ?? a.name;
       if (!nm) continue;
       const type = def?.type ?? a.type ?? 'debito';

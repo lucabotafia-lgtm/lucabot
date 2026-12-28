@@ -140,7 +140,7 @@ export function presupuestoText(s: MonthSummary, incomeVariable: boolean, regla:
   if (!b.items.length) return '🎯 Aún no tienes topes. Escríbeme *"armar presupuesto"* y te propongo uno con la regla 50/30/20, o ponlos en la web (Presupuestos).';
   const emo = (i: BudgetItem) => (i.color === 'rojo' ? '🔴' : i.color === 'amarillo' ? '🟡' : '🟢');
   const lines = [`🎯 *Presupuesto · ${capital(monthLabel(s.info.month))}* · ${b.pct} % usado (${S(b.used_cents)} de ${S(b.total_cents)})`];
-  for (const i of b.items.slice(0, 12)) lines.push(`${emo(i)} ${i.category.emoji} ${i.category.name}: ${S(i.used_cents)} de ${S(i.limit_cents)} (${i.pct} %)${i.category.is_fixed ? '' : ` · ${i.message.toLowerCase()}`}`);
+  for (const i of b.items.slice(0, 12)) lines.push(`${emo(i)} ${i.category.emoji} ${i.category.name}: ${S(i.used_cents)} de ${S(i.limit_cents)} (${i.pct} %)${i.category.is_fixed ? '' : ` · ${i.message.charAt(0).toLowerCase() + i.message.slice(1)}`}`);
   if (b.items.length > 12) lines.push(`… y ${b.items.length - 12} más en la web`);
   if (regla) lines.push('', `⚖️ 50/30/20 real: ${regla.necesidad} / ${regla.gusto} / ${regla.ahorro} (necesidades / gustos / ahorro)`);
   lines.push('', 'Para mover un tope: *"tope comida 500"*.');
@@ -252,7 +252,7 @@ function todayYmdOf(r: TxRow, tz: string) {
 export function compromisosText(items: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean }[], total: number): string {
   if (!items.length) return '📅 *Compromisos* · no tienes pagos en los próximos 30 días.';
   const pend = items.filter((i) => !i.paid);
-  const lines = [`📅 *Compromisos pendientes* · ${S(pend.reduce((a, i) => a + i.amount_cents, 0))} en ${pend.length} pagos`];
+  const lines = [`📅 *Compromisos pendientes* · ${S(pend.reduce((a, i) => a + i.amount_cents, 0))} en ${pend.length} ${pend.length === 1 ? "pago" : "pagos"}`];
   for (const i of items.slice(0, 10)) lines.push(`${i.paid ? '✅' : i.emoji} ${dayLabel(i.next_due)} · ${i.name} · ${S(i.amount_cents)}${i.paid ? ' (pagado)' : ''}`);
   if (total > 10) lines.push(`… y ${total - 10} más`);
   return lines.join('\n');

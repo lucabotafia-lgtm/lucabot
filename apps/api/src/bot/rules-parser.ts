@@ -2,6 +2,17 @@
 import { parseAmount } from '@lucabot/core';
 import type { Item, QueryKind, Understanding } from './understanding.js';
 
+const UNI: Record<string, number> = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
+const NUM_RE = new RegExp(`\\b((?:(?:${Object.keys(UNI).join('|')}|mil|y)\\s+)+)(soles|sol|lucas|dolares)\\b`, 'g');
+/** "veinte soles" → "20 soles", "ciento cincuenta y dos soles" → "152 soles" (texto ya normalizado). Solo si sigue la moneda. */
+export function numerosEnLetras(t: string): string {
+  return t.replace(NUM_RE, (all, w: string, cur: string) => {
+    let total = 0, cur0 = 0;
+    for (const x of w.trim().split(' ')) { if (x === 'y') continue; if (x === 'mil') { total += (cur0 || 1) * 1000; cur0 = 0; } else cur0 += UNI[x]; }
+    total += cur0; return total > 0 ? `${total} ${cur}` : all;
+  });
+}
+
 export function norm(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -33,7 +44,7 @@ const ACCOUNT_RE = new RegExp(`\\b(?:con|en|desde|por|de)\\s+(?:la\\s+|el\\s+|mi
 const DATE_RE = /\b(ayer|anteayer|antier|hoy|hace \d+ dias?|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/;
 const AMOUNT_RE = /(?:s\/\.?\s*|us\$\s*|\$\s*)?([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:soles|sol|lucas|pe|dolares|usd))?/;
 const USD_RE = /(\$\s*\d|\d\s*(?:dolares|usd|d[oó]lar)\b|\busd\b|\bdolares\b)/;
-const FILLER = new Set(['gaste', 'pague', 'compre', 'me', 'gasto', 'gastos', 'pago', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'en', 'de', 'del', 'por', 'para', 'a', 'al', 'soles', 'sol', 'lucas', 'pe', 's/', 'fue', 'fueron', 'hoy', 'con', 'y', 'tambien', 'mas', 'otro', 'otra', 'registra', 'anota', 'apunta', 'agrega', 'como', 'casi', 'mi', 'mis', 'tu', 'su', 'le', 'les', 'yapee', 'plinee', 'saque', 'retire', 'dolares', 'usd']);
+const FILLER = new Set(['gaste', 'pague', 'compre', 'cobraron', 'fui', 'fuimos', 'salio', 'costo', 'me', 'gasto', 'gastos', 'pago', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'en', 'de', 'del', 'por', 'para', 'a', 'al', 'soles', 'sol', 'lucas', 'pe', 's/', 'fue', 'fueron', 'hoy', 'con', 'y', 'tambien', 'mas', 'otro', 'otra', 'registra', 'anota', 'apunta', 'agrega', 'como', 'casi', 'mi', 'mis', 'tu', 'su', 'le', 'les', 'yapee', 'plinee', 'saque', 'retire', 'dolares', 'usd']);
 
 /** Quita emojis y símbolos; deja letras, números y espacios */
 export function stripSymbols(s: string): string {
@@ -79,6 +90,8 @@ function extractAccount(s: string): { rest: string; hint: string | null } {
   let hint: string | null = null;
   let rest = s;
   if (userAccountRe) rest = rest.replace(userAccountRe, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
+  // "en la cuenta sueldo", "en mi cuenta de ahorros": la palabra que sigue a "cuenta" es la pista
+  rest = rest.replace(/\b(?:con|en|desde|de|a)\s+(?:la\s+|mi\s+)?cuenta\s+(?:de\s+)?([a-z]{3,})\b/, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
   rest = rest.replace(ACCOUNT_RE, (_m, acc: string) => { hint = hint ?? acc; return ' '; });
   // "tarjeta 50" o "yape 20" al inicio sin preposición no se toca (podría ser comercio)
   return { rest: rest.replace(/\s+/g, ' ').trim(), hint };
@@ -121,6 +134,10 @@ function expenseItem(segment: string, sharedAccount: string | null, sharedDate: 
   const inst = extractInstallments(s); s = inst.rest;
   // cantidad × precio: "2 polos a 30", "3 menus 36" → el último número es el total y el primero (≤ 10) la cantidad
   let quantity: number | null = null;
+  // quién paga la mitad no es parte del nombre
+  if (/\ba medias\b/.test(s)) s = s.replace(/\s+con\s+[a-z]+\b/, ' ');
+  s = s.replace(/\s+(?:con\s+[a-z]+\s+)?a medias\b|\s+(?:y\s+)?la mitad (?:es |la paga )?(?:de |a )?[a-z]+/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(?:me\s+)?(?:compre|compramos|gaste en|pague)\s+(?=\d)/, '');
   const qty = s.match(/^(\d{1,2})\s+([a-z][a-z ]*?)\s+(?:a\s+|de\s+)?(?:s\/\.?\s*)?(\d+(?:[.,]\d{1,2})?)(?:\s*(?:soles|sol|cada uno|c\/u))?$/);
   if (qty && Number(qty[1]) >= 1) {
     quantity = Number(qty[1]);
@@ -151,34 +168,37 @@ export function isConfigPhrase(text: string): boolean {
   return CONFIG_RE.test(norm(text).replace(/[¿?¡!]/g, '').trim());
 }
 
+/** Verbos de pedido o ajuste al inicio ("cambia", "simula", "recuérdame"…) o frases de saldo: llevan número, pero no son gasto */
+export const NO_GASTO_RE = /^(?:(?:pon(?:le|me)?|crea|crear|dame|sube|baja)\b(?!\s+(?:un\s+|el\s+)?(?:gasto|\d))|(?:cambia|cambiar|ajusta|corrige|modifica|actualiza|simula|simular|recuerdame|avisame|configura|activa|desactiva|reduce|aumenta|elimina|borra|quita|mi saldo|el saldo|saldo|meta|aporte|debo|me deben?|muestrame|dime|calcula|proyecta)\b)/;
+
 function parseByRulesInner(input: string): Understanding {
-  const text = norm(input).replace(/[¿?¡!]/g, '').replace(/\.$/, '').trim();
+  const text = numerosEnLetras(norm(input).replace(/[¿?¡!]/g, '').replace(/\.$/, '').trim());
   const u = (partial: Partial<Understanding>): Understanding => ({ intent: 'otro', items: [], source: 'reglas', ...partial });
   if (!text) return u({ intent: 'otro' });
 
   // comandos y consultas
   for (const [re, kind] of COMMANDS) if (re.test(text)) return u({ intent: 'consulta', query: { kind } });
-  if (text.startsWith('/')) return u({ intent: 'ayuda' });
+  if (text.startsWith('/') && !/^\/(borrar|eliminar|deshacer)$/.test(text)) return u({ intent: 'ayuda' });
   // frases de configuración con número: nunca son un gasto
   if (isConfigPhrase(text)) return u({ intent: 'otro' });
 
   // deshacer
-  if (/^(deshacer|deshace|undo|borra(?:r|lo)? (?:el |lo )?ultimo|elimina(?:r|lo)? (?:el |lo )?ultimo|cancela(?:r|lo)? (?:el |lo )?ultimo|borra eso|borralo|eliminalo|quitalo|cancelalo|borrar|eliminar)$/.test(text)) return u({ intent: 'deshacer' });
+  if (/^(deshacer|deshace|undo|borra(?:r|lo)? (?:el |lo )?ultimo|elimina(?:r|lo)? (?:el |lo )?ultimo|cancela(?:r|lo)? (?:el |lo )?ultimo|borra eso|no era un gasto|eso no era un gasto|no fue un gasto|borralo|eliminalo|quitalo|cancelalo|borrar|eliminar|(?:borra|elimina|quita|cancela|deshaz)(?:r|me)? (?:el |la |mi )?ultim[oa] (?:gasto|movimiento|registro|ingreso|compra|transferencia|cosa))$/.test(text.replace(/^\//, ''))) return u({ intent: 'deshacer' });
 
   // confirmar / rechazar
   if (/^(si|sii+|ok|oka|dale|confirmo|confirmar|listo|ya|yes|correcto|exacto|asi es|va|de una|si los \d+|si todos|si el mismo|es el mismo)$/.test(text)) return u({ intent: 'confirmar', confirm: 'si' });
   if (/^(no|nop|nope|cancelar|cancela|despues|luego|mas tarde|ahora no|no es|es otro)$/.test(text)) return u({ intent: 'confirmar', confirm: 'no' });
 
   // correcciones
-  let m = text.match(/^(?:no|nop)[, ]+\s*(?:eran?|fue(?:ron)?|es|son|era de|fue de)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/);
+  let m = text.match(/^(?:corrige|cambia|pon)(?:r|le|lo)?\s+(?:el\s+)?(?:ultimo|eso|monto)(?:\s+(?:gasto|movimiento))?\s+(?:a|en|por)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/) ?? text.match(/^(?:no|nop)[, ]+\s*(?:eran?|fue(?:ron)?|es|son|era de|fue de)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/);
   if (m) return u({ intent: 'corregir', correction: { field: 'amount', value: String(parseAmount(m[1]) ?? m[1]) } });
   m = text.match(/^(?:era|fue|es)\s+(?:de\s+)?(ayer|anteayer|antier|hoy|hace \d+ dias?|(?:el )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)$/);
   if (m) return u({ intent: 'corregir', correction: { field: 'date', value: m[1].replace(/^el /, '').replace('antier', 'anteayer') } });
   m = text.match(/^cambia(?:r|lo|le)?\s+(?:el|la|los|las)?\s*(.+?)\s+a\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/);
   if (m) return u({ intent: 'corregir', correction: { field: 'amount', value: String(parseAmount(m[2]) ?? m[2]), target: cleanWords(m[1]) || null } });
-  m = text.match(/^(?:era|fue|es|pon(?:lo)?|cambia(?:lo)?(?: a)?|paga(?:do)?)\s+(?:con|de|en|a)\s+(?:la\s+|el\s+|mi\s+)?([a-z ]+)$/);
+  m = text.match(/^(?:(?:no|nop)[, ]+)?(?:eso\s+)?(?:era|fue|es|pon(?:lo)?|cambia(?:lo)?(?: a)?|paga(?:do)?)\s+(?:con|de|en|a)\s+(?:la\s+|el\s+|mi\s+)?([a-z ]+)$/);
   if (m && new RegExp(`^${ACCOUNT_WORDS}$`).test(m[1].trim())) return u({ intent: 'corregir', correction: { field: 'account', value: m[1].trim() } });
-  m = text.match(/^(?:era|fue|es|ponlo en|pon en|categoria|cambia(?:lo)? a|mejor)\s+(?:de\s+|en\s+)?([a-z› >]+)$/);
+  m = text.match(/^(?:(?:no|nop)[, ]+)?(?:eso\s+)?(?:era|fue|es|ponlo en|pon en|categoria|cambia(?:lo)? a|mejor)\s+(?:de\s+|en\s+)?([a-z› >]+)$/);
   if (m && !AMOUNT_RE.test(m[1])) return u({ intent: 'corregir', correction: { field: 'category', value: m[1].trim() } });
   m = text.match(/^(?:no[, ]+)?(?:era|fue|es)\s+(?:un\s+|una\s+)?(.+?)\s+(?:de|por)\s+(?:s\/\.?\s*)?([\d.,]+)$/);
   if (m) return u({ intent: 'corregir', correction: { field: 'amount', value: String(parseAmount(m[2]) ?? m[2]), target: cleanWords(m[1]) || null } });
@@ -186,6 +206,9 @@ function parseByRulesInner(input: string): Understanding {
   // transferencia / ahorro / pago de tarjeta / cajero / yapeé a alguien
   m = text.match(/^(?:saque|retire)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?(?:\s+(?:del|en el|en|de la|de)\s+(?:cajero|atm|banco|agente)(?:\s+(?:del?\s+)?(\w+))?)?$/);
   if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: 'Retiro de cajero', to_account_hint: 'efectivo', account_hint: m[2] ?? 'debito' }] });
+  // "pasé 100 de efectivo a yape" · "transferí 300 de sueldo a bcp": las dos puntas son cuentas
+  m = text.match(/^(?:pase|transferi|movi|mande)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de|del|desde)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+)?(.+?)\s+(?:a|al|para)\s+(?:la\s+|el\s+|mi\s+)?(.+)$/);
+  if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: null, to_account_hint: m[3].trim(), account_hint: m[2].trim() }] });
   m = text.match(/^(?:le\s+)?(pase|transferi|movi|mande|guarde|ahorre|puse|deposite|meti|yapee|plinee|yapie|plinie|envie)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:a|al|para|en)\s+(.+)$/);
   if (m) {
     const verb = m[1];
@@ -210,7 +233,9 @@ function parseByRulesInner(input: string): Understanding {
   }
 
   // ingreso
-  m = text.match(/^(me pagaron|me depositaron|me devolvieron|me reembolsaron|me extornaron|me cayo|me llego|me transfirieron|cobre|recibi|ingreso de|ingreso|entro|me dieron|gane|vendi)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s*(?:de|por|del|de la|de mi)?\s*(.*)$/)
+  m = text.match(/^(me pagaron|me depositaron|me devolvieron|me reembolsaron|me extornaron|me cayo|me llego|me transfirieron|me regalaron|me mandaron|cobre|recibi|ingreso de|ingreso|entro|me dieron|gane|vendi)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s*(?:del|de la|de mi|de|por|en una|en un|en)?\b\s*(.*)$/)
+    // "vendí mi bici en 300"
+    ?? (() => { const x = text.match(/^(vendi)\s+(?:mi\s+|mis\s+|el\s+|la\s+|un\s+|una\s+)?(.+?)\s+(?:en|a|por)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/); return x ? [x[0], x[1], x[3], `venta ${x[2]}`] as unknown as RegExpMatchArray : null; })()
     ?? text.match(/^(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de\s+)?(sueldo|freelance|venta|ventas|quincena|gratificacion|grati|cts|bono|alquiler cobrado|renta)$/)
     ?? text.match(/^(sueldo|quincena|gratificacion|grati|cts|bono|freelance|venta)\s+(?:de\s+)?(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?$/);
   if (m) {
@@ -221,10 +246,17 @@ function parseByRulesInner(input: string): Understanding {
     const { rest: r2, hint } = extractAccount(rest ?? '');
     const desc = cleanWords(r2);
     // sin descripción: "me devolvieron / reembolsaron / extornaron / pagaron / depositaron N" es un reintegro, no un sueldo
-    const hintCat = desc ? (/sueldo|quincena|salario|planilla/.test(desc) ? 'Sueldo' : desc) : /devolv|reembols|extorn|pagaron|depositaron/.test(verb) ? 'Reintegros' : 'Sueldo';
+    const hintCat = desc ? (/sueldo|quincena|salario|planilla/.test(desc) ? 'Sueldo' : /devolv|reembols|extorn/.test(verb) ? 'Reintegros' : verb === 'me regalaron' ? 'Aportes de otros' : desc) : /devolv|reembols|extorn|pagaron|depositaron/.test(verb) ? 'Reintegros' : verb === 'me regalaron' ? 'Aportes de otros' : 'Sueldo';
     const name = desc ? titleCase(desc) : hintCat === 'Reintegros' ? 'Devolución' : 'Ingreso';
     return u({ intent: 'registrar', items: [{ type: 'ingreso', amount: parseAmount(amountStr), currency: 'PEN', merchant: name, category_hint: hintCat, account_hint: hint }] });
   }
+
+  // "Pablito me devolvió 20" · "mi mamá me dio 100": entra plata, no es un gasto
+  m = text.match(/^(.{2,30}?)\s+me\s+(pago|devolvio|dio|deposito|yapeo|plineo|transfirio|paso|mando|regalo|reembolso)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?(?:\s+(?:en|a|al|por|con)\s+(?:la\s+|el\s+|mi\s+)?(.+))?$/);
+  if (m) return u({ intent: 'registrar', items: [{ type: 'ingreso', amount: parseAmount(m[3]), currency: 'PEN', merchant: titleCase(m[1].replace(/^(el|la|mi)\s+/, '')), category_hint: /pago|devolvio|reembolso/.test(m[2]) ? 'Reintegros' : m[2] === 'regalo' ? 'Aportes de otros' : 'Aportes de otros', account_hint: m[4] ?? (m[2] === 'yapeo' ? 'yape' : m[2] === 'plineo' ? 'plin' : null) }] });
+
+  // ajustes o pedidos con un número que no son un gasto: mejor preguntar que anotar mal
+  if (NO_GASTO_RE.test(text)) return u({ intent: 'otro' });
 
   // gastos (uno o varios)
   const hasAmount = AMOUNT_RE.test(text);
@@ -242,6 +274,6 @@ function parseByRulesInner(input: string): Understanding {
   }
 
   // texto suelto con una pregunta sobre dinero
-  if (/cuanto|como voy|resumen|saldo|gaste/.test(text)) return u({ intent: 'consulta', query: { kind: 'mes' } });
+  if (/cuanto (gast|llevo|voy)|como voy|resumen/.test(text)) return u({ intent: 'consulta', query: { kind: 'mes' } });
   return u({ intent: 'otro' });
 }

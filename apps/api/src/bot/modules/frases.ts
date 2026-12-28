@@ -5,7 +5,7 @@ import type { BotModule, BotCtx, BotApi } from './index.js';
 import type { OutMessage } from '../../wa/types.js';
 import { CURRENCIES, homeOf, hasMoneyData, updateUser,
   listCommitments, createCommitment, updateCommitment, findCommitment, commitmentOccurrences, monthSummary, monthInfo, monthOf, monthLastDay, monthFirstDay, addDays, addMonths, dayLabel, todayYmd, dayStart, dayEnd,
-  formatMoney, parseAmount, toCents, normalizeText, upsertBudget, budgetItems, createNetWorthItem, patrimonio, listTx, updateTx, findTx, matchAccount,
+  formatMoney, parseAmount, toCents, normalizeText, upsertBudget, budgetItems, createNetWorthItem, patrimonio, listTx, updateTx, findTx, matchAccount, deleteMonthBudget,
   createPendingAction, latestPendingAction, deletePendingAction, getPendingAction, guardarDiagnostico, DIAG_QUESTIONS, DIAG_AREAS, cardsView, listLoans, loanView,
   resumenReportes, reporteGastos, repRange, reporteHormiga, listSuggestions, getDiscreet, setDiscreet, smallExpenses, upsertCommitmentOverride, setLoanDueDate, parseBatchClassify, pauseCommitment, resumeCommitment, applyCommitmentChange,
   type Commitment, type NetWorthType, type Db, type UserRow
@@ -141,6 +141,13 @@ export const module: BotModule = {
     // ---- compromisos: crear "compromiso alquiler 1400 el 21" ----
     m = t.match(/^(?:nuevo\s+|crear?\s+|agrega(?:r)?\s+|anota(?:r)?\s+)?(?:compromiso|pago fijo|gasto fijo|recurrente)\s+(?:de\s+)?(.+?)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:el|los|cada|todos los)\s+(?:dia\s+)?(\d{1,2}|lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?:\s+de cada mes)?)?$/);
     if (m) { await this.crearCompromiso!(ctx, api, m[1], m[2], m[3]); return true; }
+    // con la cuenta con la que se paga: "compromiso netflix 45 el 30 con la black"
+    m = t.match(/^(.*\b(?:compromiso|pago fijo|gasto fijo|recurrente)\b.+\d.*?)\s+(?:con|desde|a la|en)\s+(?:la\s+|el\s+|mi\s+)?([a-z][a-z0-9 ]+)$/);
+    if (m) {
+      const acc = matchAccount(ctx.accounts, m[2]);
+      const x = m[1].match(/(?:compromiso|pago fijo|gasto fijo|recurrente)\s+(?:de\s+)?(.+?)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:el|los|cada|todos los)\s+(?:dia\s+)?(\d{1,2}|lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?:\s+de cada mes)?)?$/);
+      if (acc && x) { await this.crearCompromiso!(ctx, api, x[1], x[2], x[3], acc.id); return true; }
+    }
 
     // ---- compromisos: "netflix subió a 35" · "netflix ahora cuesta 35" · "el alquiler bajó a 1300" ----
     m = t.match(/^(?:el |la |mi )?(.+?)\s+(?:subio|bajo|cambio|paso|ahora cuesta|ahora es|ahora son|cuesta ahora|quedo en|sube|baja)\s+(?:a\s+)?(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:al mes|mensual(?:es)?))?$/);
@@ -164,7 +171,7 @@ export const module: BotModule = {
 
     // ---- compromisos: pausar / cancelar / reanudar ----
     m = t.match(/^(pausa(?:r)?|cancela(?:r)?|da de baja|elimina(?:r)?|borra(?:r)?|reanuda(?:r)?|reactiva(?:r)?|vuelve a activar|activa(?:r)?)\s+(?:el |la |mi )?(?:compromiso |suscripcion (?:de |a )?)?(.+)$/);
-    if (m && !/^(el |lo |la )?ultimo\b/.test(m[2])) {
+    if (m && !/^(el |lo |la )?ultimo\b/.test(m[2]) && !/^(?:el |la )?ultim[oa]/.test(m[2])) {
       const on = /^(reanuda|reactiva|vuelve|activa)/.test(m[1]);
       const baja = /^(cancela|da de baja|elimina|borra)/.test(m[1]);
       const c = await findCommitmentByName(db, ctx.user.id, m[2], true);
@@ -184,6 +191,7 @@ export const module: BotModule = {
       }
       if (c && !on && pausado) { await api.reply(ctx, { text: `${c.emoji} ${c.name} ya está ${c.is_active ? 'en pausa' : 'cancelado'} 👍 Para volver: *"reanuda ${c.name.toLowerCase()}"*.` }); return true; }
       if (c && on) { await api.reply(ctx, { text: `${c.emoji} ${c.name} ya está activo 👍` }); return true; }
+      if (!c && /^(pausa|reanuda|reactiva)/.test(m[1])) { const l = await listCommitments(db, ctx.user.id, true); await api.reply(ctx, { text: `No tengo un compromiso llamado *${capital(m[2])}*.${l.length ? ` Tienes: ${l.map((x) => x.name).join(', ')}.` : ' Créalo con "compromiso netflix 45 el 17".'}` }); return true; }
       // si no es un compromiso, sigue su camino normal (p. ej. "activa el cierre del día" lo ve notificaciones; "borrar" el bot base)
     }
 
@@ -214,9 +222,11 @@ export const module: BotModule = {
       const info = monthInfo(api.now(), ctx.tz);
       const soloMes = !!m[3];
       await upsertBudget(db, ctx.user.id, root.id, soloMes ? info.month : 'base', toCents(amount));
+      // "desde este mes": si el mes ya tenía su propio tope (presupuesto armado), también cambia; si no, el nuevo no se notaría
+      if (!soloMes) await deleteMonthBudget(db, ctx.user.id, root.id, info.month);
       const s = await monthSummary(db, ctx.user, api.now());
       const item = budgetItems(s, ctx.user.income_variable).items.find((i) => i.category.id === root.id);
-      await api.reply(ctx, { text: `🎯 Tope de *${root.emoji} ${root.name}*: ${S(toCents(amount))}${soloMes ? ' solo este mes' : ' desde este mes'}.${item ? ` Llevas ${S(item.used_cents)} (${item.pct} %) · ${item.message.toLowerCase()}.` : ''}`, buttons: [{ id: 'q:presupuesto', title: 'Ver presupuesto' }] });
+      await api.reply(ctx, { text: `🎯 Tope de *${root.emoji} ${root.name}*: ${S(toCents(amount))}${soloMes ? ' solo este mes' : ' desde este mes'}.${item ? ` Llevas ${S(item.used_cents)} (${item.pct} %) · ${item.message.charAt(0).toLowerCase() + item.message.slice(1)}.` : ''}`, buttons: [{ id: 'q:presupuesto', title: 'Ver presupuesto' }] });
       return true;
     }
 
@@ -427,7 +437,7 @@ export const module: BotModule = {
   },
 
   // ---------- helpers del módulo (no forman parte de BotModule; se cuelgan del objeto para usar `this`) ----------
-  async crearCompromiso(ctx: BotCtx, api: BotApi, nameRaw: string, amountRaw: string, dueRaw: string | undefined) {
+  async crearCompromiso(ctx: BotCtx, api: BotApi, nameRaw: string, amountRaw: string, dueRaw: string | undefined, accountId: string | null = null) {
     const db = api.db;
     const amount = parseAmount(amountRaw);
     if (!amount || amount <= 0) { await api.reply(ctx, { text: 'No entendí el monto del compromiso. Ej.: "compromiso alquiler 1400 el 21".' }); return; }
@@ -437,7 +447,7 @@ export const module: BotModule = {
     const dueDay = dueRaw && /^\d+$/.test(dueRaw) ? Math.min(31, Math.max(1, Number(dueRaw))) : null;
     const existing = await findCommitmentByName(db, ctx.user.id, name, true);
     if (existing) {
-      const patch: { amount_cents?: number; due_day?: number | null; is_active?: boolean } = { is_active: true };
+      const patch: { amount_cents?: number; due_day?: number | null; is_active?: boolean; account_id?: string } = { is_active: true, ...(accountId ? { account_id: accountId } : {}) };
       if (existing.amount_cents !== cents) patch.amount_cents = cents;
       if (dueDay && existing.due_day !== dueDay) patch.due_day = dueDay;
       await updateCommitment(db, ctx.user.id, existing.id, patch);
@@ -448,14 +458,14 @@ export const module: BotModule = {
     const cat = categorize({ type: 'gasto', amount: null, currency: 'PEN', merchant: name }, ctx.idx, ctx.rules).category;
     const root = cat ? ctx.idx.root(cat.id) : null;
     const c = await createCommitment(db, ctx.user.id, {
-      name, emoji: root?.emoji ?? '📌', amount_cents: cents, category_id: cat?.id ?? null, account_id: null,
+      name, emoji: root?.emoji ?? '📌', amount_cents: cents, category_id: cat?.id ?? null, account_id: accountId,
       frequency: weekday >= 0 ? 'semanal' : 'mensual', due_day: weekday >= 0 ? null : dueDay ?? Math.min(28, Number(ctx.today.slice(8, 10))), due_weekday: weekday >= 0 ? weekday + 1 : null
     });
     const s = await monthSummary(db, ctx.user, api.now());
     const cuando = weekday >= 0 ? `cada ${DIAS[weekday]}` : `cada ${c.due_day}`;
     await api.reply(ctx, {
-      text: `📌 Compromiso *${c.name}* · ${S(cents)} · ${cuando}${cat ? ` · ${ctx.idx.label(cat.id)}` : ''}.${!dueDay && weekday < 0 ? ` No dijiste el día, así que lo puse el ${c.due_day}; cámbialo con "compromiso ${c.name.toLowerCase()} ${N(cents)} el 15".` : ''}\nYa está en tus compromisos del mes y se descuenta de tu Libre: ${S(s.libre_cents)}.\nCuando lo pagues, escríbeme "pagué ${c.name.toLowerCase()}".`,
-      buttons: [{ id: 'q:compromisos', title: 'Ver compromisos' }, { id: `fr:cm:borrar:${c.id}`, title: 'Deshacer' }]
+      text: `📌 Compromiso *${c.name}* · ${S(cents)} · ${cuando}${cat ? ` · ${ctx.idx.label(cat.id)}` : ''}${accountId ? ` · con ${ctx.accounts.find((a) => a.id === accountId)?.name}` : ''}.${!dueDay && weekday < 0 ? ` No dijiste el día, así que lo puse el ${c.due_day}; cámbialo con "compromiso ${c.name.toLowerCase()} ${N(cents)} el 15".` : ''}\nYa está en tus compromisos del mes y se descuenta de tu Libre: ${S(s.libre_cents)}.\nCuando lo pagues, escríbeme "pagué ${c.name.toLowerCase()}".`,
+      buttons: [{ id: 'q:compromisos', title: 'Ver compromisos' }, { id: `fr:cm:borrar:${c.id}`, title: 'Deshacer' }, ...(c.due_day && c.due_day < Number(ctx.today.slice(8, 10)) ? [{ id: `notif:pagado:${c.id}:${monthFirstDay(monthOf(ctx.today))}`, title: 'Ya lo pagué este mes' }] : [])]
     });
   },
 
@@ -501,7 +511,7 @@ export const module: BotModule = {
     if (op === 'comercios') {
       const h = await reporteHormiga(db, ctx.user, 'mes', now, null, undefined, ctx.idx);
       const range = repRange('mes', undefined, now, ctx.tz);
-      const rows = (await listTx(db, ctx.user.id, ctx.tz, { period: 'mes', type: 'gasto', limit: 500 })).rows;
+      const rows = (await listTx(db, ctx.user.id, ctx.tz, { period: 'mes', type: 'gasto', limit: 500 })).rows.filter((r) => !ctx.idx.isNonExpense(r.category_id));
       const by = new Map<string, { n: number; total: number }>();
       for (const r of rows) { const k = (r.merchant ?? r.cat_name ?? 'Sin nombre').trim(); const a = by.get(k) ?? { n: 0, total: 0 }; a.n++; a.total += r.amount_home_cents; by.set(k, a); }
       const top = [...by.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 8);
@@ -520,7 +530,7 @@ export const module: BotModule = {
       const lines = [
         `🎉 *Tu ${year}*`,
         `Entró ${S(r.ingresos.total_cents)} · Salió ${S(r.gastos.total_cents)} · ${saving >= 0 ? `Ahorraste *${S(saving)}*` : `Gastaste *${S(-saving)}* más de lo que entró`}${r.ingresos.total_cents > 0 && saving >= 0 ? ` (${Math.round((saving / r.ingresos.total_cents) * 100) } %)` : ''}`,
-        ...(max ? [`Mes más caro: ${capital(MESES[max.i])} (${S(max.v)}) · más tranquilo: ${capital(MESES[min!.i])} (${S(min!.v)})`] : []),
+        ...(max ? [`Mes más caro: ${capital(MESES[max.i])} (${S(max.v)})${min!.i !== max.i ? ` · más tranquilo: ${capital(MESES[min!.i])} (${S(min!.v)})` : ''}`] : []),
         ...(r.gastos.top3.length ? ['Top 3 del año:', ...r.gastos.top3.map((c, i) => `${i + 1}. ${c.emoji} ${c.name} ${S(c.total_cents)} (${c.pct} %)`)] : []),
         r.medios.items[0] ? `💳 ${r.medios.tip}` : '',
         '', `Completo: ${await api.loginLink(ctx.user.id, '/reportes?period=anio')}`
@@ -574,7 +584,7 @@ export const module: BotModule = {
     }
   }
 } as BotModule & {
-  crearCompromiso(ctx: BotCtx, api: BotApi, nameRaw: string, amountRaw: string, dueRaw: string | undefined): Promise<void>;
+  crearCompromiso(ctx: BotCtx, api: BotApi, nameRaw: string, amountRaw: string, dueRaw: string | undefined, accountId?: string | null): Promise<void>;
   pdf(ctx: BotCtx, api: BotApi, t: string): Promise<void>;
   reporteOpcion(ctx: BotCtx, api: BotApi, op: string): Promise<void>;
   diagnostico(ctx: BotCtx, api: BotApi, p: string[]): Promise<void>;

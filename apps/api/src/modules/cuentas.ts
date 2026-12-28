@@ -4,11 +4,12 @@ import {
   getCuentasModo, setCuentasModo, listCardLabels, saveCardLabel, deleteCardLabel, listCategories, buildTree, findCategory, createCategory, categoryIndex, updateCategory, setCategoryHidden, reorderCategories, categoryUsage, deleteOwnCategory,
   listRules, updateRuleCategory, deleteRule, listAccounts, findAccount, createAccount, updateAccount, reorderAccounts, linkedChildren, normalizeText,
   type Account, type Category
+  , home
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { accountView } from '../services/views.js';
-import { BANKS } from '../bot/onboarding.js';
+import { BANKS, bancos } from '../bot/onboarding.js';
 
 // Módulo "cuentas": categorías propias, reglas aprendidas y cuentas (ligadas, varias del mismo banco). Prefijo /api/cuentas/...
 // Los comandos de WhatsApp del módulo van en src/bot/modules/cuentas.ts (ver docs/RONDA_FINAL.md).
@@ -25,6 +26,7 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 /** Catálogo para "+ Agregar cuenta": el del onboarding (BANKS) más tarjetas de crédito por banco. `logo_url` queda reservado para los archivos oficiales del dueño. */
 export interface CatalogItem { key: string; name: string; bank: string; type: Account['type']; kind: Account['kind']; logo_url: string | null }
 export function accountCatalog(): CatalogItem[] {
+  if (home().code !== 'PEN') return [...bancos().map((b) => ({ key: b.key, ...b.make(), logo_url: null })), { key: 'tc_generica', name: 'Tarjeta de crédito', bank: 'Otro', type: 'credito', kind: 'gastar', logo_url: null }];
   const base: CatalogItem[] = BANKS.map((b) => ({ key: b.key, ...b.make(), logo_url: null }));
   const credit: CatalogItem[] = ['BCP', 'BBVA', 'Interbank', 'Scotiabank'].map((bank) => ({ key: `tc_${bank.toLowerCase()}`, name: `Crédito ${bank}`, bank, type: 'credito', kind: 'gastar', logo_url: null }));
   return [...base, ...credit];

@@ -138,7 +138,7 @@ export function matchAccount(accounts: Account[], hint: string | null | undefine
   const active = accounts.filter((a) => a.is_active).sort((a, b) => peso(a) - peso(b));
   const main = active.find((a) => a.is_main && a.bank && [normalizeText(a.bank), `debito ${normalizeText(a.bank)}`, `${normalizeText(a.bank)} debito`].includes(h));
   if (main) return main;
-  const byName = active.find((a) => normalizeText(a.name) === h) ?? active.find((a) => normalizeText(a.name).includes(h) || h.includes(normalizeText(a.name)));
+  const byName = active.find((a) => normalizeText(a.name) === h) ?? active.find((a) => normalizeText(a.name).includes(h) || ` ${h} `.includes(` ${normalizeText(a.name)} `)); // el nombre entero, no letras sueltas: una cuenta "D" no es "sueldo"
   if (byName) return byName;
   const byBank = active.find((a) => a.bank && normalizeText(a.bank) === h);
   if (byBank) return byBank;

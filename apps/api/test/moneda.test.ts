@@ -69,3 +69,10 @@ it('sin presupuesto no se regaña a nadie; con el presupuesto variable agotado s
   h = (await api(s, 'GET', '/api/home')).json(); expect(h.today.has_goal).toBe(true); expect(a.id).toBeTruthy();
   if (new Date().getUTCDate() > 2) expect((await say(app, u.phone!, { text: '/dia' })).text).toContain('Ya usaste todo tu presupuesto');
 });
+it('fuera del Perú el registro ofrece cuentas genéricas y el símbolo del sol no se traduce', async () => {
+  const { s } = await mk('5215500000966'); const o = (await api(s, 'GET', '/api/onboarding')).json();
+  expect(o.catalog.map((c: { name: string }) => c.name)).toEqual(['Tarjeta de débito', 'Billetera digital', 'Efectivo', 'Ahorro']); expect(JSON.stringify(o.perfiles)).not.toMatch(/Yape|BCP|bbva/);
+  for (const p of o.perfiles) for (const k of p.cuentas) expect(o.catalog.some((c: { key: string }) => c.key === k), k).toBe(true);
+  expect((await api(s, 'GET', '/api/configuracion')).json().currencies.find((c: { code: string }) => c.code === 'PEN').symbol).toBe('S/.\u00a0');
+  await cleanPhones(['5215500000966']);
+});

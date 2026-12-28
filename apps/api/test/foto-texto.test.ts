@@ -19,7 +19,7 @@ describe('Texto junto a la foto', () => {
   beforeAll(async () => { await reseed(); });
   afterAll(async () => { await app?.close(); await closePool(); });
 
-  it.each([['Regalo amochito', 89.9, 'Regalos'], ['cena con brenda', 71.3, 'Almuerzo trabajo'], ['🎁', 64.2, 'Supermercado'], [undefined, 53.1, 'Supermercado']])('Metro + %s → %s %s', async (caption, monto, cat) => {
+  it.each([['Regalo amochito', 89.9, 'Regalos'], ['cena con brenda', 71.3, 'Restaurantes'], ['🎁', 64.2, 'Supermercado'], [undefined, 53.1, 'Supermercado']])('Metro + %s → %s %s', async (caption, monto, cat) => {
     app = await makeApp({ gemini: lector('Metro', monto as number) });
     const r = await say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(caption ? { text: caption } : {}) });
     const t = await ultimo();

@@ -294,7 +294,7 @@ function FormAMano({ que, bank, all, onDone }: { que: Que; bank: string | null; 
   );
 }
 
-const QUE: [Que, string, string][] = [["debito", "💳", "Tarjeta o cuenta de débito"], ["credito", "⚫", "Tarjeta de crédito"], ["billetera", "📱", "Yape o Plin"], ["efectivo", "💵", "Efectivo"]];
+const QUE: [Que, string, string][] = [["debito", "💳", "Tarjeta o cuenta de débito"], ["credito", "⚫", "Tarjeta de crédito"], ["billetera", "📱", "Billetera"], ["efectivo", "💵", "Efectivo"]];
 
 /** + Agregar: qué → cómo (a mano primero) → formulario o captura revisada */
 export function Agregar({ open, inicio, all, onClose, onDone }: { open: boolean; inicio: { que: Que; bank: string | null } | null; all: Cuenta[]; onClose: () => void; onDone: (m: string) => void }) {
@@ -318,9 +318,9 @@ export function Agregar({ open, inicio, all, onClose, onDone }: { open: boolean;
         <>
           <div className="lbl" style={{ marginBottom: 6 }}>¿Qué quieres agregar?</div>
           <div className="card" style={{ padding: "0 12px" }}>
-            {QUE.map(([k, i, t]) => (
+            {QUE.map(([k, i, tt]) => { const t = k === "billetera" ? (moneda().code === "PEN" ? "Yape o Plin" : "Billetera digital") : tt; return (
               <button key={k} className="row" onClick={() => { setQue(k); if (k === "efectivo" || k === "billetera") setMano(true); }} style={{ width: "100%", background: "none", border: 0, borderBottom: k === "efectivo" ? 0 : "1px solid var(--line)", textAlign: "left", minHeight: 48, color: "var(--fg)", fontSize: 14 }}><span><span aria-hidden style={{ marginRight: 8 }}>{i}</span>{t}</span><span className="muted">›</span></button>
-            ))}
+            ); })}
           </div>
         </>
       )}

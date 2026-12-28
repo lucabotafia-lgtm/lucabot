@@ -685,9 +685,15 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
   for (let k = -3; k <= 6; k++) st(cutDate(addMonths(monthOf(lastCut), k), cutDay));
   // arrastre (R7.2): lo que un corte no pagó a su fecha pasa al siguiente con el interés de un mes
   const ordered = [...map.values()].sort((a, b) => (a.cut < b.cut ? -1 : 1));
+  // lo pagado de más en un corte (adelantar el pago, o pagar el mismo día del corte) baja el siguiente; antes cubre la deuda con la que se
+  // creó la tarjeta, que no está en ningún corte
+  let deudaInicial = Math.max(0, -(account.opening_balance_cents ?? 0));
   for (let i = 0; i < ordered.length; i++) {
     const s = ordered[i]!;
     s.total_cents = s.purchases_cents + s.installments_cents + s.carried_cents + s.interest_cents;
+    let sobra = s.payments_cents - s.total_cents;
+    if (sobra > 0) { const x = Math.min(sobra, deudaInicial); deudaInicial -= x; sobra -= x; }
+    if (sobra > 0 && s.cut <= lastCut && ordered[i + 1]) { s.payments_cents -= sobra; ordered[i + 1]!.payments_cents += sobra; }
     s.pending_cents = Math.max(0, s.total_cents - s.payments_cents);
     s.closed = s.cut <= today;
     s.minimum_cents = s.closed ? minimumPayment(s, rates) : 0;

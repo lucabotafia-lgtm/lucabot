@@ -12,7 +12,8 @@ const KEYWORDS: [RegExp, string][] = [
   [/\b(rappi|pedidosya|pedidos ya|didi food|delivery)\b/, 'Delivery'],
   [/\b(netflix|spotify|disney|hbo|max|prime video|amazon prime|youtube premium|apple music|icloud|google one|chatgpt|claude|crunchyroll|suscripcion|suscripciones|paramount|deezer|canva|office 365|microsoft 365|gym|gimnasio|smart fit)\b/, 'Suscripciones'],
   [/\b(metro|tottus|plaza vea|plazavea|wong|vivanda|makro|mass|supermercado|super|mercado|bodega|minimarket|tambo|oxxo|listo|minimarket|verduras|frutas|pollo|carne|pan|huevos|leche|arroz)\b/, 'Comida › Supermercado'],
-  [/\b(almuerzo|almorzar|menu|almuerzos|lonche|desayuno|cena|comida|chifa|polleria|pollo a la brasa|ceviche|cevicheria|sanguche|sandwich|hamburguesa|pizza|bembos|kfc|mcdonalds|mc donalds|burger king|popeyes|papa johns|dominos|tanta|pardos|norkys|rokys|la lucha|menu del dia)\b/, 'Comida › Almuerzo trabajo'],
+  [/\b(almuerzo|almorzar|menu|almuerzos|lonche|desayuno|comida|menu del dia)\b/, 'Comida › Almuerzo trabajo'],
+  [/\b(cena|cenar|chifa|polleria|pollo a la brasa|ceviche|cevicheria|sanguche|sandwich|hamburguesa|pizza|bembos|kfc|mcdonalds|mc donalds|burger king|popeyes|papa johns|dominos|tanta|pardos|norkys|rokys|la lucha)\b/, 'Comida › Restaurantes'],
   [/\b(restaurante|restaurant|cumpleanos en|salida a comer|brunch|parrilla|sushi|makis|nikkei|comida con)\b/, 'Comida › Restaurantes'],
   [/\b(antojo|antojos|helado|heladeria|chocolate|galleta|galletas|gaseosa|coca cola|inca kola|snack|snacks|dulce|dulces|golosinas|chicle|caramelo|donut|donas|churro|churros|cupcake|pastel|torta|keke)\b/, 'Comida › Antojos'],
   [/\b(alquiler|renta|arriendo|departamento|hipoteca|mantenimiento del edificio|condominio)\b/, 'Vivienda'],
@@ -96,7 +97,7 @@ export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): Categ
     const c = idx.byName(item.category_hint, kind);
     if (c) return { category: c, via: 'gemini' };
   }
-  if (kind === 'ingreso') return { category: idx.byName('Sueldo', 'ingreso'), via: 'ninguna' };
+  if (kind === 'ingreso') return { category: (/sueldo/i.test(item.category_hint ?? '') ? null : item.category_hint ? idx.byName('Aportes de otros', 'ingreso') : null) ?? idx.byName('Sueldo', 'ingreso'), via: 'ninguna' };
   return { category: null, via: 'ninguna' };
 }
 
