@@ -6,7 +6,7 @@ import { aggregateByDay, countByStatus, type DayAgg } from '../db/transactions.j
 import { effectiveBudgets } from '../db/budgets.js';
 import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
 import { listGoals } from '../db/misc.js';
-import { goalCommitments, type GoalCommitmentItem } from './metas.js';
+import { goalCommitments, cardDueByAccount, type GoalCommitmentItem } from './metas.js';
 import type { Account, Color, Goal, UserRow } from '../types.js';
 import { monthInfo, type MonthInfo, type Ymd, dayOfMonth, addDays, weekMonday, weekdayLetter, monthOf, todayYmd, dayStart, dayEnd, monthLastDay } from '../dates.js';
 import { formatMoney } from '../money.js';
@@ -51,11 +51,12 @@ export interface MonthSummary {
   card_payment: { name: string; due_in_days: number; amount_cents: number } | null;
 }
 
-/** Monto de una ocurrencia: si el compromiso no tiene monto y apunta a una tarjeta de crédito, es la deuda actual de esa tarjeta */
-export function resolveCommitmentAmount(o: { amount_cents: number; account_id: string | null }, accounts: Account[]): number {
+/** Monto de una ocurrencia: si el compromiso no tiene monto y apunta a una tarjeta de crédito, es lo que vence este mes de esa tarjeta
+ *  (corte cerrado pendiente, con el saldo arrastrado y su interés: frente calendario R7.2, `cardDueByAccount`); sin ese mapa, la deuda total. */
+export function resolveCommitmentAmount(o: { amount_cents: number; account_id: string | null }, accounts: Account[], dueByCard?: Map<string, number>): number {
   if (o.amount_cents > 0) return o.amount_cents;
   const acc = accounts.find((a) => a.id === o.account_id);
-  if (acc && acc.type === 'credito') return Math.max(0, -acc.balance_cents);
+  if (acc && acc.type === 'credito') return dueByCard?.has(acc.id) ? dueByCard.get(acc.id)! : Math.max(0, -acc.balance_cents);
   return o.amount_cents;
 }
 
@@ -121,8 +122,10 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     if (a.account_id) spent_by_account.set(a.account_id, (spent_by_account.get(a.account_id) ?? 0) + a.amount_cents);
   }
 
-  // compromisos y metas pendientes
-  const commitments = occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts) }));
+  // compromisos y metas pendientes. El "pago de tarjeta" (compromiso sin monto sobre una tarjeta) vale lo que vence este mes (R7.2)
+  const needsCards = occ.some((o) => o.amount_cents === 0 && accounts.some((a) => a.id === o.account_id && a.type === 'credito'));
+  const dueByCard = needsCards ? await cardDueByAccount(db, user, now, accounts) : undefined;
+  const commitments = occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts, dueByCard) }));
   const commitments_pending = commitments.filter((o) => !o.paid).reduce((s, o) => s + o.amount_cents, 0);
   // metas (módulo metas, decisión P9): el aporte de cada periodo del ritmo (diario / semanal / mensual) entra como un compromiso más;
   // lo cubren los aportes registrados en goal_contributions (o un salto). Cálculo en services/metas.ts → goalCommitments.

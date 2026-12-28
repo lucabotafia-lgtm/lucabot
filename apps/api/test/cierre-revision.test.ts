@@ -244,16 +244,18 @@ describe('8 · módulos apagados en el bot', () => {
   it('apagado: no sale en /menu y el comando avisa cómo prenderlo; la API no se bloquea', async () => {
     const on = await say(app, BRANDON, { text: '/menu' });
     expect(on.text).toContain('/prestamos');
-    const m = await j('PUT', '/api/configuracion/modulos', HB, { off: ['prestamos', 'asesor'] });
-    expect(m.body.off.sort()).toEqual(['asesor', 'prestamos']);
+    // Calendario y Asesor IA ya no se pueden apagar (ronda de completitud, D.17): se prueba con Patrimonio
+    const m = await j('PUT', '/api/configuracion/modulos', HB, { off: ['prestamos', 'patrimonio', 'asesor', 'calendario'] });
+    expect(m.body.off.sort()).toEqual(['patrimonio', 'prestamos']);
     const menu = await say(app, BRANDON, { text: '/menu' });
     expect(menu.text).not.toContain('/prestamos');
-    expect(menu.text).not.toContain('/asesor');
+    expect(menu.text).not.toContain('/patrimonio');
     expect(menu.text).toContain('/metas');
+    expect(menu.text).toContain('/calendario');
     const cmd = await say(app, BRANDON, { text: '/prestamos' });
     expect(cmd.text).toBe('Tienes apagado 🤝 Préstamos. Lo prendes con "prende préstamos" o en Configuración › Módulos.');
-    const cmd2 = await say(app, BRANDON, { text: 'asesor' });
-    expect(cmd2.text).toContain('Tienes apagado 🧠 Asesor IA');
+    const cmd2 = await say(app, BRANDON, { text: 'patrimonio' });
+    expect(cmd2.text).toContain('Tienes apagado 💎 Patrimonio');
     expect((await j('GET', '/api/metas/prestamos', HB)).status).toBe(200);
     // se prende por chat y vuelve
     const prende = await say(app, BRANDON, { text: 'prende préstamos' });

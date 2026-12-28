@@ -111,6 +111,7 @@ export interface Commitment {
   due_date: string | null;
   remaining: number | null;
   is_active: boolean;
+  paused_at?: string | null;   // en pausa (frente calendario, R7.3): no genera ocurrencias hasta reanudarlo
 }
 
 export interface CommitmentView extends Commitment {

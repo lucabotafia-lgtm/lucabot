@@ -4,7 +4,7 @@ import type { AccountType, Commitment, CommitmentView, Frequency } from '../type
 import { addDays, daysInMonth, monthFirstDay, monthOf, weekMonday, weekdayOf, type Ymd } from '../dates.js';
 
 const COLS = `c.id, c.user_id, c.name, c.emoji, c.amount_cents, c.currency, c.category_id, c.account_id, c.frequency, c.due_day, c.due_weekday,
-  c.due_date::text as due_date, c.remaining, c.is_active`;
+  c.due_date::text as due_date, c.remaining, c.is_active, c.paused_at::text as paused_at`;
 
 interface CRow extends Commitment { cat_name: string | null; cat_emoji: string | null; cat_parent: string | null; acc_name: string | null; acc_bank: string | null; acc_type: string | null }
 
@@ -86,27 +86,117 @@ export function occurrences(c: Commitment, from: Ymd, to: Ymd): Ymd[] {
   return out;
 }
 
-export interface Occurrence extends CommitmentView { period: Ymd }
+export interface Occurrence extends CommitmentView {
+  period: Ymd;
+  /** el monto de este periodo viene de una excepción "solo este" (commitment_overrides) */
+  overridden?: boolean;
+  /** monto base del compromiso cuando hay excepción */
+  base_amount_cents?: number;
+}
 
-/** Ocurrencias de todos los compromisos activos del usuario entre [from, to], con `paid` según commitment_payments */
-export async function commitmentOccurrences(db: Db, userId: string, from: Ymd, to: Ymd): Promise<Occurrence[]> {
-  const rows = await many<CRow>(db, `${SELECT} where c.user_id = $1 and c.is_active order by c.created_at`, [userId]);
-  const paid = await many<{ commitment_id: string; period: string }>(
-    db,
-    `select commitment_id, period::text as period from commitment_payments where commitment_id = any($1::uuid[])`,
-    [rows.map((r) => r.id)]
+// ---------- excepciones por periodo y pausa (frente calendario, R7.3) ----------
+
+export interface CommitmentOverride { commitment_id: string; period: Ymd; amount_cents: number | null; skipped: boolean; note: string | null }
+
+export async function overridesFor(db: Db, commitmentIds: string[]): Promise<Map<string, CommitmentOverride>> {
+  if (!commitmentIds.length) return new Map();
+  const rows = await many<CommitmentOverride>(db, `select commitment_id, period::text as period, amount_cents, skipped, note from commitment_overrides where commitment_id = any($1::uuid[])`, [commitmentIds]);
+  return new Map(rows.map((r) => [`${r.commitment_id}|${r.period}`, r]));
+}
+
+export async function setCommitmentOverride(db: Db, commitmentId: string, period: Ymd, o: { amount_cents?: number | null; skipped?: boolean; note?: string | null }): Promise<void> {
+  await db.query(
+    `insert into commitment_overrides (commitment_id, period, amount_cents, skipped, note) values ($1, $2::date, $3, $4, $5)
+     on conflict (commitment_id, period) do update set amount_cents = coalesce(excluded.amount_cents, commitment_overrides.amount_cents), skipped = excluded.skipped or commitment_overrides.skipped, note = coalesce(excluded.note, commitment_overrides.note), created_at = now()`,
+    [commitmentId, period, o.amount_cents ?? null, o.skipped ?? false, o.note ?? null]
   );
+}
+
+export async function clearCommitmentOverrides(db: Db, commitmentId: string, opts: { onlySkipped?: boolean; period?: Ymd } = {}): Promise<void> {
+  if (opts.period) { await db.query(`delete from commitment_overrides where commitment_id = $1 and period = $2::date`, [commitmentId, opts.period]); return; }
+  if (opts.onlySkipped) { await db.query(`update commitment_overrides set skipped = false where commitment_id = $1`, [commitmentId]); return; }
+  await db.query(`delete from commitment_overrides where commitment_id = $1`, [commitmentId]);
+}
+
+export type ChangeScope = 'solo_este' | 'siguientes' | 'todos';
+
+export interface CommitmentChange { amount_cents?: number; name?: string; emoji?: string; category_id?: string | null; account_id?: string | null; due_day?: number | null; due_weekday?: number | null; due_date?: Ymd | null }
+
+/**
+ * Edita un compromiso con alcance (R7.3):
+ *  · solo_este: el monto nuevo vale solo para `period` (excepción); nombre/emoji/categoría/cuenta siempre son del compromiso.
+ *  · siguientes: cambia la base desde `period`; los periodos anteriores sin pagar (ventana de 62 días) conservan el monto viejo como excepción.
+ *  · todos: cambia la base y borra las excepciones de monto.
+ * Los cambios de fecha "solo este" no van aquí: se hacen con posponer (commitment_postpones).
+ */
+export async function applyCommitmentChange(db: Db, userId: string, id: string, change: CommitmentChange, scope: ChangeScope, period: Ymd): Promise<Commitment | null> {
+  const c = await findCommitment(db, userId, id);
+  if (!c) return null;
+  const { amount_cents, ...rest } = change;
+  const basePatch: CommitmentPatch = { ...rest };
+  if (scope === 'solo_este') {
+    if (amount_cents !== undefined) await setCommitmentOverride(db, c.id, periodOf(c, period), { amount_cents });
+    return updateCommitment(db, userId, id, basePatch);
+  }
+  if (amount_cents !== undefined) {
+    basePatch.amount_cents = amount_cents;
+    if (scope === 'todos') {
+      await db.query(`delete from commitment_overrides where commitment_id = $1 and not skipped`, [c.id]);
+      await db.query(`update commitment_overrides set amount_cents = null where commitment_id = $1`, [c.id]);
+    } else if (c.frequency !== 'unico') {
+      // los periodos anteriores sin pagar conservan el monto viejo
+      const from = addDays(period, -62);
+      const paid = new Set((await many<{ period: string }>(db, `select period::text as period from commitment_payments where commitment_id = $1`, [c.id])).map((r) => r.period));
+      const existing = await overridesFor(db, [c.id]);
+      for (const due of occurrences(c, from, addDays(period, -1))) {
+        const p = periodOf(c, due);
+        if (p >= periodOf(c, period) || paid.has(p) || existing.get(`${c.id}|${p}`)?.amount_cents != null) continue;
+        await setCommitmentOverride(db, c.id, p, { amount_cents: c.amount_cents, note: 'monto anterior' });
+      }
+    }
+  }
+  return updateCommitment(db, userId, id, basePatch);
+}
+
+/** Pausa: `solo_este` salta el periodo dado; `desde_ahora` deja el compromiso en pausa hasta reanudarlo */
+export async function pauseCommitment(db: Db, userId: string, id: string, scope: 'solo_este' | 'desde_ahora', period: Ymd): Promise<Commitment | null> {
+  const c = await findCommitment(db, userId, id);
+  if (!c) return null;
+  if (scope === 'solo_este') { await setCommitmentOverride(db, c.id, periodOf(c, period), { skipped: true }); return c; }
+  await db.query(`update commitments set paused_at = now() where user_id = $1 and id = $2`, [userId, id]);
+  return findCommitment(db, userId, id);
+}
+
+export async function resumeCommitment(db: Db, userId: string, id: string): Promise<Commitment | null> {
+  await db.query(`update commitments set paused_at = null where user_id = $1 and id = $2`, [userId, id]);
+  return findCommitment(db, userId, id);
+}
+
+/** Ocurrencias de todos los compromisos activos (y no pausados) del usuario entre [from, to], con `paid` según commitment_payments
+ *  y las excepciones por periodo aplicadas (monto distinto; los periodos saltados no salen). */
+export async function commitmentOccurrences(db: Db, userId: string, from: Ymd, to: Ymd): Promise<Occurrence[]> {
+  const rows = await many<CRow>(db, `${SELECT} where c.user_id = $1 and c.is_active and c.paused_at is null order by c.created_at`, [userId]);
+  const ids = rows.map((r) => r.id);
+  const [paid, ov] = await Promise.all([
+    many<{ commitment_id: string; period: string }>(db, `select commitment_id, period::text as period from commitment_payments where commitment_id = any($1::uuid[])`, [ids]),
+    overridesFor(db, ids)
+  ]);
   const paidSet = new Set(paid.map((p) => `${p.commitment_id}|${p.period}`));
   const out: Occurrence[] = [];
   for (const r of rows) {
     const { cat_name, cat_emoji, cat_parent, acc_name, acc_bank, acc_type, ...c } = r;
     for (const due of occurrences(c, from, to)) {
       const period = periodOf(c, due);
+      const o = ov.get(`${c.id}|${period}`);
+      if (o?.skipped) continue;
+      const amount = o?.amount_cents != null ? Number(o.amount_cents) : c.amount_cents;
       out.push({
         ...c,
+        amount_cents: amount,
         next_due: due,
         period,
         paid: paidSet.has(`${c.id}|${period}`),
+        ...(o?.amount_cents != null ? { overridden: true, base_amount_cents: c.amount_cents } : {}),
         category: c.category_id ? { id: c.category_id, name: cat_name!, emoji: cat_emoji!, ...(cat_parent ? { parent_name: cat_parent } : {}) } : null,
         account: c.account_id ? { id: c.account_id, name: acc_name!, bank: acc_bank, type: acc_type as AccountType } : null
       });
@@ -128,4 +218,50 @@ export async function payCommitment(db: Db, userId: string, id: string, period: 
     await db.query(`update commitments set remaining = remaining - 1, is_active = (remaining - 1 > 0) where id = $1`, [id]);
   }
   return true;
+}
+
+// ---------- recurrentes y suscripciones (R7.4) ----------
+
+/** Equivalente mensual y estimado anual de un compromiso según su frecuencia (único: 0 al mes, el monto en el año si cae dentro) */
+export function recurringEstimate(c: Pick<Commitment, 'frequency' | 'amount_cents' | 'remaining'>): { monthly_cents: number; yearly_cents: number } {
+  if (c.frequency === 'mensual') {
+    const n = c.remaining != null && c.remaining > 0 ? Math.min(12, c.remaining) : 12;
+    return { monthly_cents: c.amount_cents, yearly_cents: c.amount_cents * n };
+  }
+  if (c.frequency === 'semanal') {
+    const n = c.remaining != null && c.remaining > 0 ? Math.min(52, c.remaining) : 52;
+    return { monthly_cents: Math.ceil((c.amount_cents * 52) / 12), yearly_cents: c.amount_cents * n };
+  }
+  return { monthly_cents: 0, yearly_cents: c.amount_cents };
+}
+
+export interface RecurringCommitment extends Commitment {
+  category: { id: string; name: string; emoji: string; parent_name?: string } | null;
+  account: { id: string; name: string; bank: string | null; type: AccountType } | null;
+  paused: boolean;
+  monthly_cents: number;
+  yearly_cents: number;
+  next_due: Ymd | null;        // próxima ocurrencia desde hoy (null en pausa)
+  schedule: string;            // "cada 17", "cada lunes", "el 12 mar"
+  is_subscription: boolean;    // categoría Suscripciones
+}
+
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** Compromisos recurrentes (mensuales y semanales) activos, en pausa incluidos, con su estimado anual; ordenados por monto mensual */
+export async function recurringCommitments(db: Db, userId: string, today: Ymd): Promise<RecurringCommitment[]> {
+  const rows = await many<CRow>(db, `${SELECT} where c.user_id = $1 and c.is_active and c.frequency <> 'unico' order by c.amount_cents desc, c.created_at`, [userId]);
+  return rows.map((r) => {
+    const { cat_name, cat_emoji, cat_parent, acc_name, acc_bank, acc_type, ...c } = r;
+    const est = recurringEstimate(c);
+    const paused = !!c.paused_at;
+    const next = paused ? null : occurrences(c, today, addDays(today, 40))[0] ?? null;
+    const schedule = c.frequency === 'mensual' ? `cada ${c.due_day ?? 1}` : `cada ${WEEKDAYS[c.due_weekday ?? 1]}`;
+    const isSub = /suscrip/i.test(cat_name ?? '') || /suscrip/i.test(cat_parent ?? '');
+    return {
+      ...c, paused, ...est, next_due: next, schedule, is_subscription: isSub,
+      category: c.category_id ? { id: c.category_id, name: cat_name!, emoji: cat_emoji!, ...(cat_parent ? { parent_name: cat_parent } : {}) } : null,
+      account: c.account_id ? { id: c.account_id, name: acc_name!, bank: acc_bank, type: acc_type as AccountType } : null
+    };
+  });
 }
