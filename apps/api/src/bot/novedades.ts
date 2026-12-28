@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.9.2 · 27 dic 2026*',
+  '· Lo que escribes junto a la foto manda: captura de Metro + "regalo mamá" va a Regalos, y tu texto queda como nota.',
+  '· Cambiar un gasto a Regalos ya no hace que ese comercio vaya siempre a Regalos.',
+  '· Sin presupuesto ya no sale "S/. 0 de S/. 0".',
+  '',
   '*v0.9.1 · 27 dic 2026* · audios y revisión',
   '· Mándame un audio: lo paso a texto, te digo qué entendí y lo registro. Si no lo entiendo, queda en Por confirmar.',
   '· "pausa netflix" y "agua subió a 70" hacen lo mismo aquí que en la web, y "qué pagos vienen" da el mismo número en los dos.',

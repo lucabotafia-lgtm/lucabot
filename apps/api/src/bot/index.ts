@@ -20,7 +20,7 @@ import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './mo
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm, isConfigPhrase } from './rules-parser.js';
-import { categorize, pickAccount, pickToAccount, looksLikePerson } from './categorize.js';
+import { categorize, pickAccount, pickToAccount, looksLikePerson, withCaption } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
@@ -305,7 +305,7 @@ export class Bot {
       return this.reply(ctx, { text: '📸 Recibí la foto y la dejé *Por confirmar*. Escríbeme el monto y el comercio (ej. "Plaza Vea 85 con la tarjeta") y lo completo.' });
     }
     const u = await this.understand(ctx, { text: img.caption, image: media });
-    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, u.items, 'whatsapp_foto');
+    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, withCaption(u.items, img.caption), 'whatsapp_foto');
     await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
     return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
   }
@@ -634,7 +634,8 @@ export class Bot {
     const row = cat ? await updateTx(db, ctx.user.id, row0.id, { category_id: cat.id }) : null;
     if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
     let learned = false;
-    if (row.merchant) {
+    // un regalo depende de la ocasión, no del comercio: no se aprende "Metro = Regalos"
+    if (row.merchant && norm(cat.name) !== 'regalos') {
       const clean = stripSymbols(row.merchant);
       const existing = ctx.rules.find((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(clean));
       if (clean && !existing) { await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id }); learned = true; }

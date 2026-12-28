@@ -43,11 +43,36 @@ const INCOME_KEYWORDS: [RegExp, string][] = [
   [/\b(prestamo|me prestaron|me presto|credito|desembolso)\b/, 'Deuda contraída']
 ];
 
+/** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota */
+export function withCaption(items: Item[], caption?: string | null): Item[] {
+  const c = caption?.trim().slice(0, 200);
+  if (!c || items.length !== 1) return items;
+  const it = items[0];
+  const note = it.note && norm(it.note).includes(norm(c)) ? it.note : [c, it.note].filter(Boolean).join(' · ');
+  return [{ ...it, caption: c, note }];
+}
+
 export interface CategorizeResult { category: Category | null; via: 'regla' | 'palabras' | 'gemini' | 'ninguna'; rule?: Rule }
 
 export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): CategorizeResult {
   const kind = item.type === 'ingreso' ? 'ingreso' : 'gasto';
   const text = norm(`${item.merchant ?? ''} ${item.note ?? ''}`);
+  // 0) lo que el usuario escribió junto a la foto manda sobre el comercio: Metro + "Regalo mamá" → Regalos
+  if (item.caption) {
+    const cap = norm(item.caption);
+    const rule = rules.find((r) => r.match_kind === 'texto' && norm(r.match_value) && cap.includes(norm(r.match_value)) && idx.get(r.category_id)?.kind === kind);
+    if (rule) return { category: idx.get(rule.category_id)!, via: 'regla', rule };
+    const named = cap.trim().length >= 3 ? idx.byName(cap.replace(/[›>/]/g, ' ').trim(), kind) : null;
+    if (named) return { category: named, via: 'palabras' };
+    if (kind === 'gasto' && /\b(regalo|regalos|obsequio)\b/.test(cap)) {
+      const c = idx.byName('Regalos', kind);
+      if (c) return { category: c, via: 'palabras' };
+    }
+    for (const [re, label] of kind === 'ingreso' ? INCOME_KEYWORDS : KEYWORDS) {
+      const c = re.test(cap) ? idx.byName(label, kind) : null;
+      if (c) return { category: c, via: 'palabras' };
+    }
+  }
   // 1) reglas del usuario
   for (const r of rules) {
     const c = idx.get(r.category_id);

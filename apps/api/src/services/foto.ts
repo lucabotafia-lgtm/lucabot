@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
-import { categorize, pickAccount } from '../bot/categorize.js';
+import { categorize, pickAccount, withCaption } from '../bot/categorize.js';
 import { stripSymbols } from '../bot/rules-parser.js';
 
 let cached: { key: string; client: GeminiClient | null } | null = null;
@@ -32,7 +32,7 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
 
   const context = { categories: idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c)).map((c) => idx.label(c.id)), accounts: accounts.map((a) => a.name), today };
   const u = await gemini.understand({ text: input.caption ?? undefined, image: { data: input.data, mime: input.mime } }, context);
-  const item = u?.intent === 'registrar' ? u.items.find((i) => i.amount !== null && i.amount > 0) ?? null : null;
+  const item = u?.intent === 'registrar' ? withCaption(u.items, input.caption).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
   if (!item) return pendiente(input.caption ? `Foto: ${input.caption}` : 'Foto de voucher (no se pudo leer)', 'No logré leer el voucher. Lo dejé Por confirmar: ponle el monto y el comercio.');
 
   const amount_cents = toCents(item.amount!);

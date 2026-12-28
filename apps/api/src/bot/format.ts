@@ -52,9 +52,9 @@ export function txLine(t: TxRow, tz: string, withTime = true): string {
 export function diaText(s: MonthSummary, todayRows: TxRow[], tz: string): string {
   const t = s.today;
   const lines = [
-    `${colorEmoji(t.color)} *Hoy* · ${dayLabel(s.info.today)}`,
-    `Gastado: *${S(t.spent_cents)}* de ${S(t.goal_cents)} (${t.pct} %)`,
-    t.left_cents >= 0 ? `Te quedan ${S(t.left_cents)} para hoy` : `Te pasaste por ${S(-t.left_cents)}`,
+    t.goal_cents > 0 ? `${colorEmoji(t.color)} *Hoy* · ${dayLabel(s.info.today)}` : `📅 *Hoy* · ${dayLabel(s.info.today)}`,
+    t.goal_cents > 0 ? `Gastado: *${S(t.spent_cents)}* de ${S(t.goal_cents)} (${t.pct} %)` : `Gastado: *${S(t.spent_cents)}*`,
+    t.goal_cents <= 0 ? 'Aún no tienes presupuesto. Ponlo en la web (Presupuestos) y te digo cuánto te queda por día.' : t.left_cents >= 0 ? `Te quedan ${S(t.left_cents)} para hoy` : `Te pasaste por ${S(-t.left_cents)}`,
     s.streak_days > 1 ? `🔥 ${s.streak_days} días seguidos en verde` : ''
   ].filter(Boolean);
   const gastos = todayRows.filter((r) => r.type === 'gasto');
@@ -93,7 +93,7 @@ export function mesText(s: MonthSummary, extra?: { hormiga?: HormigaReport | nul
     `${colorEmoji(s.status.color)} *${s.status.title}*`,
     s.status.detail,
     ``,
-    `Presupuesto usado: ${s.budget_total_cents > 0 ? Math.round((s.expense_cents / s.budget_total_cents) * 100) : 0} % (${S(s.expense_cents)} de ${S(s.budget_total_cents)})`,
+    s.budget_total_cents > 0 ? `Presupuesto usado: ${Math.round((s.expense_cents / s.budget_total_cents) * 100)} % (${S(s.expense_cents)} de ${S(s.budget_total_cents)})` : 'Aún no tienes presupuesto. Ponlo en la web (Presupuestos).',
     ...(s.expense_cents > 0 ? [`💳 Con tarjeta: ${credit} % de lo gastado`] : []),
     ...(h && h.count ? [`🐜 Hormiga: ${S(h.total_cents)} en ${h.count} gastos chicos (${h.pct_of_expense} %)`] : []),
     ...(s.info.days_left > 0 && s.income_cents > 0 ? [`🔮 A este ritmo cierras con ${S(f.libre_end_cents)} libres y ahorras ${S(f.saving_projected_cents)}`] : []),
