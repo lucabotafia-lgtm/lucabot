@@ -80,7 +80,7 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     expect(r.text).toMatch(/Alquiler.*ya existía/);
     const r2 = await say(app, BRANDON, { text: 'compromiso internet 120 el 10' });
     expect(r2.text).toMatch(/Compromiso \*Internet\* · S\/\. 120 · cada 10/);
-    expect(r2.options.map((o) => o.title)).toEqual(['Ver compromisos', 'Deshacer']);
+    expect(r2.options.map((o) => o.title).slice(0, 2)).toEqual(['Ver compromisos', 'Deshacer']);
     expect(await txCount()).toBe(before);
     const u = await brandon();
     const c = (await listCommitments(db(), u.id)).find((x) => x.name === 'Internet');

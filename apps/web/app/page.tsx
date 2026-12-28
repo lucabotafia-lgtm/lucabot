@@ -262,9 +262,9 @@ function PlataCard({ h }: { h: Home }) {
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-        <Link href="/billetera" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
-        <Link href="/metas" className="tile"><small>💎 Ahorrado</small><b className="tnum"><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>en metas</small></Link>
-        <Link href="/patrimonio" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
+        <Link href="/billetera" className="tile"><small>💵 Disponible</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
+        <Link href="/metas" className="tile"><small>💎 Ahorrado</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>para guardar</small></Link>
+        <Link href="/patrimonio" className="tile"><small>💰 Total</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
       </div>
       {cuentas.length > 0 && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
