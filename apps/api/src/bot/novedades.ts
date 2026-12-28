@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.11.0 · 28 dic 2026* · Inversiones',
+  '· Fondos, plazos fijos, acciones y cripto en su propia pantalla: cuánto valen, cuánto pusiste y cuánto ganaste mes a mes.',
+  '· Por aquí: "tengo un fondo mutuo de 5000", "aporté 200 al fondo", "el fondo vale 5200" o *inversiones*.',
+  '· Lo que aportas cuenta como ahorro, no como gasto, y suma a tu patrimonio.',
+  '',
   '*v0.10.3 · 28 dic 2026* · los logos de tus bancos',
   '· En la web, cada tarjeta lleva el color y el logo de su banco. También los ves en Home, Transacciones y al anotar un gasto.',
   '',

@@ -253,7 +253,10 @@ function montoTx(t: Tx) {
 
 /** Medio de pago con la inicial del banco en vez de emoji (módulo cuentas) */
 function Medio({ t }: { t: Tx }) {
-  if (t.type === "transferencia") return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{t.account && <BankBadge account={t.account} size={22} />}{t.account?.name} → {t.to_account && <BankBadge account={t.to_account} size={22} />}{t.to_account?.name}</span>;
+  if (t.type === "transferencia") {
+    const lado = (a: Tx["account"]) => (a ? <><BankBadge account={a} size={22} />{a.name}</> : <>{t.note === "Inversión" ? "📈 Inversiones" : "—"}</>);
+    return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{lado(t.account)} → {lado(t.to_account)}</span>;
+  }
   if (!t.account) return <>—</>;
   return <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><BankBadge account={t.account} size={22} />{t.account.name}</span>;
 }

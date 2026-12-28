@@ -27,6 +27,7 @@ const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)
   { href: "/tarjetas", icon: "💳", label: "Tarjetas", key: "tarjetas" },
   { href: "/prestamos", icon: "🤝", label: "Préstamos", key: "prestamos" },
   { href: "/patrimonio", icon: "💎", label: "Patrimonio", key: "patrimonio" },
+  { href: "/inversiones", icon: "📈", label: "Inversiones", key: "inversiones" },
   null,
   { href: "/asesor", icon: "🧠", label: "Asesor IA", key: "asesor" },
   { href: "/gamificacion", icon: "🏆", label: "Gamificación", key: "gamificacion" },

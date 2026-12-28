@@ -118,12 +118,6 @@ export const module: BotModule = {
       return true;
     }
 
-    // ---- "no uso inversiones, sácalo" / "/inversiones" (no es módulo todavía) ----
-    if (/^\/?inversiones$/.test(t) || /^(apaga|desactiva|quita|saca|no uso|prende|activa)\s+(el |la |las |los )?(m[oó]dulo )?inversiones/.test(t)) {
-      await api.reply(ctx, { text: '📈 Inversiones todavía no es un módulo, así que no hay nada que prender o apagar. Si quieres que cuente en tu patrimonio, dime por ejemplo *"tengo un fondo mutuo de 5000"*.' });
-      return true;
-    }
-
     // ---- compromisos: crear "compromiso alquiler 1400 el 21" ----
     m = t.match(/^(?:nuevo\s+|crear?\s+|agrega(?:r)?\s+|anota(?:r)?\s+)?(?:compromiso|pago fijo|gasto fijo|recurrente)\s+(?:de\s+)?(.+?)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:el|los|cada|todos los)\s+(?:dia\s+)?(\d{1,2}|lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?:\s+de cada mes)?)?$/);
     if (m) { await this.crearCompromiso!(ctx, api, m[1], m[2], m[3]); return true; }

@@ -79,7 +79,7 @@ function Grafico({ p }: { p: Patrimonio }) {
 }
 
 function Lista({ titulo, total, lines, side, onEdit, onAdd, vacio }: { titulo: string; total: number; lines: NetWorthLine[]; side: "activo" | "pasivo"; onEdit: (l: NetWorthLine) => void; onAdd: () => void; vacio: string }) {
-  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito", prestamo: "préstamos pendientes", cuotas: "cuotas que aún no se cortan" };
+  const kindLabel: Record<NetWorthLine["kind"], string> = { cuenta: "cuenta", meta: "meta", manual: "manual", tarjeta: "tarjeta de crédito", prestamo: "préstamos pendientes", cuotas: "cuotas que aún no se cortan", inversion: "inversión" };
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{titulo}</span><b>{soles(total)}</b></div>
@@ -113,8 +113,8 @@ function Editor({ state, onClose, onSaved }: { state: { line?: NetWorthLine; sid
   const [key, setKey] = useState<string | null>(null);
   // reinicia el formulario cuando cambia lo que se edita
   const k = state ? `${state.side}:${l?.id ?? "nuevo"}` : null;
-  if (k !== key) { setKey(k); setSide(state?.side ?? "activo"); setType((l?.type as NetWorthType) ?? (state?.side === "pasivo" ? "prestamo" : "inversion")); setName(l?.name ?? ""); setMonto(l ? String(l.amount_cents / 100) : ""); setNote(l?.note ?? ""); setErr(null); }
-  const tipos = TIPOS.filter((t) => t.side === side);
+  if (k !== key) { setKey(k); setSide(state?.side ?? "activo"); setType((l?.type as NetWorthType) ?? (state?.side === "pasivo" ? "prestamo" : "inmueble")); setName(l?.name ?? ""); setMonto(l ? String(l.amount_cents / 100) : ""); setNote(l?.note ?? ""); setErr(null); }
+  const tipos = TIPOS.filter((t) => t.side === side && (l || (t.value !== "inversion" && t.value !== "deposito"))); // las inversiones nuevas van en su pantalla
   async function guardar() {
     const cents = Math.round(Number(monto.replace(",", "")) * 100);
     if (!name.trim()) return setErr("Ponle un nombre.");
@@ -134,13 +134,14 @@ function Editor({ state, onClose, onSaved }: { state: { line?: NetWorthLine; sid
   return (
     <Sheet open={!!state} onClose={onClose} title={l ? "Editar" : side === "activo" ? "Nuevo activo" : "Nuevo pasivo"}>
       <div className="seg" style={{ marginBottom: 10 }}>
-        <button aria-pressed={side === "activo"} onClick={() => { setSide("activo"); setType("inversion"); }}>Activo (tengo)</button>
+        <button aria-pressed={side === "activo"} onClick={() => { setSide("activo"); setType("inmueble"); }}>Activo (tengo)</button>
         <button aria-pressed={side === "pasivo"} onClick={() => { setSide("pasivo"); setType("prestamo"); }}>Pasivo (debo)</button>
       </div>
       <label className="lbl">Tipo</label>
       <select className="field" value={type} onChange={(e) => setType(e.target.value as NetWorthType)} style={{ margin: "4px 0 10px" }}>{tipos.map((t) => <option key={t.value} value={t.value}>{t.emoji} {t.label}</option>)}</select>
+      {side === "activo" && !l && <p className="hint" style={{ marginTop: 0 }}>¿Un fondo, plazo fijo, acciones o cripto? Va en <Link href="/inversiones" className="link">Inversiones ›</Link> y aquí suma solo.</p>}
       <label className="lbl">Nombre</label>
-      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "activo" ? "Ej.: Fondo mutuo BCP" : "Ej.: Préstamo ESAN"} style={{ margin: "4px 0 10px" }} />
+      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "activo" ? "Ej.: Moto Yamaha" : "Ej.: Préstamo ESAN"} style={{ margin: "4px 0 10px" }} />
       <label className="lbl">{side === "activo" ? "Valor hoy (S/.)" : "Saldo que debo (S/.)"}</label>
       <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" style={{ margin: "4px 0 10px" }} />
       <label className="lbl">Nota (opcional)</label>

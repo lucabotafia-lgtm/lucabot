@@ -4,6 +4,7 @@ import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
 import { categoryIndex, type CategoryIndex } from '../db/categories.js';
 import { listGoals } from '../db/misc.js';
+import { INVESTMENT_DEST } from '../db/transactions.js';
 import { sumByMonthCategory, sumTransfersByMonth, sumExpenseByAccount, sumExpenseByWeekday, sumExpenseByMerchant, hormigaAggs, monthTotals, exportRows, loanPaymentsBetween, listSnapshots, type RepFilter } from '../db/reportes.js';
 import { getUserSettings } from '../db/notificaciones.js';
 import type { Account, UserRow, TxType } from '../types.js';
@@ -114,8 +115,8 @@ export async function reporteIngresos(db: Db, user: UserRow, range: RepRange, ac
   return { range: { period: range.period, months: range.months, label: range.label, ref: range.ref }, total_cents: grand, totals_by_month: totals, lines: finish([...real.values()], range.months, grand), other_lines: finish([...other.values()], range.months, otherTotal), other_total_cents: otherTotal };
 }
 
-export type TransferKind = 'ahorro' | 'tarjeta' | 'efectivo' | 'propias' | 'otra';
-const TRANSFER_LABEL: Record<TransferKind, [string, string]> = { ahorro: ['💜', 'A ahorro y metas'], tarjeta: ['💳', 'Pago de tarjeta'], efectivo: ['🏧', 'Retiro de efectivo'], propias: ['🔄', 'Entre cuentas propias'], otra: ['↗️', 'Sin cuenta de destino'] };
+export type TransferKind = 'inversion' | 'ahorro' | 'tarjeta' | 'efectivo' | 'propias' | 'otra';
+const TRANSFER_LABEL: Record<TransferKind, [string, string]> = { inversion: ['📈', 'A inversiones'], ahorro: ['💜', 'A ahorro y metas'], tarjeta: ['💳', 'Pago de tarjeta'], efectivo: ['🏧', 'Retiro de efectivo'], propias: ['🔄', 'Entre cuentas propias'], otra: ['↗️', 'Sin cuenta de destino'] };
 
 export function transferKind(from: Account | undefined, to: Account | undefined): TransferKind {
   if (!to) return 'otra';
@@ -137,7 +138,7 @@ export async function reporteTransferencias(db: Db, user: UserRow, range: RepRan
   let grand = 0;
   for (const r of rows) {
     const i = mi.get(r.month); if (i === undefined) continue;
-    const k = transferKind(byId.get(r.account_id ?? ''), byId.get(r.to_account_id ?? ''));
+    const k = r.to_account_id === INVESTMENT_DEST ? 'inversion' : transferKind(byId.get(r.account_id ?? ''), byId.get(r.to_account_id ?? ''));
     const [emoji, name] = TRANSFER_LABEL[k];
     const line = lines.get(k) ?? lines.set(k, { ...lineOf(k, name, emoji, range.months.length), kind: k }).get(k)!;
     line.by_month[i] += r.amount_cents; line.total_cents += r.amount_cents; line.count += r.count;

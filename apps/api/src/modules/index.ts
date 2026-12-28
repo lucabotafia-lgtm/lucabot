@@ -9,8 +9,9 @@ import { register as compartidos } from './compartidos.js';
 import { register as onboarding } from './onboarding.js';
 import { register as asistente } from './asistente.js';
 import { register as billetera } from './billetera.js';
+import { register as inversiones } from './inversiones.js';
 import { register as calendario } from './calendario.js';
 
 export async function registerModules(app: FastifyInstance): Promise<void> {
-  for (const r of [onboarding, cuentas, billetera, metas, calendario, reportes, notificaciones, compartidos, asistente]) await r(app);
+  for (const r of [onboarding, cuentas, billetera, inversiones, metas, calendario, reportes, notificaciones, compartidos, asistente]) await r(app);
 }

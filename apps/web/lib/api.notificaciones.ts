@@ -13,7 +13,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 const d = async <T,>(v: T, ms = 200): Promise<T> => { await new Promise((r) => setTimeout(r, ms)); return v; };
 
 // ---------- tipos ----------
-export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema"
+export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "inversion" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema"
   | "sugerencias" | "por_clasificar" | "compartido" | "prestamo_cobro" | "tarjeta_corte" | "sueldo" | "decision" | "seguimiento" | "ingreso_grande";
 export type Notif = {
   id: string; kind: NotifKind; at: string; read: boolean; status: string; channel: "whatsapp" | "web";
@@ -21,7 +21,7 @@ export type Notif = {
 };
 export type Prefs = {
   cierre_dia: boolean; cierre_dia_hora: number; cierre_semana: boolean; presupuesto: boolean; pago_proximo: boolean; pago_atrasado: boolean;
-  meta_aporte: boolean; reporte_mensual: boolean; regla_48h: boolean; regla_48h_pct: number; gamificacion: boolean;
+  meta_aporte: boolean; inversiones: boolean; reporte_mensual: boolean; regla_48h: boolean; regla_48h_pct: number; gamificacion: boolean;
   sugerencias: boolean; ingreso_grande: boolean; compartidos: boolean; prestamos: boolean; tarjeta_corte: boolean; sueldo: boolean; por_clasificar: boolean;
 };
 export type PrefLabel = { key: keyof Prefs; label: string; detail: string };
@@ -61,7 +61,7 @@ const DEMO_PLANS: PlanInfo[] = [
   { key: "ultra", name: "Ultra", price_cents: 2500, price_label: "S/. 25 / mes", intro: "Todo lo incluido en Pro, más:", features: ["Asesor IA ilimitado", "Compartidos hasta 5 personas", "Bot en tu grupo de WhatsApp", "Conciliación con el estado de cuenta", "Importar historial"] },
 ];
 const DEMO_PLAN: PlanView = { plan: "pro", effective: "pro", name: "Pro", trial_until: null, trial_active: false, trial_used: false, plans: DEMO_PLANS, free_limit: 50, used_tx: 38, remaining_tx: null, features: { asesor: true, tx_ilimitadas: true, compartidos: false } };
-const DEMO_PREFS: Prefs = { cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true, meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true, sugerencias: true, ingreso_grande: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true };
+const DEMO_PREFS: Prefs = { cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true, meta_aporte: true, inversiones: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true, sugerencias: true, ingreso_grande: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true };
 const DEMO_LABELS: PrefLabel[] = [
   { key: "cierre_dia", label: "Cierre del día", detail: "Cómo cerraste el día, a la hora que elijas" }, { key: "cierre_semana", label: "Cierre de semana", detail: "Domingo 20:00" },
   { key: "presupuesto", label: "Alertas de presupuesto", detail: "Al 70 % y 90 % (60 % y 80 % si tu ingreso varía)" }, { key: "pago_proximo", label: "Pagos próximos", detail: "1 día antes, 9:00" },

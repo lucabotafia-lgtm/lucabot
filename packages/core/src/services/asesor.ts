@@ -3,6 +3,7 @@
 import type { Db } from '../db/pool.js';
 import { listTx } from '../db/transactions.js';
 import { upsertSuggestion, listSuggestions, type AdvisorSuggestion } from '../db/reportes.js';
+import { portafolio } from './inversiones.js';
 import type { UserRow } from '../types.js';
 import { formatMoney } from '../money.js';
 import { color } from '../calc.js';
@@ -19,7 +20,7 @@ export interface AsesorContexto { texto: string; sim: SimContext; summary: Month
 
 /** Resumen en texto plano (≈ 1 500 caracteres) que va al modelo: mes, Libre, presupuestos, metas, compromisos y los últimos 30 movimientos agregados */
 export async function contextoAsesor(db: Db, user: UserRow, now = new Date()): Promise<AsesorContexto> {
-  const [s, sim, ult] = await Promise.all([monthSummary(db, user, now), contextoSimulacion(db, user, now), listTx(db, user.id, user.timezone, { period: 'todo', limit: 30, now })]);
+  const [s, sim, ult, inv] = await Promise.all([monthSummary(db, user, now), contextoSimulacion(db, user, now), listTx(db, user.id, user.timezone, { period: 'todo', limit: 30, now }), portafolio(db, user, now)]);
   const b = budgetItems(s, user.income_variable);
   const lines: string[] = [];
   lines.push(`Usuario: ${user.name}. Mes: ${s.info.month} (día ${s.info.day} de ${s.info.days_in_month}, faltan ${s.info.days_left}).`);
@@ -34,6 +35,7 @@ export async function contextoAsesor(db: Db, user: UserRow, now = new Date()): P
   if (cats.length) lines.push(`Gasto por categoría: ${cats.join(' · ')}.`);
   if (s.goals.length) lines.push(`Metas: ${s.goals.map((g) => `${g.name} ${S(g.saved_cents)}/${S(g.target_cents)}${g.monthly_cents ? ` (${S(g.monthly_cents)} al mes)` : ''}${g.deadline ? ` para ${g.deadline}` : ''}`).join(' · ')}.`);
   else lines.push('Metas: ninguna.');
+  if (inv.items.length) lines.push(`Inversiones: ${S(inv.value_cents)} (puso ${S(inv.contributed_cents)}, ganancia ${S(inv.gain_cents)}): ${inv.items.map((i) => `${i.name} ${S(i.value_home_cents)}`).join(' · ')}.`);
   if (ult.items.length) {
     const agg = new Map<string, { n: number; total: number }>();
     for (const t of ult.items) { const k = `${t.type}:${t.category?.name ?? t.merchant ?? 'otro'}`; const a = agg.get(k) ?? { n: 0, total: 0 }; a.n++; a.total += t.amount_home_cents; agg.set(k, a); }

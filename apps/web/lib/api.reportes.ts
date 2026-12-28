@@ -55,7 +55,7 @@ export type Hormiga = {
   series: { label: string; amount_cents: number; count: number }[];
   monthly_estimate_cents: number; tip: string;
 };
-export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta" | "prestamo" | "cuotas"; editable: boolean; id?: string; type?: string; note?: string | null; href?: string; origin?: string };
+export type NetWorthLine = { key: string; name: string; emoji: string; amount_cents: number; kind: "cuenta" | "meta" | "manual" | "tarjeta" | "prestamo" | "cuotas" | "inversion"; editable: boolean; id?: string; type?: string; note?: string | null; href?: string; origin?: string };
 export type Patrimonio = {
   month: string; month_label: string; assets_cents: number; liabilities_cents: number; net_cents: number; assets: NetWorthLine[]; liabilities: NetWorthLine[];
   series: { month: string; label: string; assets_cents: number; liabilities_cents: number; net_cents: number; forecast: boolean }[];

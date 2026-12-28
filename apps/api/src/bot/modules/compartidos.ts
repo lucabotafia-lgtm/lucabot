@@ -145,7 +145,7 @@ export async function importDocumentMessage(api: BotApi, userId: string, filenam
 
 export const module: BotModule = {
   name: 'compartidos',
-  menuLines: () => [{ text: '👥 /compartidos · gastos con tu pareja o familia', moduleKey: 'compartidos' }, { text: '📥 /importar · trae tu historial (WhatsApp, Excel, banco)', moduleKey: 'importar' }],
+  menuLines: () => [{ text: '👥 /compartidos · gastos con tu pareja o familia', moduleKey: 'compartidos' }, { text: '📥 /importar · trae tu historial', moduleKey: 'importar' }],
   commands: [
     { match: /^\/?(compartidos?|espacios?|mis espacios|compartir)$/, moduleKey: 'compartidos' },
     { match: /^\/?(importar|importa|historial|subir historial|importar historial)$/, moduleKey: 'importar' }

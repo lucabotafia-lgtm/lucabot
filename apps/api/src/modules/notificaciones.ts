@@ -55,6 +55,7 @@ export const PREF_LABELS: { key: keyof NotificationPrefs; label: string; detail:
   { key: 'pago_proximo', label: 'Pagos próximos', detail: '1 día antes, 9:00' },
   { key: 'pago_atrasado', label: 'Pagos atrasados', detail: 'Al día siguiente, 9:00' },
   { key: 'meta_aporte', label: 'Metas: recordatorio de aporte', detail: 'Día 2 de cada mes' },
+  { key: 'inversiones', label: 'Inversiones', detail: 'Tu día de aporte y, una vez al mes, "¿cuánto vale hoy?"' },
   { key: 'reporte_mensual', label: 'Reporte mensual', detail: 'Día 1, 9:00: "tu reporte está listo"' },
   { key: 'regla_48h', label: 'Regla de 48 h', detail: 'Gasto grande: te sugiero esperar antes de decidir' },
   { key: 'gamificacion', label: 'Rachas, medallas y ligas', detail: 'Récords, medalla del mes y cambios de liga' },
@@ -89,7 +90,7 @@ export async function register(app: FastifyInstance): Promise<void> {
   app.get('/api/notificaciones/preferencias', { preHandler: authed }, async (req) => ({ prefs: await getPrefs(app.db, currentUser(req).id), labels: PREF_LABELS, defaults: DEFAULT_PREFS }));
   const prefsBody = z.object({
     cierre_dia: z.boolean().optional(), cierre_dia_hora: z.number().int().min(18).max(23).optional(), cierre_semana: z.boolean().optional(), presupuesto: z.boolean().optional(),
-    pago_proximo: z.boolean().optional(), pago_atrasado: z.boolean().optional(), meta_aporte: z.boolean().optional(), reporte_mensual: z.boolean().optional(),
+    pago_proximo: z.boolean().optional(), pago_atrasado: z.boolean().optional(), meta_aporte: z.boolean().optional(), inversiones: z.boolean().optional(), reporte_mensual: z.boolean().optional(),
     regla_48h: z.boolean().optional(), regla_48h_pct: z.number().int().min(10).max(100).optional(), gamificacion: z.boolean().optional(),
     sugerencias: z.boolean().optional(), ingreso_grande: z.boolean().optional(), compartidos: z.boolean().optional(), prestamos: z.boolean().optional(),
     tarjeta_corte: z.boolean().optional(), sueldo: z.boolean().optional(), por_clasificar: z.boolean().optional()

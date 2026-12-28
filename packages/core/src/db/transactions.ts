@@ -270,10 +270,18 @@ export interface DayAgg { day: Ymd; type: TxType; category_id: string | null; ac
 
 /** Agregado por día local, tipo, categoría y cuenta entre [from, to). Entran las confirmadas y las "por clasificar"
  *  (ya son gasto, solo les falta categoría); las "por confirmar" no cuentan hasta que el usuario las confirme. */
+/** Destino que usan los agregados cuando una transferencia fue a una inversión (no es una cuenta) */
+export const INVESTMENT_DEST = '00000000-0000-4000-8000-00000000001a';
+export const DEST_SQL = `coalesce(t.to_account_id, (select '${INVESTMENT_DEST}'::uuid from investment_moves im where im.tx_id = t.id and im.type = 'aporte'))`;
+/** ¿Esa transferencia fue ahorro? Cuentas "para guardar" e inversiones. */
+export function isSavingDest(accounts: { id: string; kind: string }[], destId: string | null | undefined): boolean {
+  return destId === INVESTMENT_DEST || accounts.find((a) => a.id === destId)?.kind === 'guardar';
+}
+
 export async function aggregateByDay(db: Db, userId: string, tz: string, from: Date, to: Date): Promise<DayAgg[]> {
   return many<DayAgg>(
     db,
-    `select to_char(t.occurred_at at time zone $4, 'YYYY-MM-DD') as day, t.type, t.category_id, t.account_id, t.to_account_id,
+    `select to_char(t.occurred_at at time zone $4, 'YYYY-MM-DD') as day, t.type, t.category_id, t.account_id, ${DEST_SQL} as to_account_id,
             sum(t.amount_home_cents) as amount_cents, count(*)::int as count, min(t.amount_home_cents) as min_cents
      from transactions t where t.user_id = $1 and t.status in ('confirmada', 'por_clasificar') and t.occurred_at >= $2 and t.occurred_at < $3
      group by 1,2,3,4,5 order by 1`,

@@ -8,6 +8,7 @@ export const MODULE_DEFS: ModuleDef[] = [
   { key: 'prestamos', label: 'Préstamos', emoji: '🤝', hint: 'Si no prestas ni debes, apágalo' },
   { key: 'tarjetas', label: 'Tarjetas', emoji: '💳', hint: 'No usas crédito: apágalo' },
   { key: 'patrimonio', label: 'Patrimonio', emoji: '💎', hint: '' },
+  { key: 'inversiones', label: 'Inversiones', emoji: '📈', hint: 'Fondos, acciones, depósitos, cripto' },
   { key: 'reportes', label: 'Reportes', emoji: '📋', hint: '' },
   { key: 'gamificacion', label: 'Gamificación', emoji: '🏆', hint: 'Puntos, ligas y medallas' },
   { key: 'compartidos', label: 'Compartidos', emoji: '👥', hint: 'Ultra' },

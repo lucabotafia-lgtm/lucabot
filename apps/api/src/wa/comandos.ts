@@ -1,5 +1,5 @@
 /** Comandos que WhatsApp muestra al escribir "/" en el chat de LucaBot (máx. 30). El nombre va sin la barra.
- *  /plan y /novedades siguen funcionando escritos, pero salieron de esta lista para no pasar del tope de 30. */
+ *  /plan, /ayuda y /novedades siguen funcionando escritos, pero salieron de esta lista para no pasar del tope de 30. */
 export const WA_COMMANDS: { name: string; description: string }[] = [
   { name: 'menu', description: 'Todo lo que puedo hacer' },
   { name: 'inicio', description: 'Resumen de tu día: libre, hoy y pendientes' },
@@ -20,6 +20,7 @@ export const WA_COMMANDS: { name: string; description: string }[] = [
   { name: 'prestamos', description: 'Quién te debe y a quién le debes' },
   { name: 'reporte', description: 'En qué se te fue la plata este mes' },
   { name: 'patrimonio', description: 'Activos, pasivos y tu neto' },
+  { name: 'inversiones', description: 'Cuánto valen tus inversiones y cómo van' },
   { name: 'asesor', description: 'Sugerencias y “¿me alcanza?”' },
   { name: 'diagnostico', description: 'Tu salud financiera en 8 preguntas' },
   { name: 'avisos', description: 'Tus últimos avisos y preferencias' },
@@ -30,7 +31,6 @@ export const WA_COMMANDS: { name: string; description: string }[] = [
   { name: 'categorias', description: 'Tus categorías y subcategorías' },
   { name: 'cuentas', description: 'Tus cuentas y billeteras' },
   { name: 'ingreso', description: 'Cambiar tu ingreso mensual (fijo o variable)' },
-  { name: 'ayuda', description: 'Cómo registrar gastos, fotos y correcciones' },
 ];
 /** Rompehielos del primer chat (máx. 4, 80 caracteres) */
 export const WA_PROMPTS = ['Quiero empezar', '¿Cómo registro un gasto?', '¿Cuánto me queda este mes?', 'Dame el enlace de la web'];

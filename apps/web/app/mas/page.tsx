@@ -18,7 +18,6 @@ const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, ""
 
 // Solo lo que de verdad falta (etapa 4): lo construido ya no se lista. Si un módulo con ese nombre aparece en MODULES, la fila se oculta sola.
 const PRONTO: [string, string, string][] = [
-  ["📈", "Inversiones", "Fondos, depósitos y acciones dentro de tu patrimonio, con rendimiento mes a mes."],
   ["📧", "Conecta tu correo", "LucaBot lee las notificaciones de tu banco y anota los consumos solo."],
   ["📲", "App nativa", "LucaBot en la tienda de tu celular, con avisos en la pantalla de bloqueo."],
 ];

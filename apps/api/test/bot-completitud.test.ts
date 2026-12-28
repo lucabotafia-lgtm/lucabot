@@ -214,9 +214,12 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     expect(await txCount()).toBe(before);
   });
 
-  it('"/inversiones" y "no uso inversiones, sácalo" explican que no es módulo', async () => {
-    expect((await say(app, BRANDON, { text: '/inversiones' })).text).toMatch(/todavía no es un módulo/);
-    expect((await say(app, BRANDON, { text: 'no uso inversiones, sácalo' })).text).toMatch(/todavía no es un módulo/);
+  it('"/inversiones" abre el módulo y "no uso inversiones, sácalo" lo apaga', async () => {
+    expect((await say(app, BRANDON, { text: '/inversiones' })).text).toMatch(/Inversiones/);
+    await say(app, BRANDON, { text: 'no uso inversiones, sácalo' });
+    expect((await say(app, BRANDON, { text: '/inversiones' })).text).toMatch(/apagad/i);
+    await say(app, BRANDON, { text: 'prende inversiones' });
+    expect((await say(app, BRANDON, { text: '/inversiones' })).text).toMatch(/Todavía no tienes/);
   });
 
   it('una frase de configuración que nadie entiende no se guarda como gasto por confirmar', async () => {

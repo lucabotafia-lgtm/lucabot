@@ -9,6 +9,7 @@ import {
   enqueueNotification, notificationExists, allPrefs, getPrefs, claimDue, pendingForUser, setNotificationStatus, expireStale, withinWindow,
   addPoints, PL_BY_KIND, pointsFor, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
   todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction,
+  listInvestments, portafolio, isModuleOn, monthLastDay,
   generarSugerencias, listSuggestions, dueDecisions, markDecisionReminded, listSpaces, listSpaceExpenses, listLoans, cardsView, monthTotals, reporteHormiga, totalPoints, leagueFor
 } from '@lucabot/core';
 
@@ -48,6 +49,7 @@ export async function generateForUser(g: Gen): Promise<number> {
   if (await pagosAtrasados(g)) n++;
   if (await reporteMensual(g)) n++;
   if (await metaAporte(g)) n++;
+  if (await inversionesDelMes(g)) n++;
   // Prio 12 · avisos del coach
   if (await sugerenciasNuevas(g)) n++;
   if (await porClasificarDomingo(g)) n++;
@@ -343,6 +345,33 @@ async function metaAporte(g: Gen): Promise<boolean> {
   const text = [`🎯 *Aporte a tus metas · ${monthLabel(monthOf(g.today))}*`, lista, `Te toca pasar ${S(s.goals_pending_cents)} a tus cuentas para guardar. Ya está descontado de tu Libre; cuando lo transfieras, regístralo y te lo marco.`].join('\n');
   await enqueueNotification(g.db, { user_id: g.user.id, kind: 'meta_aporte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Aporte a tus metas: ${S(s.goals_pending_cents)}`, text, emoji: '🎯', href: '/mas#metas', options: [{ id: 'notif:web:/mas', title: 'Ver mis metas' }, { id: 'notif:ok', title: 'Después' }] } });
   return true;
+}
+
+// inversiones: el día que elegiste para aportar y, el día 1, "¿cuánto vale hoy?" si alguna lleva 28 días o más sin actualizar
+async function inversionesDelMes(g: Gen): Promise<boolean> {
+  if (!g.prefs.inversiones || !slotOpen(g, 10)) return false;
+  const day = dayOfMonth(g.today), last = Number(monthLastDay(monthOf(g.today)).slice(8));
+  const inv = (await listInvestments(g.db, g.user.id));
+  if (!inv.length || !isModuleOn(await getUserSettings(g.db, g.user.id), 'inversiones')) return false;
+  let sent = false;
+  const toca = inv.filter((i) => i.monthly_cents && Math.min(i.monthly_day ?? 2, last) === day);
+  for (const i of toca) {
+    const key = `inversion_aporte:${i.id}:${monthOf(g.today)}`;
+    if (await notificationExists(g.db, key)) continue;
+    const m = formatMoney(i.monthly_cents!, { compact: true, currency: i.currency });
+    await enqueueNotification(g.db, { user_id: g.user.id, kind: 'inversion', due_at: dueAt(g, 10), dedupe_key: key, payload: { title: `Hoy toca aportar ${m} a ${i.name}`, text: `📈 Hoy toca tu aporte de *${m}* a *${i.name}*.\nCuando lo hagas, toca el botón y lo anoto.`, emoji: '📈', href: '/inversiones', options: [{ id: `inv:ap:${i.id}:${i.monthly_cents}`, title: 'Ya aporté' }, { id: 'notif:ok', title: 'Después' }] } });
+    sent = true;
+  }
+  if (day === 1) {
+    const key = `inversion_valor:${g.user.id}:${monthOf(g.today)}`;
+    const viejas = (await portafolio(g.db, g.user, g.now)).items.filter((i) => (i.stale_days ?? 0) >= 28);
+    if (viejas.length && !(await notificationExists(g.db, key))) {
+      const ej = viejas[0];
+      await enqueueNotification(g.db, { user_id: g.user.id, kind: 'inversion', due_at: dueAt(g, 10), dedupe_key: key, payload: { title: '¿Cuánto valen hoy tus inversiones?', text: [`📈 *¿Cuánto valen hoy?*`, ...viejas.slice(0, 5).map((i) => `· ${i.name}: ${formatMoney(i.value_cents, { compact: true, currency: i.currency })} hace ${i.stale_days} días`), '', `Míralo en la app de tu banco y dime, por ejemplo: *"${ej.name.toLowerCase()} vale ${Math.round(ej.value_cents / 100)}"*. Así te calculo cómo te fue en el mes.`].join('\n'), emoji: '📈', href: '/inversiones', options: [{ id: 'notif:web:/inversiones', title: 'Actualizar en la web' }, { id: 'notif:ok', title: 'Después' }] } });
+      sent = true;
+    }
+  }
+  return sent;
 }
 
 // ---------- al registrar un gasto (F4, P1, C1.3, PL) ----------

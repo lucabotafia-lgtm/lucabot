@@ -245,7 +245,7 @@ describe('configuración', () => {
     expect(p.json().user).toMatchObject({ email: 'brandon@correo.com', contact_phone: '+51 999 111 222', font_size: 'grande' });
     const bad = await app.inject({ method: 'PATCH', url: '/api/configuracion', headers: H, payload: { timezone: 'Marte/Olimpo' } });
     expect(bad.statusCode).toBe(400);
-    const m = await app.inject({ method: 'PUT', url: '/api/configuracion/modulos', headers: H, payload: { off: ['tarjetas', 'inversiones', 'notificaciones'] } });
+    const m = await app.inject({ method: 'PUT', url: '/api/configuracion/modulos', headers: H, payload: { off: ['tarjetas', 'inventado', 'notificaciones'] } });
     expect(m.json().off).toEqual(['tarjetas']); // solo claves válidas; notificaciones no se apaga
     expect(isModuleOn({ modules_off: m.json().off }, 'tarjetas')).toBe(false);
     expect(isModuleOn({ modules_off: m.json().off }, 'metas')).toBe(true);

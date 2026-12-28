@@ -30,10 +30,11 @@ export interface BotModule {
 import { module as metas } from './metas.js';
 import { module as cuentas } from './cuentas.js';
 import { module as billetera } from './billetera.js';
+import { module as inversiones } from './inversiones.js';
 import { module as reportes } from './reportes.js';
 import { module as notificaciones } from './notificaciones.js';
 import { module as compartidos } from './compartidos.js';
 import { module as onboarding } from './onboarding.js';
 import { module as frases } from './frases.js';
 
-export const BOT_MODULES: BotModule[] = [onboarding, billetera, cuentas, metas, reportes, notificaciones, compartidos, frases];
+export const BOT_MODULES: BotModule[] = [onboarding, billetera, cuentas, metas, inversiones, reportes, notificaciones, compartidos, frases];

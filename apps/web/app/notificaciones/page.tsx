@@ -12,7 +12,7 @@ import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/componen
 
 type Filtro = "todos" | "sinleer" | "cierres" | "pagos" | "presupuesto" | "otros";
 const FILTROS: [Filtro, string][] = [["todos", "Todos"], ["sinleer", "Sin leer"], ["cierres", "Cierres"], ["pagos", "Pagos"], ["presupuesto", "Presupuesto"], ["otros", "Otros"]];
-const GRUPO: Record<NotifKind, Filtro> = { cierre_dia: "cierres", cierre_semana: "cierres", pago_proximo: "pagos", pago_atrasado: "pagos", prestamo_cobro: "pagos", tarjeta_corte: "pagos", sueldo: "pagos", presupuesto: "presupuesto", regla_48h: "presupuesto", decision: "presupuesto", ingreso_grande: "presupuesto", reporte_mensual: "otros", meta_aporte: "otros", racha: "otros", medalla: "otros", liga: "otros", sistema: "otros", sugerencias: "otros", por_clasificar: "otros", compartido: "otros", seguimiento: "otros" };
+const GRUPO: Record<NotifKind, Filtro> = { cierre_dia: "cierres", cierre_semana: "cierres", pago_proximo: "pagos", pago_atrasado: "pagos", prestamo_cobro: "pagos", tarjeta_corte: "pagos", sueldo: "pagos", presupuesto: "presupuesto", regla_48h: "presupuesto", decision: "presupuesto", ingreso_grande: "presupuesto", reporte_mensual: "otros", meta_aporte: "otros", inversion: "otros", racha: "otros", medalla: "otros", liga: "otros", sistema: "otros", sugerencias: "otros", por_clasificar: "otros", compartido: "otros", seguimiento: "otros" };
 const COLOR_DOT: Record<string, string> = { verde: "var(--ok)", amarillo: "var(--warn)", rojo: "var(--bad)" };
 
 export default function NotificacionesPage() {
@@ -199,6 +199,7 @@ function Preferencias() {
         {fila(byKey.pago_proximo)}
         {fila(byKey.pago_atrasado)}
         {fila(byKey.meta_aporte)}
+        {fila(byKey.inversiones)}
         {fila(byKey.reporte_mensual)}
       </div>
       <div className="card">

@@ -8,7 +8,7 @@ import type { Plan } from '../types.js';
 export type NotificationStatus = 'pendiente' | 'esperando_ventana' | 'enviada' | 'error' | 'cancelada';
 export type NotificationKind =
   | 'cierre_dia' | 'cierre_semana' | 'pago_proximo' | 'pago_atrasado' | 'presupuesto' | 'reporte_mensual'
-  | 'meta_aporte' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema'
+  | 'meta_aporte' | 'inversion' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema'
   | 'sugerencias' | 'por_clasificar' | 'compartido' | 'prestamo_cobro' | 'tarjeta_corte' | 'sueldo' | 'decision' | 'seguimiento' | 'ingreso_grande';
 
 export interface NotificationOption { id: string; title: string }
@@ -138,13 +138,14 @@ export interface NotificationPrefs {
   tarjeta_corte: boolean;                           // corte de tarjeta en 3 días y "hoy cerró tu tarjeta"
   sueldo: boolean;                                  // "no veo tu sueldo" el día siguiente a tu día de pago
   por_clasificar: boolean;                          // domingo: "tienes N por clasificar"
+  inversiones: boolean;                             // aporte mensual y "¿cuánto vale hoy?" una vez al mes
   ingreso_grande: boolean;                          // llegó un ingreso grande: ¿algo en mente? simúlalo
 }
 
 export const DEFAULT_PREFS: NotificationPrefs = {
   cierre_dia: true, cierre_dia_hora: 21, cierre_semana: true, presupuesto: true, pago_proximo: true, pago_atrasado: true,
   meta_aporte: true, reporte_mensual: true, regla_48h: true, regla_48h_pct: 30, gamificacion: true,
-  sugerencias: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true, ingreso_grande: true
+  sugerencias: true, compartidos: true, prestamos: true, tarjeta_corte: true, sueldo: true, por_clasificar: true, ingreso_grande: true, inversiones: true
 };
 
 export async function getPrefs(db: Db, userId: string): Promise<NotificationPrefs> {

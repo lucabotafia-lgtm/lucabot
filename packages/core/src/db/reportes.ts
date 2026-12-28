@@ -1,6 +1,7 @@
 // Módulo reportes · acceso a datos: agregados SQL para Reportes (por mes, categoría, medio, día de semana, hormiga),
 // patrimonio (manuales + snapshots), Asesor IA (mensajes, decisiones, sugerencias) y diagnóstico.
 // Regla: todo se agrupa en Postgres; nunca se traen miles de filas a memoria.
+import { DEST_SQL } from './transactions.js';
 import type { Db } from './pool.js';
 import { many, one } from './pool.js';
 import type { TxType } from '../types.js';
@@ -40,7 +41,7 @@ export async function sumTransfersByMonth(db: Db, userId: string, tz: string, f:
   vals.push(tz);
   return many<MonthTransferAgg>(
     db,
-    `select to_char(t.occurred_at at time zone $${vals.length}, 'YYYY-MM') as month, t.account_id, t.to_account_id, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
+    `select to_char(t.occurred_at at time zone $${vals.length}, 'YYYY-MM') as month, t.account_id, ${DEST_SQL} as to_account_id, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
      from transactions t where ${where} group by 1, 2, 3 order by 1`,
     vals
   );

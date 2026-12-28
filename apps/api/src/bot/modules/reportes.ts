@@ -49,8 +49,8 @@ function resumenSim(sim: Simulation): string {
 export const module: BotModule = {
   name: 'reportes',
   menuLines: () => [
-    { text: '📋 /reporte · Gastos por categoría, hormiga y más', moduleKey: 'reportes' }, { text: '💎 /patrimonio · Activos, pasivos y neto', moduleKey: 'patrimonio' },
-    { text: '🧠 /asesor · Sugerencias y "¿me alcanza una moto de 8000?"', moduleKey: 'asesor' }, { text: '🩺 /diagnostico · Tu salud financiera', moduleKey: 'diagnostico' }
+    { text: '📋 /reporte · en qué se te va', moduleKey: 'reportes' }, { text: '💎 /patrimonio · tu neto', moduleKey: 'patrimonio' },
+    { text: '🧠 /asesor · "¿me alcanza una moto de 8000?"', moduleKey: 'asesor' }, { text: '🩺 /diagnostico · tu salud financiera', moduleKey: 'diagnostico' }
   ],
   commands: [
     { match: /^\/?(reporte|reportes)\b/, moduleKey: 'reportes' }, { match: /^\/?patrimonio\b/, moduleKey: 'patrimonio' },

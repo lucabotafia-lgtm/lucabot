@@ -4,6 +4,7 @@ import {
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
   effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays, cardDueByAccount,
   type Account, type Goal,
+  isSavingDest,
   // frente home
   listSuggestions, countUnread, hasHomeMark, reporteListo, cierreMes, repasoMesAnterior, comoVienes, agruparPresupuesto, excepcionesPorMes, proponerExcepciones,
   effectiveBudgetsDetail, sharedPartForMonth, weekdayOf, formatMoney, countByStatus, weekdayLetter as letraDia, type DayAgg, type GroupInput
@@ -192,8 +193,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
     }
     if (a.type === 'transferencia') {
       // ahorro = plata que pasó a una cuenta "para guardar" (no es gasto)
-      const to = accounts.find((x) => x.id === a.to_account_id);
-      if (to?.kind === 'guardar') { saving_transfers += a.amount_cents; if (s) s.saving_cents += a.amount_cents; }
+      if (isSavingDest(accounts, a.to_account_id)) { saving_transfers += a.amount_cents; if (s) s.saving_cents += a.amount_cents; }
       continue;
     }
     if (idx.isNonExpense(a.category_id)) { expenseOther += a.amount_cents; continue; }
@@ -253,7 +253,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
   const transfers = {
     total_cents: transferRows.reduce((s, r) => s + r.amount_home_cents, 0),
     count: transferRows.length,
-    items: transferRows.slice(0, 20).map((r) => ({ id: r.id, from: r.acc_name ?? 'Cuenta', to: r.to_name ?? 'Cuenta', to_saving: accounts.find((x) => x.id === r.to_account_id)?.kind === 'guardar', label: r.merchant ?? r.note ?? 'Transferencia', when: fmtWhen.format(r.occurred_at), amount_cents: r.amount_home_cents }))
+    items: transferRows.slice(0, 20).map((r) => ({ id: r.id, from: r.acc_name ?? (r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to: r.to_name ?? (r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to_saving: accounts.find((x) => x.id === r.to_account_id)?.kind === 'guardar' || (r.note === 'Inversión' && !r.to_account_id), label: r.merchant ?? r.note ?? 'Transferencia', when: fmtWhen.format(r.occurred_at), amount_cents: r.amount_home_cents }))
   };
 
   const daysElapsed = period === 'anio' ? Math.max(1, Number((ref ?? today).slice(5, 7))) : Math.max(1, p.days.filter((d) => d <= today).length);
@@ -282,7 +282,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
     let pIncome = 0, pExpense = 0, pSaving = 0;
     for (const a of prevAggs) {
       if (a.type === 'ingreso') { if (!idx.isNonIncome(a.category_id)) pIncome += a.amount_cents; continue; }
-      if (a.type === 'transferencia') { if (accounts.find((x) => x.id === a.to_account_id)?.kind === 'guardar') pSaving += a.amount_cents; continue; }
+      if (a.type === 'transferencia') { if (isSavingDest(accounts, a.to_account_id)) pSaving += a.amount_cents; continue; }
       if (idx.isNonExpense(a.category_id)) continue;
       pExpense += a.amount_cents;
       const k = keyOf(a.day);
