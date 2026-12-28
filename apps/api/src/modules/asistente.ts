@@ -298,6 +298,14 @@ export class Asistente {
         const total = pend.reduce((a, i) => a + i.amount_cents, 0);
         return { tipo: 'tarjeta', texto: items.length ? `Tienes ${pend.length} pagos pendientes por ${S(total)} en los próximos 30 días.` : 'No tienes pagos en los próximos 30 días.', titulo: 'Próximos pagos', lineas: items.slice(0, 8).map((i) => ({ a: `${i.paid ? '✅' : i.emoji} ${dayLabel(i.next_due)} · ${i.name}`, b: `${S(i.amount_cents)}${i.paid ? ' · pagado' : ''}` })), acciones: [{ tipo: 'navegar', label: 'Ver Calendario', href: '/calendario' }] };
       }
+      // consultas que el bot atiende con sus propios textos (frente bot): en la web se lleva a la pantalla que las muestra
+      case 'proximos_pagos': return this.consulta(ctx, 'compromisos');
+      case 'inicio': return { tipo: 'navegar', texto: 'Te llevo al Home.', href: '/', acciones: [{ tipo: 'navegar', label: 'Abrir Home', href: '/' }] };
+      case 'presupuesto': case 'ayuda_tope': case 'regla': return { tipo: 'navegar', texto: 'Te llevo a Presupuestos.', href: '/presupuestos', acciones: [{ tipo: 'navegar', label: 'Abrir Presupuestos', href: '/presupuestos' }] };
+      case 'forecast': case 'mes_tarjeta': case 'mes_vs': return { tipo: 'navegar', texto: 'Te llevo a Flujo › Mes.', href: '/flujo?p=mes', acciones: [{ tipo: 'navegar', label: 'Abrir Flujo', href: '/flujo?p=mes' }] };
+      case 'suscripciones': return { tipo: 'navegar', texto: 'Te llevo a Calendario, donde están tus recurrentes.', href: '/calendario', acciones: [{ tipo: 'navegar', label: 'Abrir Calendario', href: '/calendario' }] };
+      case 'registro': return { tipo: 'navegar', texto: 'Te llevo a Nuevo gasto.', href: '/nuevo', acciones: [{ tipo: 'navegar', label: 'Nuevo gasto', href: '/nuevo' }] };
+      default: return this.ayuda(ctx);
     }
   }
 

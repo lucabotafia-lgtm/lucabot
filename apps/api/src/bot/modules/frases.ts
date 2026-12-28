@@ -278,6 +278,9 @@ export const module: BotModule = {
     const perms = parsePermisos(t);
     if (perms) {
       const core = (await import('@lucabot/core')) as unknown as Record<string, unknown>;
+      // Si el frente asistente ya tiene la frase completa (tarjeta de permisos), manda esa y no se duplica
+      const full = core.aplicarPermisosFrase as ((db: Db, userId: string, texto: string) => Promise<string | null>) | undefined;
+      if (typeof full === 'function') { const r = await full(db, ctx.user.id, t); if (r) { await api.reply(ctx, { text: r }); return true; } }
       const fn = core.setAsistentePermisos as ((db: Db, userId: string, patch: Record<string, Permiso>) => Promise<unknown>) | undefined;
       const resumen = Object.entries(perms).map(([k, v]) => `${PERMISO_KEYS.find((p) => p.key === k)?.label ?? k}: ${v === 'solo' ? 'lo hago solo' : 'te pregunto'}`).join(' · ');
       if (typeof fn === 'function') {
