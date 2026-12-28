@@ -148,6 +148,8 @@ export interface TxFilter {
   to?: Ymd;
   type?: TxType | 'todo';
   account?: string;
+  /** varias cuentas a la vez (filtro por tipo de medio, frente home) */
+  accounts?: string[];
   status?: TxStatus | TxStatus[];
   q?: string;
   category?: string;
@@ -200,6 +202,7 @@ export async function listTx(db: Db, userId: string, tz: string, f: TxFilter = {
   if (to) add('t.occurred_at < ?', to);
   if (f.type && f.type !== 'todo') add('t.type = ?', f.type);
   if (f.account) { vals.push(f.account); where.push(`(t.account_id = $${vals.length} or t.to_account_id = $${vals.length})`); }
+  if (f.accounts?.length) { vals.push(f.accounts); where.push(`(t.account_id = any($${vals.length}::uuid[]) or t.to_account_id = any($${vals.length}::uuid[]))`); }
   if (statuses) add('t.status = any(?::text[])', statuses);
   else where.push(`t.status <> 'por_confirmar'`); // lo no confirmado no entra en las listas normales ni en total_cents
   if (f.category) { vals.push(f.category); where.push(`(t.category_id = $${vals.length} or c.parent_id = $${vals.length})`); }

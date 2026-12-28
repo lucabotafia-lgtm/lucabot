@@ -7,6 +7,8 @@ import { Sheet } from "./Sheet";
 import { NuevoGastoForm } from "./NuevoGastoForm";
 import { IS_DEMO } from "@/lib/api";
 import { MODULES } from "@/lib/modules";
+import { NavBadge } from "./NavBadges";
+import { OjoImportes } from "./OjoImportes";
 import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
 import { AsistenteBarra, AsistenteSheet } from "./Asistente";
 
@@ -73,7 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
           : (
             <Link key={n.href} href={n.href} aria-current={activo(path, n.href) ? "page" : undefined}>
               <span aria-hidden style={{ width: 20, textAlign: "center" }}>{n.icon}</span>
-              <span>{n.label}</span>
+              <span>{n.label}</span><NavBadge href={n.href} />
             </Link>
           ))}
         <div style={{ marginTop: "auto", padding: "8px 10px" }}>
@@ -86,6 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="topbar">
           <span className="brandmark">● LucaBot</span>
           <AsistenteBarra onOpen={(t) => { setPreg(t); setAsk(true); }} />
+          <OjoImportes />
         </header>
         {children}
       </div>
@@ -95,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
           const on = activo(path, n.href) || (n.href === "/mas" && path !== "/" && !mobile.some((m) => m.href !== "/mas" && activo(path, m.href)));
           return (
             <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}>
-              <b aria-hidden>{n.icon}</b>{n.short}
+              <b aria-hidden>{n.icon}</b>{n.short}<NavBadge href={n.href} />
             </Link>
           );
         })}

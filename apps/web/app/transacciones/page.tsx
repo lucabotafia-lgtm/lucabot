@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { api, hoy } from "@/lib/api";
+import { IS_DEMO, api, hoy } from "@/lib/api";
+import { apiHome, MEDIOS, type Medio } from "@/lib/api.home";
 import { isoLocal, rangoPeriodo } from "@/lib/demo";
-import { etiquetaDia, fechaNum, hora, plural, soles } from "@/lib/format";
-import type { Tx, TxType } from "@/lib/types";
+import { colorPct, etiquetaDia, fechaNum, hora, plural, soles } from "@/lib/format";
+import type { Budgets, Category, Tx, TxType } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
 import { TxEditor } from "@/components/TxEditor";
@@ -26,6 +27,9 @@ function Transacciones() {
   const [offset, setOffset] = useState(0);
   const [tipo, setTipo] = useState<Tipo>("todo");
   const [cuenta, setCuenta] = useState<string>("");
+  const [medio, setMedio] = useState<Medio | "">("");
+  const [cat, setCat] = useState<string>("");
+  const [okWa, setOkWa] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [qd, setQd] = useState("");
   const [sel, setSel] = useState<Tx | null>(null);
@@ -35,12 +39,19 @@ function Transacciones() {
   useEffect(() => { const t = setTimeout(() => setQd(q), 250); return () => clearTimeout(t); }, [q]);
 
   const accounts = useQuery(() => api.accounts(), []);
-  const list = useQuery(() => api.transactions({ period, offset, type: tipo, account: cuenta || undefined, q: qd || undefined }), [period, offset, tipo, cuenta, qd]);
+  const cats = useQuery(() => api.categories("gasto"), []);
+  const budgets = useQuery(() => api.budgets(isoLocal(hoy()).slice(0, 7)).catch(() => null as Budgets | null), []);
+  const list = useQuery(() => apiHome.transactions({ period, offset, type: tipo, account: cuenta || undefined, medio: medio || undefined, category: cat || undefined, q: qd || undefined }), [period, offset, tipo, cuenta, medio, cat, qd]);
   const porConfirmar = useQuery(() => api.transactions({ period: "mes", status: "por_confirmar" }), []);
   const porClasificar = useQuery(() => api.transactions({ period: "anio", status: "por_clasificar" }), []);
+  // último registro que llegó por WhatsApp (texto, voz o foto) en los últimos 7 días, para la tarjeta "Nuevo desde WhatsApp"
+  const ultimoWa = useQuery(async () => {
+    const r = await apiHome.transactions({ period: "7dias", limit: 20, type: "gasto" });
+    return r.items.find((t) => t.source.startsWith("whatsapp") && t.status === "confirmada") ?? null;
+  }, []);
 
   useEffect(() => {
-    const f = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); };
+    const f = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); };
     window.addEventListener("lb:refresh", f);
     return () => window.removeEventListener("lb:refresh", f);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,7 +70,19 @@ function Transacciones() {
     return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [list.data]);
 
-  const refrescar = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); window.dispatchEvent(new Event("lb:home")); };
+  const refrescar = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); window.dispatchEvent(new Event("lb:home")); };
+
+  // impacto del último gasto de WhatsApp en su tope del mes: % actual y "a este ritmo" a fin de mes
+  const impactoWa = useMemo(() => {
+    const t = ultimoWa.data;
+    const b = t?.category && budgets.data ? budgets.data.items.find((i) => i.category.id === t.category!.id || i.category.name === t.category!.parent_name) : null;
+    if (!t || !b || b.limit_cents <= 0) return null;
+    const d = hoy();
+    const dias = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const pct = Math.round((b.used_cents / b.limit_cents) * 100);
+    const ritmo = Math.round(((b.used_cents / Math.max(1, d.getDate())) * dias / b.limit_cents) * 100);
+    return { b, pct, ritmo };
+  }, [ultimoWa.data, budgets.data]);
 
   async function confirmarTodos() {
     try {
@@ -71,6 +94,7 @@ function Transacciones() {
 
   const tipoLabel = tipo === "todo" ? "Todo" : tipo === "gasto" ? "Gastos" : tipo === "ingreso" ? "Ingresos" : "Transf.";
   const cuentaObj = accounts.data?.items.find((a) => a.id === cuenta);
+  const medioObj = MEDIOS.find((m) => m.key === medio && m.key !== "");
   const nPend = (porConfirmar.data?.count ?? 0) + (porClasificar.data?.count ?? 0);
 
   return (
@@ -78,10 +102,27 @@ function Transacciones() {
       <PageTitle extra={pc ? <Link href="/nuevo" className="btn sm">+ Nuevo gasto</Link> : undefined}>Transacciones</PageTitle>
       <PeriodBar period={period} onPeriod={setPeriod} offset={offset} onOffset={setOffset} label={label} />
 
-      <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 8, padding: "10px 14px" }}>
-        <b>📷 Nuevo desde WhatsApp</b>
-        <div style={{ fontSize: 13, marginTop: 2 }}>Manda la foto del voucher o escribe "café 12" a LucaBot y aparece aquí al instante.</div>
-      </div>
+      {ultimoWa.data && okWa !== ultimoWa.data.id ? (
+        <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 8, padding: "10px 14px" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}>
+            <b>{ultimoWa.data.source === "whatsapp_foto" ? "📷" : ultimoWa.data.source === "whatsapp_audio" ? "🎙️" : "💬"} Nuevo desde WhatsApp</b>
+            <small className="muted">{etiquetaDia(ultimoWa.data.occurred_at, hoy())} · {hora(ultimoWa.data.occurred_at)}</small>
+          </div>
+          <div style={{ fontSize: 13, marginTop: 2 }}>
+            {ultimoWa.data.category?.emoji ?? "❓"} <b>{nombreTx(ultimoWa.data)}</b> · {soles(ultimoWa.data.amount_home_cents)}{ultimoWa.data.account ? ` · ${ultimoWa.data.account.name}` : ""}
+            {impactoWa ? <><br />{impactoWa.b.category.emoji} {impactoWa.b.category.name} va en <b style={{ color: colorPct(impactoWa.pct) === "verde" ? "var(--ok)" : colorPct(impactoWa.pct) === "amarillo" ? "var(--warn-t)" : "var(--bad)" }}>{impactoWa.pct} %</b> del tope · a este ritmo llega a <b>{impactoWa.ritmo} %</b> a fin de mes{impactoWa.ritmo > 100 ? ", ojo." : "."}</> : <><br /><small className="muted">Sin tope en su categoría: no cambia ningún presupuesto.</small></>}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button className="btn sm" onClick={() => setOkWa(ultimoWa.data!.id)}>Ok</button>
+            <button className="btn sm ghost" onClick={() => setSel(ultimoWa.data)}>Corregir</button>
+          </div>
+        </div>
+      ) : (
+        <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 8, padding: "10px 14px" }}>
+          <b>📷 Nuevo desde WhatsApp</b>
+          <div style={{ fontSize: 13, marginTop: 2 }}>Manda la foto del voucher o escribe "café 12" a LucaBot y aparece aquí al instante, con su impacto en el mes.</div>
+        </div>
+      )}
 
       {porConfirmar.data && porConfirmar.data.count > 0 && (
         <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--warn)" }}>
@@ -100,7 +141,7 @@ function Transacciones() {
       )}
 
       {porClasificar.data && porClasificar.data.count > 0 && (
-        <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--purple)" }}>
+        <div id="hm-por-clasificar" className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--purple)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}><b>📥 Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
           <small className="muted">Ya cuentan en tu Libre para gastar y en Flujo como "Sin clasificar". Tócalos para ordenarlos; el domingo LucaBot te los recuerda.</small>
           <div className="chips" style={{ marginTop: 6 }}>
@@ -120,18 +161,33 @@ function Transacciones() {
             <button key={t} aria-pressed={tipo === t} onClick={() => setTipo(t)}>{t === "todo" ? "Todo" : t === "gasto" ? "Gastos" : t === "ingreso" ? "Ingresos" : "Transf."}</button>
           ))}
         </div>
+        {(porConfirmar.data?.count ?? 0) > 0 && <button className="chip c-warn" style={{ border: 0, cursor: "pointer", minHeight: 32 }} onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>🎙️ {porConfirmar.data!.count}</button>}
+        {(porClasificar.data?.count ?? 0) > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur" style={{ minHeight: 32 }} onClick={() => document.getElementById("hm-por-clasificar")?.scrollIntoView({ behavior: "smooth" })}>📥 {porClasificar.data!.count}</Link>}
         <span className="muted" aria-hidden>·</span>
-        <div className="chips" role="group" aria-label="Cuenta">
-          <button aria-pressed={cuenta === ""} onClick={() => setCuenta("")}>Todos</button>
-          {accounts.data?.items.map((a) => <button key={a.id} aria-pressed={cuenta === a.id} onClick={() => setCuenta(a.id)}>{a.name}</button>)}
-          {!accounts.data && <Sk h={32} w={200} />}
+        <div className="chips" role="group" aria-label="Medio de pago">
+          {MEDIOS.map((m) => <button key={m.key} aria-pressed={medio === m.key} onClick={() => { setMedio(m.key); setCuenta(""); }}>{m.label}</button>)}
+          {!accounts.data && <Sk h={32} w={120} />}
         </div>
+        <details style={{ fontSize: 12 }}>
+          <summary className="link" style={{ cursor: "pointer", listStyle: "none" }}>⚙ Filtros{(cuenta || cat) ? " · activos" : ""}</summary>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+            <select className="field" aria-label="Categoría" value={cat} onChange={(e) => setCat(e.target.value)} style={{ width: "auto", minHeight: 32, padding: "4px 8px", fontSize: 12 }}>
+              <option value="">Todas las categorías</option>
+              {(cats.data?.items ?? []).map((c: Category) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
+            </select>
+            <select className="field" aria-label="Cuenta" value={cuenta} onChange={(e) => { setCuenta(e.target.value); setMedio(""); }} style={{ width: "auto", minHeight: 32, padding: "4px 8px", fontSize: 12 }}>
+              <option value="">Todas las cuentas</option>
+              {accounts.data?.items.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            {!IS_DEMO && <a className="btn sm ghost" href={apiHome.pdfUrl({ period, offset, type: tipo === "todo" ? undefined : tipo, medio: medio || undefined, account: cuenta || undefined, q: qd || undefined })} target="_blank" rel="noreferrer" title="Descarga el listado con estos filtros">⬇ PDF</a>}
+          </div>
+        </details>
       </div>
 
       <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: pc ? "8px 12px" : "8px 60px 8px 12px", borderLeft: "4px solid var(--teal)" }}>
         <div className="row" style={{ border: 0, padding: 0 }}>
-          <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : ""} · {list.data ? plural(list.data.count, "movimiento") : "…"}</b><br />
-            <small className="muted">{period === "hoy" ? rango.label === "Hoy" ? etiquetaDia(hoy()) : rango.label : rango.label}{cuentaObj ? "" : " · todos los medios"}</small></span>
+          <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : medioObj ? ` · ${medioObj.label}` : ""} · {list.data ? plural(list.data.count, "movimiento") : "…"}</b><br />
+            <small className="muted">{period === "hoy" ? rango.label === "Hoy" ? etiquetaDia(hoy()) : rango.label : rango.label}{cuentaObj || medioObj ? "" : " · todos los medios"}</small></span>
           <span style={{ textAlign: "right" }}><b style={{ fontSize: 18 }} className="tnum">{list.data ? soles(list.data.total_cents) : "…"}</b><br /><span className="link">¿voy bien? › Flujo</span></span>
         </div>
       </Link>
@@ -191,8 +247,9 @@ function origen(t: Tx) {
 function nombreTx(t: Tx) { return t.merchant ?? t.category?.name ?? t.note ?? "Movimiento"; }
 function clase(t: Tx) { return t.type === "gasto" ? "neg" : t.type === "ingreso" ? "pos" : ""; }
 function montoTx(t: Tx) {
-  const s = soles(t.amount_cents);
-  return t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : `↔ ${s}`;
+  const s = t.currency && t.currency !== "PEN" ? `${t.currency === "USD" ? "US$" : t.currency} ${(t.amount_cents / 100).toFixed(2)} ≈ ${soles(t.amount_home_cents)}` : soles(t.amount_cents);
+  const base = t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : `↔ ${s}`;
+  return t.installment ? `${base} · cuota ${t.installment.n}/${t.installment.total}` : base;
 }
 
 /** Medio de pago con la inicial del banco en vez de emoji (módulo cuentas) */

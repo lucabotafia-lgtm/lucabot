@@ -402,3 +402,25 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 @keyframes asPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 .as-perm .seg { width: 100%; }
 .as-perm .seg > button { flex: 1; }
+/* === home === */
+.hm-bdg { display: inline-block; min-width: 16px; height: 16px; line-height: 16px; border-radius: 8px; background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; text-align: center; padding: 0 4px; margin-left: 4px; vertical-align: top; }
+.tabbar a { position: relative; }
+.tabbar a .hm-bdg { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
+.hm-ojo { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; width: 36px; height: 36px; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.hm-ojo[aria-pressed="true"] { background: var(--purple-s); border-color: var(--purple); }
+.hm-tile { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.hm-tile small { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.hm-tile b { font-size: 14px; }
+.hm-grid4 { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; }
+@media (min-width: 900px) { .hm-grid4 { grid-template-columns: repeat(4, 1fr); } }
+.hm-pill { display: inline-block; min-width: 30px; border-radius: 5px; padding: 3px 4px; color: #fff; font-weight: 600; font-size: 11px; text-align: center; }
+.hm-sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; user-select: none; background: none; border: 0; color: var(--fg); padding: 0; }
+.hm-sw i { width: 30px; height: 18px; border-radius: 99px; background: var(--line); position: relative; transition: background .15s; flex: none; }
+.hm-sw i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+.hm-sw[aria-pressed="true"] i { background: var(--teal); }
+.hm-sw[aria-pressed="true"] i::after { left: 14px; }
+.hm-grupo-head { border-bottom: 2px solid var(--line); padding: 6px 2px; }
+.hm-cols3 { display: grid; gap: 10px; }
+@media (min-width: 900px) { .hm-cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.hm-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.hm-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
