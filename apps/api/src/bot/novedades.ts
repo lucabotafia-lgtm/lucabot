@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.8 · 27 dic 2026* · Asistente',
+  '· Pregúntale (web y celular) ya responde: "cuánto gasté hoy", "dame el flujo del mes" (te lleva), "café 12, taxi 18 y almuerzo 25" (registra los tres con Deshacer), "pasé 200 a ahorro" (te pide OK), "no, eran 30", "deshacer". Con micrófono.',
+  '· Configuración › Asistente: qué hace solo y qué te pregunta, por tipo de acción. También por chat: "no me preguntes para registrar gastos, pero sí para mover plata".',
+  '',
   '*v0.7.3 · 27 dic 2026*',
   '· Web en computadora: barra lateral con todas las secciones (como el diseño). En el celular, abajo: Home · Flujo · Trans. · Calendario · Más.',
   '· Escribe "/" en este chat y WhatsApp te muestra la lista de comandos.',
