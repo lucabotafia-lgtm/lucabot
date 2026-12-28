@@ -5,19 +5,18 @@ export interface ModuleDef { key: string; label: string; emoji: string; hint: st
 
 export const MODULE_DEFS: ModuleDef[] = [
   { key: 'metas', label: 'Metas', emoji: '🏁', hint: 'Siempre recomendado' },
-  { key: 'calendario', label: 'Calendario', emoji: '📆', hint: '' },
   { key: 'prestamos', label: 'Préstamos', emoji: '🤝', hint: 'Si no prestas ni debes, apágalo' },
   { key: 'tarjetas', label: 'Tarjetas', emoji: '💳', hint: 'No usas crédito: apágalo' },
   { key: 'patrimonio', label: 'Patrimonio', emoji: '💎', hint: '' },
   { key: 'reportes', label: 'Reportes', emoji: '📋', hint: '' },
-  { key: 'asesor', label: 'Asesor IA', emoji: '🧠', hint: 'Pro' },
   { key: 'gamificacion', label: 'Gamificación', emoji: '🏆', hint: 'Puntos, ligas y medallas' },
   { key: 'compartidos', label: 'Compartidos', emoji: '👥', hint: 'Ultra' },
   { key: 'importar', label: 'Importar', emoji: '📥', hint: '' }
 ];
 
-/** No se pueden apagar: Home, Transacciones, Flujo, Presupuestos, Notificaciones, Categorías, Configuración y Mi plan */
-export const FIXED_MODULES = new Set(['home', 'transacciones', 'flujo', 'presupuestos', 'notificaciones', 'categorias', 'configuracion', 'plan', 'cuentas']);
+/** No se pueden apagar: Home, Transacciones, Flujo, Presupuestos, Calendario, Asesor IA, Notificaciones, Categorías, Configuración y Mi plan
+ *  (Calendario y Asesor pasaron a fijos en la ronda de completitud, sección D.17 de la auditoría: así están en el Preview) */
+export const FIXED_MODULES = new Set(['home', 'transacciones', 'flujo', 'presupuestos', 'calendario', 'asesor', 'notificaciones', 'categorias', 'configuracion', 'plan', 'cuentas']);
 
 export interface ModulesUser { modules_off?: unknown }
 

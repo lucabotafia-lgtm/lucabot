@@ -8,7 +8,8 @@ import { register as notificaciones } from './notificaciones.js';
 import { register as compartidos } from './compartidos.js';
 import { register as onboarding } from './onboarding.js';
 import { register as asistente } from './asistente.js';
+import { register as calendario } from './calendario.js';
 
 export async function registerModules(app: FastifyInstance): Promise<void> {
-  for (const r of [onboarding, cuentas, metas, reportes, notificaciones, compartidos, asistente]) await r(app);
+  for (const r of [onboarding, cuentas, metas, calendario, reportes, notificaciones, compartidos, asistente]) await r(app);
 }

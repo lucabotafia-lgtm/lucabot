@@ -228,3 +228,22 @@ export async function cardTransactions(db: Db, userId: string, accountId: string
     [userId, accountId]
   );
 }
+
+// ---------- tarjetas: ajustes por tarjeta (frente calendario, R7.2: TEA y % de pago mínimo) ----------
+export interface CardSettings { account_id: string; tea_pct: number; min_pct: number }
+export const DEFAULT_TEA_PCT = 45;
+export const DEFAULT_MIN_PCT = 5;
+
+export async function cardSettingsFor(db: Db, userId: string): Promise<Map<string, CardSettings>> {
+  const rows = await many<{ account_id: string; tea_pct: string; min_pct: string }>(db, `select account_id, tea_pct, min_pct from card_settings where user_id = $1`, [userId]);
+  return new Map(rows.map((r) => [r.account_id, { account_id: r.account_id, tea_pct: Number(r.tea_pct), min_pct: Number(r.min_pct) }]));
+}
+
+export async function setCardSettings(db: Db, userId: string, accountId: string, s: { tea_pct?: number; min_pct?: number }): Promise<CardSettings> {
+  await db.query(
+    `insert into card_settings (account_id, user_id, tea_pct, min_pct) values ($1, $2, coalesce($3, ${DEFAULT_TEA_PCT}), coalesce($4, ${DEFAULT_MIN_PCT}))
+     on conflict (account_id) do update set tea_pct = coalesce($3::numeric, card_settings.tea_pct), min_pct = coalesce($4::numeric, card_settings.min_pct), updated_at = now()`,
+    [accountId, userId, s.tea_pct ?? null, s.min_pct ?? null]
+  );
+  return (await cardSettingsFor(db, userId)).get(accountId)!;
+}

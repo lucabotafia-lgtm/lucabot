@@ -3,10 +3,11 @@ import { z } from 'zod';
 import {
   listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts,
   listLoans, findLoan, createLoan, addLoanPayment, settleLoan, listLoanPayments, loanView, loansSummary,
-  cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT,
-  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf,
+  cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT, cardSettingsFor, setCardSettings, rolloverProjection, minimumPayment,
+  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, createCommitment, listCommitments,
+  goalSeries, goalRhythmView, loansReduction,
   listAccounts, findAccount, createAccount, createTx, listConfirmedRows, toTx, principalAccount, savingsAccount,
-  monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db
+  monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db, type Account
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
@@ -119,7 +120,17 @@ export async function register(app: FastifyInstance): Promise<void> {
       const u = currentUser(req);
       const g = await findGoalExt(db, u.id, req.params.id);
       if (!g) throw notFound('Meta no encontrada');
-      return { ...goalViewExt(g, todayYmd(new Date(), u.timezone)), contributions: await listGoalContributions(db, u.id, g.id) };
+      const today = todayYmd(new Date(), u.timezone);
+      const contributions = await listGoalContributions(db, u.id, g.id, 200);
+      return { ...goalViewExt(g, today), contributions, series: goalSeries(g, contributions, today), rhythm_view: goalRhythmView(g, today) };
+    });
+    /** Cambiar el orden de prioridad (P:297 "Cambiar orden"): la lista de ids queda como prioridad 1, 2, 3… */
+    r.post('/api/metas/metas/reordenar', async (req) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ ids: z.array(uuid).min(1).max(50) }), req.body);
+      let p = 1;
+      for (const id of b.ids) { await updateGoalExt(db, u.id, id, { priority: Math.min(9, p) }); p++; }
+      return { ok: true, items: await goalsOut(u) };
     });
     r.patch<{ Params: { id: string } }>('/api/metas/metas/:id', async (req) => {
       const u = currentUser(req);
@@ -189,6 +200,11 @@ export async function register(app: FastifyInstance): Promise<void> {
       const items = (await listLoans(db, u.id, { direction: q.direccion, person: q.persona, status: q.estado })).map((l) => loanView(l, today));
       return { items, summary: await loansSummary(db, u.id) };
     });
+    /** Reducción de deudas · 12 meses, por persona, con proyección y "libre de deuda" (A.10) */
+    r.get('/api/metas/prestamos/reduccion', async (req) => {
+      const u = currentUser(req);
+      return loansReduction(db, u.id, todayYmd(new Date(), u.timezone));
+    });
     r.post('/api/metas/prestamos', async (req, reply) => {
       const u = currentUser(req);
       const b = parse(loanBody, req.body);
@@ -231,16 +247,52 @@ export async function register(app: FastifyInstance): Promise<void> {
     // ---------- tarjetas ----------
     r.get('/api/metas/tarjetas', async (req) => {
       const u = currentUser(req);
-      const cards = await cardsView(db, u);
+      const now = new Date();
       const accounts = await listAccounts(db, u.id);
+      const cards = await cardsView(db, u, now, accounts);
       const out = [] as (Awaited<ReturnType<typeof cardsView>>[number] & { last_reconciliation: Awaited<ReturnType<typeof lastCardReconciliation>> })[];
       for (const c of cards) out.push({ ...c, last_reconciliation: await lastCardReconciliation(db, u.id, c.account.id) });
+      // "Este mes": gastaste / salió de tus cuentas / en la tarjeta (A.11.4) y "% con tarjeta este mes" (A.11.1)
+      const s = await monthSummary(db, u, now);
+      const creditIds = new Set(accounts.filter((a) => a.type === 'credito').map((a) => a.id));
+      let credit = 0;
+      const by_card: Record<string, number> = {};
+      for (const [accId, cents] of s.spent_by_account) if (creditIds.has(accId)) { credit += cents; by_card[accId] = cents; }
       return {
         items: out,
         pay_from: accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active).map((a) => ({ id: a.id, name: a.name, bank: a.bank, balance_cents: a.balance_cents })),
-        total_por_pagar_cents: out.reduce((s, c) => s + (c.closed?.pending_cents ?? 0), 0),
-        total_deuda_cents: out.reduce((s, c) => s + c.debt_cents, 0),
-        cuotas_mensuales_cents: out.reduce((s, c) => s + c.committed_monthly_cents, 0)
+        total_por_pagar_cents: out.reduce((s2, c) => s2 + (c.closed?.pending_cents ?? 0), 0),
+        total_deuda_cents: out.reduce((s2, c) => s2 + c.debt_cents, 0),
+        cuotas_mensuales_cents: out.reduce((s2, c) => s2 + c.committed_monthly_cents, 0),
+        interes_estimado_cents: out.reduce((s2, c) => s2 + (c.next_cycle?.interest_cents ?? 0), 0),
+        month: { month: s.info.month, expense_cents: s.expense_cents, credit_cents: credit, cash_cents: Math.max(0, s.expense_cents - credit), credit_pct: s.expense_cents > 0 ? Math.round((credit / s.expense_cents) * 100) : 0, by_card }
+      };
+    });
+    /** Ajustes de la tarjeta (R7.2): TEA y % de pago mínimo que usa el banco */
+    r.patch<{ Params: { id: string } }>('/api/metas/tarjetas/:id/ajustes', async (req) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ tea_pct: z.number().min(0).max(300).optional(), min_pct: z.number().min(0).max(100).optional() }), req.body);
+      const acc = await findAccount(db, u.id, req.params.id);
+      if (!acc || acc.type !== 'credito') throw notFound('Tarjeta no encontrada');
+      const settings = await setCardSettings(db, u.id, acc.id, b);
+      const today = todayYmd(new Date(), u.timezone);
+      return { ok: true, settings, card: buildCardView(acc, await cardTransactions(db, u.id, acc.id), today, u.timezone, settings) };
+    });
+    /** Cuánto pagar: Total / Mínimo (con interés calculado) / Otro monto → qué pasa al siguiente ciclo (R7.2) */
+    r.get<{ Params: { id: string } }>('/api/metas/tarjetas/:id/opciones-pago', async (req) => {
+      const u = currentUser(req);
+      const q = parse(z.object({ monto: cents.min(0).optional() }), req.query);
+      const acc = await findAccount(db, u.id, req.params.id);
+      if (!acc || acc.type !== 'credito') throw notFound('Tarjeta no encontrada');
+      const today = todayYmd(new Date(), u.timezone);
+      const view = buildCardView(acc, await cardTransactions(db, u.id, acc.id), today, u.timezone, (await cardSettingsFor(db, u.id)).get(acc.id) ?? null);
+      const pending = view.closed?.pending_cents ?? 0;
+      const minimo = view.closed ? minimumPayment(view.closed, view.rates) : 0;
+      return {
+        pending_cents: pending, pay_date: view.closed?.pay_date ?? null, rates: view.rates, next_pay_date: view.next_cycle?.pay_date ?? null,
+        total: { amount_cents: pending, ...rolloverProjection(pending, pending, view.rates) },
+        minimo: { amount_cents: minimo, ...rolloverProjection(pending, minimo, view.rates) },
+        otro: q.monto !== undefined ? { amount_cents: q.monto, ...rolloverProjection(pending, q.monto, view.rates) } : null
       };
     });
     r.post('/api/metas/tarjetas', async (req, reply) => {
@@ -257,6 +309,7 @@ export async function register(app: FastifyInstance): Promise<void> {
         const lastCut = paymentStatementOf(addDays(today, 1), b.credit_cut_day);
         await createTx(db, u.id, { type: 'gasto', amount_cents: opening_debt_cents, account_id: a.id, category_id: CAT.cuotasDeudas, merchant: 'Saldo inicial de tarjeta', note: 'Deuda al registrar la tarjeta', status: 'confirmada', source: 'web', occurred_at: atTime(lastCut, '23:00', u.timezone) });
       }
+      await ensureCardCommitment(db, u.id, (await findAccount(db, u.id, a.id))!);
       reply.code(201);
       return buildCardView((await findAccount(db, u.id, a.id))!, await cardTransactions(db, u.id, a.id), today, u.timezone);
     });
@@ -337,18 +390,32 @@ export async function pagarTarjeta(db: Db, u: UserRow, cardId: string, amount: n
   const from = (fromId ? accounts.find((a) => a.id === fromId) : null) ?? accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.is_active) ?? accounts.find((a) => a.kind === 'gastar' && a.type !== 'credito' && a.is_active) ?? null;
   if (!from) throw badRequest('Necesitas una cuenta para gastar desde donde pagar');
   const today = todayYmd(now, u.timezone);
-  const before = buildCardView(card, await cardTransactions(db, u.id, card.id), today, u.timezone);
+  const settings = (await cardSettingsFor(db, u.id)).get(card.id) ?? null;
+  const before = buildCardView(card, await cardTransactions(db, u.id, card.id), today, u.timezone, settings);
   const tx = await createTx(db, u.id, { type: 'transferencia', amount_cents: amount, account_id: from.id, to_account_id: card.id, merchant: `Pago ${card.name}`, status: 'confirmada', source, occurred_at: now });
   const fresh = (await findAccount(db, u.id, card.id))!;
-  const after = buildCardView(fresh, await cardTransactions(db, u.id, card.id), today, u.timezone);
+  const after = buildCardView(fresh, await cardTransactions(db, u.id, card.id), today, u.timezone, settings);
   const duePending = before.closed?.pending_cents ?? 0;
   const full = duePending > 0 && amount >= duePending;
   if (full) {
     // compromiso "pago de tarjeta" (monto 0 apuntando a la tarjeta) del mes → pagado
     const info = monthInfo(now, u.timezone);
     const occ = await commitmentOccurrences(db, u.id, info.first, info.last);
-    for (const o of occ) if (!o.paid && o.account_id === card.id && o.amount_cents === 0) await payCommitment(db, u.id, o.id, o.period, tx.id);
+    for (const o of occ) if (!o.paid && o.account_id === card.id && (o.base_amount_cents ?? o.amount_cents) === 0) await payCommitment(db, u.id, o.id, o.period, tx.id);
+  } else if (duePending > 0) {
+    // pago parcial (R7.2): el saldo que pasa al siguiente ciclo queda como compromiso del mes (si no había uno para esta tarjeta)
+    await ensureCardCommitment(db, u.id, fresh);
   }
-  return { ok: true, transaction_id: tx.id, paid_cents: amount, was_due_cents: duePending, remaining_due_cents: after.closed?.pending_cents ?? 0, full, card: after, from: { id: from.id, name: from.name } };
+  // lo que pasa al siguiente ciclo con lo que quedó sin pagar (R7.2)
+  const rollover = after.closed && after.closed.pending_cents > 0 ? rolloverProjection(after.closed.pending_cents, 0, after.rates) : null;
+  return { ok: true, transaction_id: tx.id, paid_cents: amount, was_due_cents: duePending, remaining_due_cents: after.closed?.pending_cents ?? 0, full, card: after, from: { id: from.id, name: from.name }, rollover, next_pay_date: after.next_cycle?.pay_date ?? null };
+}
+
+/** Compromiso "Pago <tarjeta>" (monto 0 sobre la tarjeta, el día de pago): su monto se resuelve con lo que vence del corte cerrado (R7.2) */
+export async function ensureCardCommitment(db: Db, userId: string, card: Account): Promise<void> {
+  if (card.type !== 'credito' || !card.credit_pay_day) return;
+  const all = await listCommitments(db, userId);
+  if (all.some((c) => c.account_id === card.id && c.amount_cents === 0)) return;
+  await createCommitment(db, userId, { name: `Pago ${card.name}`, emoji: '💳', amount_cents: 0, account_id: card.id, frequency: 'mensual', due_day: card.credit_pay_day });
 }
 

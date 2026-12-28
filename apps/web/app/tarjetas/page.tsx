@@ -18,6 +18,7 @@ export default function Tarjetas() {
   const [alta, setAlta] = useState(false);
   const [pagar, setPagar] = useState<CardView | null>(null);
   const [sincerar, setSincerar] = useState<CardView | null>(null);
+  const [ajustes, setAjustes] = useState<CardView | null>(null);
   const [toast, show] = useToast();
   const data = q.data;
   const refresh = () => { apiMetas.invalidate(); void q.refetch(); };
@@ -39,7 +40,7 @@ export default function Tarjetas() {
             <div className="card"><div className="kpi mt-kpi"><small>Por pagar este mes</small><span style={{ color: data.total_por_pagar_cents ? "var(--warn-t)" : undefined }}>{soles(data.total_por_pagar_cents)}</span></div></div>
             <div className="card"><div className="kpi mt-kpi"><small>Cuotas comprometidas</small>{soles(data.cuotas_mensuales_cents)} <small style={{ display: "inline", textTransform: "none", letterSpacing: 0 }}>/ mes</small></div></div>
             <div className="card"><div className="kpi mt-kpi"><small>Próximo pago</small>{proximo ? <span style={{ fontSize: 15 }}>{proximo.account.name} · {fechaCorta(proximo.closed!.pay_date)}</span> : <span style={{ fontSize: 15, color: "var(--muted)" }}>nada pendiente</span>}</div></div>
-            <div className="card"><div className="kpi mt-kpi"><small>Deuda total</small>{soles(data.total_deuda_cents)}</div></div>
+            <div className="card"><div className="kpi mt-kpi"><small>Con tarjeta este mes</small>{data.month.credit_pct} % <small style={{ display: "inline", textTransform: "none", letterSpacing: 0 }}>de {soles(data.month.expense_cents)}</small></div></div>
           </div>
           {data.items.length > 1 && (
             <div className="chips" style={{ marginBottom: 10 }}>
@@ -48,12 +49,13 @@ export default function Tarjetas() {
             </div>
           )}
           {!card && <Todas data={data} onPick={setSel} />}
-          {card && <Detalle c={card} onPagar={() => setPagar(card)} onSincerar={() => setSincerar(card)} />}
+          {card && <Detalle c={card} month={data.month} onPagar={() => setPagar(card)} onSincerar={() => setSincerar(card)} onAjustes={() => setAjustes(card)} />}
         </>
       )}
       <AltaSheet open={alta} onClose={() => setAlta(false)} onDone={(m) => { setAlta(false); show(m); refresh(); }} />
       <PagarSheet c={pagar} from={data?.pay_from ?? []} onClose={() => setPagar(null)} onDone={(m) => { setPagar(null); show(m); refresh(); }} />
       <SincerarSheet c={sincerar} onClose={() => setSincerar(null)} onDone={(m) => { setSincerar(null); show(m); refresh(); }} />
+      <AjustesSheet c={ajustes} onClose={() => setAjustes(null)} onDone={(m) => { setAjustes(null); show(m); refresh(); }} />
       <Toast msg={toast} />
     </div>
   );
@@ -75,14 +77,23 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
           <b className="tnum">{soles(c.debt_cents)} ›</b>
         </div>
       ))}
-      <p className="hint">Una fila por tarjeta porque al banco le pagas una vez. Toca una para ver cuotas, mes a mes y pagar.</p>
+      {data.items.some((c) => c.by_person.length > 1) && data.items.map((c) => c.by_person.length > 1 ? <div key={`p-${c.account.id}`} style={{ fontSize: 11, color: "var(--muted)", padding: "2px 0 6px 24px" }}>{c.account.name} · ciclo actual: {c.by_person.map((p) => `${p.person === "yo" ? "🙋 tú" : `👤 ${p.person}`} ${soles(p.amount_cents).replace("S/. ", "")}`).join(" · ")}</div> : null)}
+      <div className="row" style={{ border: 0, paddingTop: 8 }}><b>En tarjetas, por pagar este mes</b><b style={{ color: data.total_por_pagar_cents ? "var(--warn-t)" : undefined }}>{soles(data.total_por_pagar_cents)}</b></div>
+      <div className="row" style={{ border: 0, padding: 0 }}><span>Cuotas ya comprometidas (todas)</span><b>{soles(data.cuotas_mensuales_cents)} al mes</b></div>
+      {data.interes_estimado_cents > 0 && <div className="row" style={{ border: 0, padding: 0 }}><span>Interés estimado si no pagas el total</span><b style={{ color: "var(--bad)" }}>{soles(data.interes_estimado_cents)}</b></div>}
+      <p className="hint">Una fila por tarjeta porque al banco le pagas una vez. Las adicionales son personas dentro de esa fila. Toca una para ver cuotas, mes a mes y pagar.</p>
     </div>
   );
 }
 
-function Detalle({ c, onPagar, onSincerar }: { c: CardView; onPagar: () => void; onSincerar: () => void }) {
+function Detalle({ c, month, onPagar, onSincerar, onAjustes }: { c: CardView; month: CardsResponse["month"]; onPagar: () => void; onSincerar: () => void; onAjustes: () => void }) {
   const due = c.closed?.pending_cents ?? 0;
   const gastoMes = (c.current?.purchases_cents ?? 0);
+  const enTarjeta = month.by_card[c.account.id] ?? 0;
+  const salio = Math.max(0, month.expense_cents - month.credit_cents);
+  const pctOf = (v: number) => (month.expense_cents > 0 ? Math.min(100, Math.round((v / month.expense_cents) * 100)) : 0);
+  const [porPersona, setPorPersona] = useState(false);
+  const personas = useMemo(() => { const set = new Set<string>(); for (const st of c.statements) for (const k of Object.keys(st.by_person)) if (k !== "yo") set.add(k); return [...set]; }, [c.statements]);
   return (
     <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
@@ -101,6 +112,14 @@ function Detalle({ c, onPagar, onSincerar }: { c: CardView; onPagar: () => void;
               <p className="hint">Disponible en la línea: {soles(c.available_cents ?? 0)}. La deuda incluye el total de las compras en cuotas, aunque las pagues mes a mes.</p>
             </>
           ) : <p className="hint">Deuda total {soles(c.debt_cents)}. Agrega la línea de crédito al editar la cuenta para ver cuánto te queda.</p>}
+          <div className="lbl" style={{ margin: "8px 0 2px" }}>Este mes</div>
+          <div className="row" style={{ border: 0, padding: "3px 0" }}><span>Gastaste</span><b>{soles(month.expense_cents)}</b></div>
+          <div className="bar" style={{ height: 10 }}><i style={{ width: `${month.expense_cents > 0 ? 100 : 0}%`, background: "var(--purple)" }} /></div>
+          <div className="row" style={{ border: 0, padding: "3px 0" }}><span>Salió de tus cuentas</span><b>{soles(salio)}</b></div>
+          <div className="bar" style={{ height: 10 }}><i style={{ width: `${pctOf(salio)}%` }} /></div>
+          <div className="row" style={{ border: 0, padding: "3px 0" }}><span>En esta tarjeta{c.closed ? `, lo pagas el ${fechaCorta(c.current?.pay_date ?? c.closed.pay_date)}` : ""}</span><b>{soles(enTarjeta)}</b></div>
+          <div className="bar" style={{ height: 10 }}><i style={{ width: `${pctOf(enTarjeta)}%`, background: "var(--warn)" }} /></div>
+          {month.credit_cents > enTarjeta && <p className="hint" style={{ margin: "4px 0 0" }}>Con otras tarjetas: {soles(month.credit_cents - enTarjeta)}.</p>}
         </div>
 
         <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
@@ -110,16 +129,37 @@ function Detalle({ c, onPagar, onSincerar }: { c: CardView; onPagar: () => void;
               <div className="row"><span>Consumos del ciclo cerrado <small className="muted">(hasta el {fechaCorta(c.closed.cut)})</small></span><span className="amt">{soles(c.closed.purchases_cents)}</span></div>
               <div className="row"><span>Cuotas de este mes</span><span className="amt">{soles(c.closed.installments_cents)}</span></div>
               {c.closed.payments_cents > 0 && <div className="row"><span>Ya pagaste</span><span className="amt pos">−{soles(c.closed.payments_cents)}</span></div>}
-              {c.pay_in_days !== null && <p className="hint">{c.pay_in_days < 0 ? `Venció hace ${plural(-c.pay_in_days, "día")}: lo que no pagues genera intereses.` : c.pay_in_days === 0 ? "Vence hoy." : `Faltan ${plural(c.pay_in_days, "día")}. Pagar el total evita intereses.`}</p>}
+              {c.closed.carried_cents > 0 && <div className="row"><span>Saldo que pasó del corte anterior</span><span className="amt">{soles(c.closed.carried_cents)}</span></div>}
+              {c.closed.interest_cents > 0 && <div className="row"><span>Interés estimado (TEA {c.rates.tea_pct} %)</span><span className="amt" style={{ color: "var(--bad)" }}>{soles(c.closed.interest_cents)}</span></div>}
+              {c.pay_in_days !== null && <p className="hint">{c.pay_in_days < 0 ? `Venció hace ${plural(-c.pay_in_days, "día")}: lo que no pagues genera intereses.` : c.pay_in_days === 0 ? "Vence hoy." : `Faltan ${plural(c.pay_in_days, "día")}. Pagar el total evita intereses.`}{due > 0 && c.closed.minimum_cents > 0 ? ` Mínimo ${soles(c.closed.minimum_cents)}.` : ""}</p>}
             </>
           )}
           <div className="mt-actions">
             <button className="btn sm" onClick={onPagar} disabled={due <= 0 && c.debt_cents <= 0}>Pagar</button>
             <button className="btn sm ghost" onClick={onSincerar}>Sincerar saldo</button>
           </div>
+          <p className="hint" style={{ margin: "6px 0 0" }}>TEA {c.rates.tea_pct} % · mínimo {c.rates.min_pct} % de lo revolvente <button className="link" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer" }} onClick={onAjustes}>cambiar</button></p>
           {c.last_reconciliation && <p className="hint">Último sincerado {fechaCorta(c.last_reconciliation.created_at)}: banco {soles(c.last_reconciliation.statement_cents)} · LucaBot {soles(c.last_reconciliation.computed_cents)} · ajuste {c.last_reconciliation.diff_cents >= 0 ? "+" : "−"}{soles(Math.abs(c.last_reconciliation.diff_cents))}.</p>}
         </div>
 
+        {c.next_cycle && (c.next_cycle.partial || c.next_cycle.overdue) && (
+          <div className="card" style={{ borderLeft: "4px solid var(--bad)" }}>
+            <div className="lbl" style={{ marginBottom: 4 }}>Lo que pasa al siguiente ciclo</div>
+            <div className="row"><span>Saldo que no pagaste{c.next_cycle.overdue ? " (venció)" : ""}</span><b>{soles(c.next_cycle.carried_cents)}</b></div>
+            <div className="row"><span>Interés de un mes · {c.next_cycle.monthly_rate_pct} % (TEA {c.rates.tea_pct} %)</span><b style={{ color: "var(--bad)" }}>+{soles(c.next_cycle.interest_cents)}</b></div>
+            <div className="row" style={{ border: 0 }}><b>Será el {fechaCorta(c.next_cycle.pay_date)}</b><b className="tnum">{soles(c.next_cycle.total_cents)}</b></div>
+            <p className="hint">Entra a tus Compromisos del mes como “Pago {c.account.name}” y el interés estimado se suma a tus Pasivos. Si pagas el resto antes del {fechaCorta(c.closed!.pay_date)}, no hay interés.</p>
+            <button className="btn sm" onClick={onPagar}>Pagar el resto</button>
+          </div>
+        )}
+        {(c.by_person.length > 1 || c.has_persons) && (
+          <div className="card">
+            <div className="lbl" style={{ marginBottom: 4 }}>Por persona · ciclo actual</div>
+            {c.by_person.map((p) => <div className="row" key={p.person}><span>{p.person === "yo" ? "🙋 Tú" : `👤 ${p.person}`}</span><b>{soles(p.amount_cents)}</b></div>)}
+            <div className="row" style={{ border: 0 }}><b>Total del ciclo</b><b>{soles(c.current?.purchases_cents ?? 0)}</b></div>
+            <p className="hint">Lo de otras personas sale del consumo etiquetado (adicionales en Compartidos). Las cuotas no se parten: son tuyas.</p>
+          </div>
+        )}
         {c.installments.length > 0 && (
           <div className="card">
             <div className="lbl" style={{ marginBottom: 4 }}>Cuotas vigentes</div>
@@ -136,16 +176,18 @@ function Detalle({ c, onPagar, onSincerar }: { c: CardView; onPagar: () => void;
 
       <div style={{ display: "grid", gap: 10 }}>
         <div className="card">
-          <div className="lbl" style={{ marginBottom: 6 }}>Mes a mes · cuánto de cada mes ya está tomado</div>
+          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl" style={{ margin: 0 }}>Mes a mes · cuánto de cada mes ya está tomado</span>{personas.length > 0 && <label className="sw" style={{ fontSize: 12 }}><i className={porPersona ? "on" : ""} onClick={() => setPorPersona(!porPersona)} role="switch" aria-checked={porPersona} /> por persona</label>}</div>
           <div className="scrollx">
             <table className="mt-table">
-              <thead><tr><th>Corte</th><th>Consumos</th><th>Cuotas</th><th>Total</th></tr></thead>
+              <thead><tr><th>Corte</th>{porPersona ? <><th>Tú</th>{personas.map((p) => <th key={p}>{p}</th>)}</> : <th>Consumos</th>}<th>Cuotas</th>{c.statements.some((s) => s.carried_cents > 0) && <th>Arrastre + int.</th>}<th>Total</th></tr></thead>
               <tbody>
                 {c.statements.map((s) => (
                   <tr key={s.cut} className={c.closed && s.cut === c.closed.cut ? "actual" : ""}>
                     <td>{mesCorto(s.month)}{c.closed && s.cut === c.closed.cut ? <small className="muted"> · a pagar</small> : c.current && s.cut === c.current.cut ? <small className="muted"> · en curso</small> : ""}</td>
-                    <td>{s.closed || (c.current && s.cut === c.current.cut) ? soles(s.purchases_cents) : <span className="muted">por venir</span>}</td>
+                    {porPersona ? <><td>{s.by_person.yo ? soles(s.by_person.yo) : "—"}</td>{personas.map((p) => <td key={p}>{s.by_person[p] ? soles(s.by_person[p]!) : "—"}</td>)}</>
+                      : <td>{s.closed || (c.current && s.cut === c.current.cut) ? soles(s.purchases_cents) : <span className="muted">por venir</span>}</td>}
                     <td>{s.installments_cents ? soles(s.installments_cents) : "—"}</td>
+                    {c.statements.some((x) => x.carried_cents > 0) && <td>{s.carried_cents ? soles(s.carried_cents + s.interest_cents) : "—"}</td>}
                     <td><b>{soles(s.total_cents)}</b>{!s.closed && s.installments_cents > 0 && (!c.current || s.cut !== c.current.cut) ? <small className="muted"> ya tomado</small> : ""}{s.closed && s.payments_cents >= s.total_cents && s.total_cents > 0 ? <small className="muted"> ✓</small> : ""}</td>
                   </tr>
                 ))}
@@ -213,44 +255,79 @@ function AltaSheet({ open, onClose, onDone }: { open: boolean; onClose: () => vo
 
 function PagarSheet({ c, from, onClose, onDone }: { c: CardView | null; from: CardsResponse["pay_from"]; onClose: () => void; onDone: (m: string) => void }) {
   const due = c?.closed?.pending_cents ?? 0;
-  const [modo, setModo] = useState<"total" | "otro">("total");
+  const minimo = c?.closed?.minimum_cents ?? 0;
+  const [modo, setModo] = useState<"total" | "minimo" | "otro">("total");
   const [monto, setMonto] = useState("");
   const [cuenta, setCuenta] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (c) { setModo("total"); setMonto(String((due > 0 ? due : c.debt_cents) / 100)); setCuenta((from.find((a) => /d[eé]bito|bcp|bbva|interbank|scotia/i.test(a.name)) ?? from[0])?.id ?? ""); setErr(null); } }, [c, due, from]);
   if (!c) return null;
-  const cents = modo === "total" ? (due > 0 ? due : c.debt_cents) : aCentavos(monto) ?? 0;
-  const resto = Math.max(0, due - cents);
+  const rate = c.rates.monthly_rate;
+  const proy = (pago: number) => { const carried = Math.max(0, due - pago); const interest = carried > 0 ? Math.ceil(carried * rate) : 0; return { carried, interest, total: carried + interest }; };
+  const cents = modo === "total" ? (due > 0 ? due : c.debt_cents) : modo === "minimo" ? minimo : aCentavos(monto) ?? 0;
+  const p = proy(cents);
+  const pm = proy(minimo);
+  const nextPay = c.next_cycle?.pay_date ?? null;
   async function pagar() {
     if (cents <= 0) { setErr("Monto mayor a 0."); return; }
     setBusy(true); setErr(null);
     try {
       const r = await apiMetas.payCard(c!.account.id, cents, cuenta || undefined);
-      onDone(r.full ? `Pago de ${soles(cents)} a ${c!.account.name} desde ${r.from.name}. Corte al día ✓` : `Pago parcial de ${soles(cents)} a ${c!.account.name}. Quedan ${soles(r.remaining_due_cents)} del corte como deuda.`);
+      onDone(r.full ? `Pago de ${soles(cents)} a ${c!.account.name} desde ${r.from.name}. Corte al día ✓` : `Pago parcial de ${soles(cents)} a ${c!.account.name}. Pasan ${soles(r.remaining_due_cents)} al siguiente ciclo${r.rollover ? ` (+${soles(r.rollover.interest_cents)} de interés estimado, ${soles(r.rollover.total_cents)}${r.next_pay_date ? ` el ${fechaCorta(r.next_pay_date)}` : ""})` : ""}.`);
     } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo registrar"); }
     finally { setBusy(false); }
   }
+  const Opt = ({ k, title, value, text, bad }: { k: typeof modo; title: string; value: string; text: string; bad?: boolean }) => (
+    <button type="button" className={`mt-opt ${modo === k ? "on" : ""}`} onClick={() => setModo(k)}>
+      <div className="row" style={{ border: 0, padding: 0 }}><b>{modo === k ? "◉" : "○"} {title}</b><b>{value}</b></div>
+      <small style={{ color: bad ? "var(--bad)" : "var(--muted)" }}>{text}</small>
+    </button>
+  );
   return (
-    <Sheet open={!!c} onClose={onClose} title={`Pagar ${c.account.name}`}>
+    <Sheet open={!!c} onClose={onClose} title={`Pagar ${c.account.name}${c.closed ? ` · vence ${fechaCorta(c.closed.pay_date)}` : ""}`}>
       <div className="mt-sub">¿Cuánto pagas? · del corte: {soles(due)}{c.debt_cents > due ? ` · deuda total ${soles(c.debt_cents)}` : ""}</div>
-      <button type="button" className={`mt-opt ${modo === "total" ? "on" : ""}`} onClick={() => setModo("total")}>
-        <div className="row" style={{ border: 0, padding: 0 }}><b>{modo === "total" ? "◉" : "○"} {due > 0 ? "Total del corte" : "Toda la deuda"}</b><b>{soles(due > 0 ? due : c.debt_cents)}</b></div>
-        <small className="muted">{due > 0 ? "Sin intereses. Recomendado." : "No hay corte pendiente: adelantas lo que debes (cuotas y ciclo en curso)."}</small>
-      </button>
-      <button type="button" className={`mt-opt ${modo === "otro" ? "on" : ""}`} onClick={() => setModo("otro")}>
-        <div className="row" style={{ border: 0, padding: 0 }}><b>{modo === "otro" ? "◉" : "○"} Otro monto (parcial)</b><b>{modo === "otro" && cents ? soles(cents) : "S/. ____"}</b></div>
-        <small style={{ color: "var(--bad)" }}>Lo que no pagues queda como deuda y genera interés sobre el saldo.</small>
-      </button>
+      <Opt k="total" title={due > 0 ? "Total del corte" : "Toda la deuda"} value={soles(due > 0 ? due : c.debt_cents)} text={due > 0 ? "Sin intereses. Recomendado." : "No hay corte pendiente: adelantas lo que debes (cuotas y ciclo en curso)."} />
+      {due > 0 && minimo > 0 && minimo < due && <Opt k="minimo" title="Mínimo" value={soles(minimo)} bad text={`El resto (${soles(pm.carried)}) pasa al siguiente ciclo con ${c.next_cycle?.monthly_rate_pct ?? Math.round(rate * 10000) / 100} % mensual: ≈ ${soles(pm.interest)} de interés${nextPay ? `, ${soles(pm.total)} el ${fechaCorta(nextPay)}` : ""}.`} />}
+      <Opt k="otro" title="Otro monto" value={modo === "otro" && cents ? soles(cents) : "S/. ____"} bad text="Lo que no pagues genera interés sobre el saldo." />
       {modo === "otro" && <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="500" />}
-      {modo === "otro" && cents > 0 && due > 0 && <p className="hint" style={{ color: resto > 0 ? "var(--warn-t)" : undefined }}>{resto > 0 ? `Quedan ${soles(resto)} del corte como deuda para el próximo ciclo.` : "Cubre el corte completo ✓"}</p>}
+      {modo === "otro" && cents > 0 && due > 0 && <p className="hint" style={{ color: p.carried > 0 ? "var(--warn-t)" : undefined }}>{p.carried > 0 ? `Pasan ${soles(p.carried)} al siguiente ciclo: ≈ ${soles(p.interest)} de interés, ${soles(p.total)}${nextPay ? ` el ${fechaCorta(nextPay)}` : ""}.` : "Cubre el corte completo ✓"}</p>}
       <label className="lbl" style={{ marginTop: 10 }}>Desde</label>
       <select className="field" value={cuenta} onChange={(e) => setCuenta(e.target.value)}>
         {from.map((a) => <option key={a.id} value={a.id}>{a.name} · {soles(a.balance_cents)}</option>)}
       </select>
-      <p className="hint">Se registra como transferencia a la tarjeta. Si cubre el corte, el compromiso “pago de tarjeta” del mes queda pagado.</p>
+      <p className="hint">Se registra como transferencia a la tarjeta. Si pagas menos del total, LucaBot te muestra el interés antes de confirmar, lo suma a tus Pasivos y deja el saldo como compromiso del mes. Interés estimado con TEA {c.rates.tea_pct} %; el real lo ajustas con “Sincerar”.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
-      <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy || !from.length}>{busy ? "Registrando…" : "Registrar pago"}</button>
+      <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy || !from.length}>{busy ? "Registrando…" : `Registrar pago${cents > 0 ? ` · ${soles(cents)}` : ""}`}</button>
+    </Sheet>
+  );
+}
+
+function AjustesSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () => void; onDone: (m: string) => void }) {
+  const [tea, setTea] = useState("");
+  const [min, setMin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (c) { setTea(String(c.rates.tea_pct)); setMin(String(c.rates.min_pct)); setErr(null); } }, [c]);
+  if (!c) return null;
+  async function save() {
+    const t = Number(tea), m = Number(min);
+    if (!(t >= 0 && t <= 300) || !(m >= 0 && m <= 100)) { setErr("TEA entre 0 y 300 %, mínimo entre 0 y 100 %."); return; }
+    setBusy(true); setErr(null);
+    try { await apiMetas.cardSettings(c!.account.id, { tea_pct: t, min_pct: m }); onDone(`${c!.account.name}: TEA ${t} % y mínimo ${m} % guardados.`); }
+    catch (e) { setErr(e instanceof Error ? e.message : "No se pudo"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Sheet open={!!c} onClose={onClose} title={`Tasas de ${c.account.name}`}>
+      <p className="mt-sub">Están en tu contrato o en el estado de cuenta. Con ellas LucaBot estima el interés de lo que no pagues y el pago mínimo.</p>
+      <div className="mt-grid2">
+        <div><label className="lbl">TEA (%)</label><input className="field" inputMode="decimal" value={tea} onChange={(e) => setTea(e.target.value)} placeholder="45" /></div>
+        <div><label className="lbl">Pago mínimo (% del revolvente)</label><input className="field" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="5" /></div>
+      </div>
+      <p className="hint">TEA {tea || 0} % ≈ {Math.round((Math.pow(1 + (Number(tea) || 0) / 100, 1 / 12) - 1) * 10000) / 100} % al mes. El mínimo suma las cuotas del mes completas más ese % del resto (piso S/. 50).</p>
+      {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
+      <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
     </Sheet>
   );
 }

@@ -113,7 +113,7 @@ describe('calendario', () => {
     if (manana) expect(manana.color).toBeNull(); // futuro en gris
     const atr = cal.overdue.find((p: { id: string }) => p.id === alquilerId);
     expect(atr).toMatchObject({ kind: 'compromiso', overdue: true, paid: false, amount_cents: 90000, due: ayer });
-    expect(cal.heat.length).toBe(26 * 7);
+    expect(cal.heat.length).toBe(52 * 7); // 12 meses (ronda de completitud)
     expect(typeof cal.streak_days).toBe('number');
     expect(cal.record_days).toBeGreaterThanOrEqual(cal.streak_days);
 

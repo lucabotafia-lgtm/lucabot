@@ -6,11 +6,15 @@ import { listAccounts } from '../db/accounts.js';
 import { goalContributions } from '../db/misc.js';
 import { many } from '../db/pool.js';
 import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
+import { categoryIndex } from '../db/categories.js';
+import { effectiveBudgets } from '../db/budgets.js';
+import { aggregateByDay } from '../db/transactions.js';
 import {
-  listGoalsExt, goalContributionsBetween, postponesFor, cardTransactions, listLoans, type GoalExt, type GoalRhythm, type CardTxRow, type Loan
+  listGoalsExt, goalContributionsBetween, postponesFor, cardTransactions, listLoans, cardSettingsFor, DEFAULT_TEA_PCT, DEFAULT_MIN_PCT,
+  type GoalExt, type GoalRhythm, type CardTxRow, type Loan, type CardSettings, type GoalContribution
 } from '../db/metas.js';
-import { addDays, addMonths, daysInMonth, dayOfMonth, monthFirstDay, monthLastDay, monthOf, monthInfo, todayYmd, weekMonday, weekdayOf, dayStart, type Ymd } from '../dates.js';
-import { streak } from '../calc.js';
+import { addDays, addMonths, daysInMonth, dayOfMonth, monthFirstDay, monthLastDay, monthOf, monthInfo, todayYmd, weekMonday, weekdayOf, dayStart, dayEnd, monthLabel, type Ymd } from '../dates.js';
+import { streak, dayColors } from '../calc.js';
 import { resolveCommitmentAmount, type MonthSummary } from './summary.js';
 
 // ---------- metas ----------
@@ -150,6 +154,66 @@ export function goalViewExt(g: GoalExt, today: Ymd, pendingThisPeriod = 0): Goal
   return { ...g, pct, left_cents: left, days_left, next_due: next, pending_period_cents: pendingThisPeriod, suggestion: suggestGoalAmounts(g.target_cents, g.saved_cents, g.deadline, today), on_track, eta };
 }
 
+// ---------- metas: gráfico real vs plan, escenarios de ritmo (frente calendario, A.9) ----------
+
+export interface GoalPoint { date: Ymd; cents: number }
+export interface GoalSeries {
+  start: Ymd;                 // desde cuándo se mide (creación de la meta o primer aporte)
+  end: Ymd;                   // fecha objetivo, o la estimada a este ritmo, o +6 meses
+  real: GoalPoint[];          // acumulado real (lo que ya tienes), termina hoy
+  plan: GoalPoint[];          // recta ideal: desde lo inicial hasta el monto en la fecha objetivo
+  forecast: GoalPoint[];      // a tu ritmo: desde hoy hasta llegar (o hasta `end`)
+  eta: Ymd | null;
+  deadline: Ymd | null;
+  target_cents: number;
+}
+
+/** Puntos para el gráfico real vs plan de una meta. Lo "inicial" es lo ahorrado que no viene de aportes registrados. */
+export function goalSeries(g: GoalExt, contributions: GoalContribution[], today: Ymd): GoalSeries {
+  const aportes = contributions.filter((c) => !c.skipped && c.amount_cents > 0).map((c) => ({ date: c.created_at.slice(0, 10) as Ymd, cents: c.amount_cents })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const total = aportes.reduce((s, a) => s + a.cents, 0);
+  const initial = Math.max(0, g.saved_cents - total);
+  const start = (g.created_at ? g.created_at.slice(0, 10) : today) as Ymd;
+  const real: GoalPoint[] = [{ date: start, cents: initial }];
+  let acc = initial;
+  for (const a of aportes) { acc += a.cents; real.push({ date: a.date < start ? start : a.date, cents: acc }); }
+  if (real[real.length - 1]!.date < today) real.push({ date: today, cents: g.saved_cents });
+  const v = goalViewExt(g, today);
+  const end = (g.deadline && g.deadline > today ? g.deadline : v.eta && v.eta > today ? v.eta : addDays(today, 180)) as Ymd;
+  const planEnd = g.deadline ?? end;
+  const plan: GoalPoint[] = [{ date: start, cents: initial }, { date: planEnd > start ? planEnd : today, cents: g.target_cents }];
+  const forecast: GoalPoint[] = [{ date: today, cents: g.saved_cents }];
+  if (v.eta && g.saved_cents < g.target_cents && g.period_cents > 0) forecast.push({ date: v.eta, cents: g.target_cents });
+  return { start, end: end > planEnd ? end : planEnd, real, plan, forecast, eta: v.eta, deadline: g.deadline, target_cents: g.target_cents };
+}
+
+export interface GoalScenario { period_cents: number; eta: Ymd | null }
+export interface GoalRhythmView {
+  eta: Ymd | null;
+  days_vs_deadline: number | null;      // negativo: llegas antes de la fecha
+  needed_cents: number | null;          // aporte por periodo para llegar justo en la fecha
+  faster: GoalScenario;                 // si apartas más
+  slower: GoalScenario;                 // si bajas el aporte
+}
+
+function etaFor(g: Pick<GoalExt, 'rhythm' | 'target_cents' | 'saved_cents'>, periodCents: number, today: Ymd): Ymd | null {
+  const left = Math.max(0, g.target_cents - g.saved_cents);
+  if (left <= 0 || periodCents <= 0) return null;
+  const periods = Math.ceil(left / periodCents);
+  return g.rhythm === 'diario' ? addDays(today, periods) : g.rhythm === 'semanal' ? addDays(weekMonday(today), periods * 7) : `${addMonths(monthOf(today), periods)}-0${GOAL_MONTHLY_DAY}`;
+}
+
+/** Los tres escenarios del bloque "Ritmo" (Preview P:595): a este ritmo, para llegar justo, si apartas más / menos */
+export function goalRhythmView(g: GoalExt, today: Ymd): GoalRhythmView {
+  const eta = etaFor(g, g.period_cents, today);
+  const days = eta && g.deadline ? Math.round((dayStart(eta).getTime() - dayStart(g.deadline).getTime()) / 86400000) : null;
+  const needed = g.deadline && g.deadline > today ? suggestGoalAmounts(g.target_cents, g.saved_cents, g.deadline, today)[g.rhythm] : null;
+  const step = g.rhythm === 'diario' ? 100 : 1000; // S/ 1 · S/ 10
+  const up = Math.ceil((g.period_cents * 1.25) / step) * step || step;
+  const down = Math.max(step, Math.floor((g.period_cents * 0.5) / step) * step);
+  return { eta, days_vs_deadline: days, needed_cents: needed, faster: { period_cents: up, eta: etaFor(g, up, today) }, slower: { period_cents: down, eta: etaFor(g, down, today) } };
+}
+
 // ---------- calendario ----------
 
 export interface CalendarPayment {
@@ -165,6 +229,8 @@ export interface CalendarPayment {
   postponed: boolean;
   overdue: boolean;
   note?: string;              // "corte", "pago" para tarjetas
+  account_id?: string | null; // compromisos: cuenta desde la que se paga (si apunta a una tarjeta, es el "pago de tarjeta")
+  overridden?: boolean;       // monto de este periodo distinto a la base (R7.3 "solo este")
 }
 
 export interface CalendarDay { date: Ymd; day: number; color: Color | null; spent_cents: number; variable_cents: number; payments: CalendarPayment[] }
@@ -175,25 +241,61 @@ export interface CalendarView {
   days: CalendarDay[];
   overdue: CalendarPayment[];
   upcoming: CalendarPayment[];
-  heat: { date: Ymd; color: Color | null }[];   // 26 semanas, lunes a domingo, termina en la semana de hoy
+  heat: { date: Ymd; color: Color | null; registered: number }[];   // 52 semanas (12 meses), lunes a domingo, termina en la semana de hoy; `registered` = movimientos anotados ese día
   heat_from: Ymd;
   streak_days: number;
-  record_days: number;
-  green_days: number;
-  tracked_days: number;
+  record_days: number;          // mejor racha en verde de los últimos 12 meses
+  green_days: number;           // del mes consultado
+  tracked_days: number;         // del mes consultado
+  year_green_days: number;      // de los últimos 12 meses
+  year_tracked_days: number;
+  record_registro_days: number; // mejor racha de días con registro
+  streak_registro_days: number; // días seguidos anotando (hoy incluido)
   daily_goal_cents: number;
 }
 
-async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today: Ymd, accounts: Account[]): Promise<CalendarPayment[]> {
+/** Colores por día y conteo de movimientos de un mes, con lo mínimo (presupuesto variable + agregados): para el mapa de 12 meses */
+async function monthColorsLight(db: Db, user: UserRow, month: string, now: Date, idx: Awaited<ReturnType<typeof categoryIndex>>): Promise<{ colors: Color[]; registered: number[]; expense_cents: number }> {
+  const info = monthInfo(now, user.timezone, month);
+  const [budgets, aggs] = await Promise.all([effectiveBudgets(db, user.id, info.month), aggregateByDay(db, user.id, user.timezone, info.start, info.end)]);
+  let budgetVariable = 0;
+  for (const [catId, limit] of budgets) if (!idx.isFixed(catId)) budgetVariable += limit;
+  const dim = info.days_in_month;
+  const variableByDay = new Array<number>(dim).fill(0);
+  const registered = new Array<number>(dim).fill(0);
+  let expense = 0;
+  for (const a of aggs) {
+    const d = dayOfMonth(a.day);
+    registered[d - 1] += a.count;
+    if (a.type !== 'gasto' || idx.isNonExpense(a.category_id)) continue;
+    expense += a.amount_cents;
+    if (!idx.isFixed(a.category_id)) variableByDay[d - 1] += a.amount_cents;
+  }
+  const upTo = info.month === monthOf(todayYmd(now, user.timezone)) ? Math.max(1, Math.min(info.day || 1, dim)) : dim;
+  return { colors: dayColors(budgetVariable, variableByDay, upTo, dim, user.income_variable), registered, expense_cents: expense };
+}
+
+async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today: Ymd, accounts: Account[], dueByCard?: Map<string, number>): Promise<CalendarPayment[]> {
   // se miran también 62 días antes de `from`: una ocurrencia pospuesta puede caer dentro del rango pedido
   const occ = await commitmentOccurrences(db, user.id, addDays(from, -62), to);
   const post = await postponesFor(db, [...new Set(occ.map((o) => o.id))]);
+  // "pago de tarjeta" (compromiso sin monto sobre una tarjeta): solo la ocurrencia del mes en que vence el corte cerrado lleva monto; las demás no se listan
+  const needCards = occ.some((o) => (o.base_amount_cents ?? o.amount_cents) === 0 && o.account?.type === 'credito');
+  const cards = needCards ? await cardsView(db, user, undefined, accounts) : [];
+  const cardDue = dueByCard ?? new Map(cards.map((c) => [c.account.id, c.closed?.pending_cents ?? 0]));
   const out: CalendarPayment[] = [];
   for (const o of occ as Occurrence[]) {
     const until = post.get(`${o.id}|${o.period}`);
     const due = until && until > o.next_due ? until : o.next_due;
     if (due < from || due > to) continue;
-    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: resolveCommitmentAmount(o, accounts), due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today });
+    let amount = resolveCommitmentAmount(o, accounts, cardDue);
+    if ((o.base_amount_cents ?? o.amount_cents) === 0 && o.account?.type === 'credito') {
+      const card = cards.find((c) => c.account.id === o.account_id);
+      const payMonth = card?.closed?.pay_date ? monthOf(card.closed.pay_date) : null;
+      if (!o.paid && (!payMonth || monthOf(o.next_due) !== payMonth || amount <= 0)) continue;
+      if (!o.paid && card?.closed) amount = card.closed.pending_cents;
+    }
+    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: amount, due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today, account_id: o.account_id, ...(o.overridden ? { overridden: true } : {}) });
   }
   // aportes de metas
   const months = new Set<string>();
@@ -234,40 +336,181 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   const overdue = back.filter((p) => p.overdue && p.kind !== 'tarjeta');
   const upcoming = (await paymentsBetween(db, user, today, addDays(today, 14), today, accounts)).filter((p) => !p.paid || p.kind === 'tarjeta');
 
-  // mapa de calor: 26 semanas que terminan en la semana de hoy
-  const heatFrom = addDays(weekMonday(today), -7 * 25);
+  // mapa de calor: 52 semanas (12 meses) que terminan en la semana de hoy; cada mes se calcula con la versión ligera (solo colores y conteo)
+  const heatFrom = addDays(weekMonday(today), -7 * 51);
   const heatTo = addDays(weekMonday(today), 6);
-  const cache = new Map<string, MonthSummary>([[info.month, s]]);
-  const heat: { date: Ymd; color: Color | null }[] = [];
+  const idx = await categoryIndex(db, user.id);
+  const cache = new Map<string, { colors: Color[]; registered: number[]; expense_cents: number }>([[info.month, { colors: s.day_colors, registered: [], expense_cents: s.expense_cents }]]);
+  const heat: CalendarView['heat'] = [];
   for (let d = heatFrom; d <= heatTo; d = addDays(d, 1)) {
     let c: Color | null = null;
+    let reg = 0;
     if (d <= today) {
       const m = monthOf(d);
       let ms = cache.get(m);
-      if (!ms) { ms = await summaryFn(m); cache.set(m, ms); }
+      if (!ms || (m === info.month && !ms.registered.length)) { ms = await monthColorsLight(db, user, m, now, idx); cache.set(m, ms); }
       // un mes sin ningún gasto registrado es "sin datos", no una racha perfecta
-      c = ms.expense_cents > 0 ? ms.day_colors[dayOfMonth(d) - 1] ?? null : null;
+      c = ms.expense_cents > 0 ? ms.colors[dayOfMonth(d) - 1] ?? null : null;
+      reg = ms.registered[dayOfMonth(d) - 1] ?? 0;
     }
-    heat.push({ date: d, color: c });
+    heat.push({ date: d, color: c, registered: reg });
   }
   const seq = heat.filter((h) => h.color).map((h) => h.color!);
   let record = 0, run = 0;
   for (const c of seq) { run = c === 'verde' ? run + 1 : 0; record = Math.max(record, run); }
+  const regSeq = heat.filter((h) => h.date <= today).map((h) => h.registered > 0);
+  let recordReg = 0, runReg = 0;
+  for (const r of regSeq) { runReg = r ? runReg + 1 : 0; recordReg = Math.max(recordReg, runReg); }
+  let streakReg = 0;
+  for (let i = regSeq.length - 1; i >= 0 && regSeq[i]; i--) streakReg++;
   const tracked = days.filter((d) => d.color).length;
   return {
     month: info.month, today, days, overdue, upcoming, heat, heat_from: heatFrom,
-    streak_days: streak(seq), record_days: record, green_days: days.filter((d) => d.color === 'verde').length, tracked_days: tracked, daily_goal_cents: s.today.goal_cents
+    streak_days: streak(seq), record_days: record, green_days: days.filter((d) => d.color === 'verde').length, tracked_days: tracked,
+    year_green_days: seq.filter((c) => c === 'verde').length, year_tracked_days: seq.length, record_registro_days: recordReg, streak_registro_days: streakReg,
+    daily_goal_cents: s.today.goal_cents
+  };
+}
+
+// ---------- calendario: próximos 30 días (frente calendario, R7.5) ----------
+
+export interface UpcomingView {
+  from: Ymd; to: Ymd; days: number;
+  items: CalendarPayment[];          // pendientes del rango (compromisos, aportes, pago de tarjeta con su monto), por fecha
+  total_cents: number;
+  top: CalendarPayment[];            // los 3 más grandes
+  by_week: { from: Ymd; to: Ymd; total_cents: number; count: number }[];
+  cash: { disponible_cents: number; income_cents: number; pay_day: number | null; pay_date: Ymd | null; income_in_window: boolean; enough: boolean; gap_cents: number };
+}
+
+/** Pagos que vienen en los próximos `days` días, con los 3 más grandes y si lo que tienes más el sueldo del día de pago alcanza */
+export async function upcomingPayments(db: Db, user: UserRow, days = 30, now = new Date(), summary?: MonthSummary): Promise<UpcomingView> {
+  const today = todayYmd(now, user.timezone);
+  const to = addDays(today, days);
+  const accounts = await listAccounts(db, user.id);
+  const cards = await cardsView(db, user, now);
+  const raw = await paymentsBetween(db, user, today, to, today, accounts);
+  const items: CalendarPayment[] = [];
+  for (const p of raw) {
+    if (p.kind === 'tarjeta') {
+      if (p.note !== 'pago') continue;
+      const c = cards.find((x) => x.account.id === p.id);
+      const due = c?.closed && c.closed.pay_date === p.due ? c.closed.pending_cents : 0;
+      if (due <= 0) continue;
+      // si ya hay un compromiso "pago de tarjeta" apuntando a esa tarjeta, no se duplica
+      if (raw.some((q) => q.kind === 'compromiso' && !q.paid && q.account_id === p.id)) continue;
+      items.push({ ...p, amount_cents: due, paid: false });
+      continue;
+    }
+    if (p.paid) continue;
+    items.push(p);
+  }
+  items.sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : 0));
+  const total = items.reduce((s, p) => s + p.amount_cents, 0);
+  const top = [...items].sort((a, b) => b.amount_cents - a.amount_cents).slice(0, 3);
+  const by_week: UpcomingView['by_week'] = [];
+  for (let f = today; f <= to; f = addDays(f, 7)) {
+    const t = addDays(f, 6) > to ? to : addDays(f, 6);
+    const w = items.filter((p) => p.due >= f && p.due <= t);
+    by_week.push({ from: f, to: t, total_cents: w.reduce((s, p) => s + p.amount_cents, 0), count: w.length });
+  }
+  const disponible = summary?.money.disponible_cents ?? accounts.filter((a) => a.kind === 'gastar' && a.type !== 'credito' && !a.linked_to && a.is_active).reduce((s, a) => s + a.balance_cents, 0);
+  const payDay = user.pay_day ?? null;
+  let payDate: Ymd | null = null;
+  if (payDay) {
+    const m = monthOf(today);
+    const cand = `${m}-${String(Math.min(payDay, daysInMonth(m))).padStart(2, '0')}`;
+    payDate = cand >= today ? cand : `${addMonths(m, 1)}-${String(Math.min(payDay, daysInMonth(addMonths(m, 1)))).padStart(2, '0')}`;
+  }
+  const income = user.monthly_income_cents ?? 0;
+  const inWindow = !!payDate && payDate <= to && income > 0;
+  const have = disponible + (inWindow ? income : 0);
+  return {
+    from: today, to, days, items, total_cents: total, top, by_week,
+    cash: { disponible_cents: disponible, income_cents: income, pay_day: payDay, pay_date: payDate, income_in_window: inWindow, enough: have >= total, gap_cents: Math.max(0, total - have) }
   };
 }
 
 // ---------- préstamos ----------
 
-export interface LoanView extends Loan { balance_cents: number; pct: number; days_to_due: number | null; overdue: boolean }
+export interface LoanView extends Loan {
+  balance_cents: number; pct: number; days_to_due: number | null; overdue: boolean;
+  /** préstamos en cuotas (ESAN 4/24): cuota, cuántas van pagadas, la próxima y cuándo termina */
+  installment_cents: number | null; paid_installments: number | null; next_installment_due: Ymd | null; ends: Ymd | null;
+}
+
+function installmentDue(loanDate: Ymd, k: number): Ymd {
+  const m = addMonths(monthOf(loanDate), k);
+  return `${m}-${String(Math.min(dayOfMonth(loanDate), daysInMonth(m))).padStart(2, '0')}`;
+}
 
 export function loanView(l: Loan, today: Ymd): LoanView {
   const balance = Math.max(0, l.amount_cents - l.paid_cents);
   const days = l.due_date ? Math.round((dayStart(l.due_date).getTime() - dayStart(today).getTime()) / 86400000) : null;
-  return { ...l, balance_cents: balance, pct: l.amount_cents > 0 ? Math.min(100, Math.round((l.paid_cents / l.amount_cents) * 100)) : 0, days_to_due: days, overdue: l.status === 'activo' && days !== null && days < 0 };
+  let installment_cents: number | null = null, paid_installments: number | null = null, next_installment_due: Ymd | null = null, ends: Ymd | null = null;
+  if (l.installments && l.installments > 1) {
+    installment_cents = Math.ceil(l.amount_cents / l.installments);
+    paid_installments = Math.min(l.installments, Math.floor(l.paid_cents / installment_cents));
+    ends = installmentDue(l.loan_date, l.installments);
+    next_installment_due = l.status === 'activo' && paid_installments < l.installments ? installmentDue(l.loan_date, paid_installments + 1) : null;
+  }
+  return { ...l, balance_cents: balance, pct: l.amount_cents > 0 ? Math.min(100, Math.round((l.paid_cents / l.amount_cents) * 100)) : 0, days_to_due: days, overdue: l.status === 'activo' && days !== null && days < 0, installment_cents, paid_installments, next_installment_due, ends };
+}
+
+export interface LoansReduction {
+  months: { month: string; label: string; debo_cents: number; me_deben_cents: number; by_person: Record<string, number>; forecast: boolean }[];
+  persons: string[];                 // personas a las que debes (orden por saldo actual)
+  free_date: Ymd | null;             // cuándo quedas libre de deuda (fin de cuotas, fecha pactada o a tu ritmo de pago)
+  free_year: string | null;
+  monthly_reduction_cents: number;   // cuánto bajó tu deuda al mes (promedio de los últimos 3 meses con datos)
+}
+
+/** Reducción de deudas · 12 meses atrás y hasta 12 adelante (punteado): saldo de lo que debes al cierre de cada mes, por persona */
+export async function loansReduction(db: Db, userId: string, today: Ymd): Promise<LoansReduction> {
+  const loans = await listLoans(db, userId);
+  const ids = loans.map((l) => l.id);
+  const pays = ids.length ? await many<{ loan_id: string; amount_cents: number; paid_at: string }>(db, `select loan_id, amount_cents, paid_at::text as paid_at from loan_payments where loan_id = any($1::uuid[])`, [ids]) : [];
+  const balanceAt = (l: Loan, endYmd: Ymd): number => {
+    if (l.loan_date > endYmd) return 0;
+    if (l.settled_at && l.settled_at.slice(0, 10) <= endYmd) return 0;
+    const paid = pays.filter((p) => p.loan_id === l.id && p.paid_at.slice(0, 10) <= endYmd).reduce((s, p) => s + p.amount_cents, 0);
+    // saldados sin pagos registrados ("marcar saldado") ya cayeron arriba; si hay pagos parciales, se respetan
+    return Math.max(0, l.amount_cents - Math.max(paid, endYmd >= today ? l.paid_cents : paid));
+  };
+  const months: LoansReduction['months'] = [];
+  const cur = monthOf(today);
+  for (let k = -11; k <= 0; k++) {
+    const m = addMonths(cur, k);
+    const end = k === 0 ? today : monthLastDay(m);
+    const by_person: Record<string, number> = {};
+    let debo = 0, md = 0;
+    for (const l of loans) {
+      const b = balanceAt(l, end);
+      if (b <= 0) continue;
+      if (l.direction === 'debo') { debo += b; by_person[l.person] = (by_person[l.person] ?? 0) + b; } else md += b;
+    }
+    months.push({ month: m, label: monthLabel(m).slice(0, 3), debo_cents: debo, me_deben_cents: md, by_person, forecast: false });
+  }
+  const persons = Object.entries(months[months.length - 1]!.by_person).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  // ritmo de pago: promedio de las bajadas de los últimos 3 meses
+  const drops: number[] = [];
+  for (let i = months.length - 3; i < months.length; i++) { const prev = months[i - 1]; const m = months[i]; if (prev && m && prev.debo_cents > 0) drops.push(Math.max(0, prev.debo_cents - m.debo_cents)); }
+  const rate = drops.length ? Math.round(drops.reduce((s, d) => s + d, 0) / drops.length) : 0;
+  const activeDebo = loans.filter((l) => l.status === 'activo' && l.direction === 'debo');
+  const nowDebo = months[months.length - 1]!.debo_cents;
+  // libre de deuda: la fecha más lejana entre fin de cuotas / fecha pactada; si no hay, a tu ritmo
+  let free: Ymd | null = null;
+  for (const l of activeDebo) { const v = loanView(l, today); const e = v.ends ?? l.due_date; if (e && (!free || e > free)) free = e; }
+  if (!free && nowDebo > 0 && rate > 0) free = monthLastDay(addMonths(cur, Math.ceil(nowDebo / rate)));
+  // proyección punteada: baja al ritmo (o a las cuotas) hasta 12 meses
+  let proj = nowDebo;
+  const perMonth = rate > 0 ? rate : activeDebo.reduce((s, l) => s + (loanView(l, today).installment_cents ?? 0), 0);
+  for (let k = 1; k <= 12 && proj > 0 && perMonth > 0; k++) {
+    proj = Math.max(0, proj - perMonth);
+    const m = addMonths(cur, k);
+    months.push({ month: m, label: monthLabel(m).slice(0, 3), debo_cents: proj, me_deben_cents: 0, by_person: {}, forecast: true });
+  }
+  return { months, persons, free_date: free, free_year: free ? free.slice(0, 4) : nowDebo === 0 ? 'hoy' : null, monthly_reduction_cents: rate };
 }
 
 export interface LoansSummary { me_deben_cents: number; debo_cents: number; people: { person: string; me_deben_cents: number; debo_cents: number; active: number }[] }
@@ -311,9 +554,60 @@ export function payDateOf(cut: Ymd, payDay: number): Ymd {
   return same > cut ? same : `${addMonths(monthOf(cut), 1)}-${String(Math.min(payDay, daysInMonth(addMonths(monthOf(cut), 1)))).padStart(2, '0')}`;
 }
 
-export interface CardStatement { cut: Ymd; month: string; pay_date: Ymd; purchases_cents: number; installments_cents: number; payments_cents: number; total_cents: number; pending_cents: number; closed: boolean }
+export interface CardStatement {
+  cut: Ymd; month: string; pay_date: Ymd;
+  purchases_cents: number; installments_cents: number; payments_cents: number;
+  carried_cents: number;       // saldo del corte anterior que no se pagó a su fecha y pasó a este (R7.2)
+  interest_cents: number;      // interés estimado sobre lo arrastrado (TEA de la tarjeta, un mes)
+  total_cents: number;         // consumos + cuotas + arrastrado + interés
+  pending_cents: number;       // total − pagos
+  minimum_cents: number;       // pago mínimo estimado (cuotas del mes + min_pct % del resto; piso S/ 50)
+  closed: boolean;
+  by_person: Record<string, number>; // consumos del corte por etiqueta de persona (adicionales); "yo" = sin etiqueta
+}
 export interface CardInstallment { transaction_id: string; merchant: string; total_cents: number; installments: number; cuota_cents: number; paid_n: number; first_cut: Ymd; last_cut: Ymd; occurred_at: string }
 export interface CardCycleTx { id: string; merchant: string; amount_cents: number; occurred_at: string; installments: number | null; person_tag: string | null; is_adjustment: boolean }
+
+export interface CardRates { tea_pct: number; min_pct: number; monthly_rate: number }
+
+/** TEA → tasa efectiva mensual: (1 + TEA)^(1/12) − 1 */
+export function monthlyRateFromTea(teaPct: number): number {
+  return Math.pow(1 + teaPct / 100, 1 / 12) - 1;
+}
+export function cardRates(s?: Pick<CardSettings, 'tea_pct' | 'min_pct'> | null): CardRates {
+  const tea = s?.tea_pct ?? DEFAULT_TEA_PCT;
+  return { tea_pct: tea, min_pct: s?.min_pct ?? DEFAULT_MIN_PCT, monthly_rate: monthlyRateFromTea(tea) };
+}
+/** Interés de un mes sobre un saldo, redondeado hacia arriba al centavo */
+export function interestFor(cents: number, monthlyRate: number): number {
+  return cents > 0 ? Math.ceil(cents * monthlyRate) : 0;
+}
+/** Proyección de lo que pasa al siguiente ciclo si de `pending` pagas `payment` (R7.2) */
+export function rolloverProjection(pendingCents: number, paymentCents: number, rates: CardRates): { carried_cents: number; interest_cents: number; total_cents: number } {
+  const carried = Math.max(0, pendingCents - Math.max(0, paymentCents));
+  const interest = interestFor(carried, rates.monthly_rate);
+  return { carried_cents: carried, interest_cents: interest, total_cents: carried + interest };
+}
+export const MIN_PAYMENT_FLOOR_CENTS = 5000;
+/** Pago mínimo estimado: las cuotas del mes completas + min_pct % de lo revolvente; piso S/ 50; nunca más que lo pendiente */
+export function minimumPayment(st: { pending_cents: number; installments_cents: number }, rates: CardRates): number {
+  if (st.pending_cents <= 0) return 0;
+  const cuotas = Math.min(st.pending_cents, Math.max(0, st.installments_cents));
+  const revolvente = st.pending_cents - cuotas;
+  const min = cuotas + Math.ceil((revolvente * rates.min_pct) / 100 / 100) * 100;
+  return Math.min(st.pending_cents, Math.max(min, Math.min(st.pending_cents, MIN_PAYMENT_FLOOR_CENTS)));
+}
+
+export interface CardNextCycle {
+  carried_cents: number;      // lo que pasa si no pagas más del corte cerrado
+  interest_cents: number;     // interés estimado de un mes
+  total_cents: number;        // cuánto será en la fecha de pago del siguiente corte
+  monthly_rate_pct: number;
+  closes: Ymd;                // próximo corte
+  pay_date: Ymd;              // fecha de pago de ese corte
+  partial: boolean;           // ya hubo un pago parcial del corte cerrado
+  overdue: boolean;           // la fecha de pago del corte cerrado ya pasó
+}
 
 export interface CardView {
   account: Account;
@@ -329,11 +623,17 @@ export interface CardView {
   cycle_txs: CardCycleTx[];       // consumos del ciclo en curso
   pay_in_days: number | null;
   committed_monthly_cents: number; // cuotas que ya se llevan de los meses que vienen (próximo corte)
+  rates: CardRates;
+  next_cycle: CardNextCycle | null; // "Lo que pasa al siguiente ciclo" (R7.2): solo cuando el corte cerrado tiene saldo
+  by_person: { person: string; amount_cents: number }[]; // ciclo en curso por persona ("yo" = tú)
+  has_persons: boolean;           // hay consumos etiquetados por persona en la ventana mes a mes
 }
 
 export const ADJUSTMENT_MERCHANT = 'Ajuste de conciliación';
+export const PERSON_ME = 'yo';
 
-export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, tz: string): CardView {
+export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, tz: string, settings?: Pick<CardSettings, 'tea_pct' | 'min_pct'> | null): CardView {
+  const rates = cardRates(settings);
   const cutDay = account.credit_cut_day ?? daysInMonth(monthOf(today));
   const payDay = account.credit_pay_day ?? cutDay;
   const lastCut = paymentStatementOf(addDays(today, 1), cutDay); // último corte ≤ hoy
@@ -341,11 +641,12 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
   const map = new Map<Ymd, CardStatement>();
   const st = (cut: Ymd): CardStatement => {
     let s = map.get(cut);
-    if (!s) { s = { cut, month: monthOf(cut), pay_date: payDateOf(cut, payDay), purchases_cents: 0, installments_cents: 0, payments_cents: 0, total_cents: 0, pending_cents: 0, closed: cut <= today }; map.set(cut, s); }
+    if (!s) { s = { cut, month: monthOf(cut), pay_date: payDateOf(cut, payDay), purchases_cents: 0, installments_cents: 0, payments_cents: 0, carried_cents: 0, interest_cents: 0, total_cents: 0, pending_cents: 0, minimum_cents: 0, closed: cut <= today, by_person: {} }; map.set(cut, s); }
     return s;
   };
   const installments: CardInstallment[] = [];
   const cycle: CardCycleTx[] = [];
+  const persons = new Map<string, number>();
   for (const r of rows) {
     const d = todayYmd(r.occurred_at, tz);
     const isCharge = r.account_id === account.id && r.type === 'gasto';
@@ -354,6 +655,7 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
     if (isCharge || isOutTransfer) {
       const n = r.installments_total && r.installments_total > 1 ? r.installments_total : 1;
       const first = statementOf(d, cutDay);
+      const who = r.person_tag?.trim() || PERSON_ME;
       if (n > 1) {
         const cuota = Math.round(r.amount_home_cents / n);
         let paidN = 0;
@@ -365,39 +667,104 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
         }
         installments.push({ transaction_id: r.id, merchant: r.merchant ?? 'Compra en cuotas', total_cents: r.amount_home_cents, installments: n, cuota_cents: cuota, paid_n: paidN, first_cut: first, last_cut: cutDate(addMonths(monthOf(first), n - 1), cutDay), occurred_at: r.occurred_at.toISOString() });
       } else {
-        st(first).purchases_cents += r.amount_home_cents;
+        const sFirst = st(first);
+        sFirst.purchases_cents += r.amount_home_cents;
+        sFirst.by_person[who] = (sFirst.by_person[who] ?? 0) + r.amount_home_cents;
       }
-      if (d > lastCut) cycle.push({ id: r.id, merchant: r.merchant ?? 'Consumo', amount_cents: r.amount_home_cents, occurred_at: r.occurred_at.toISOString(), installments: n > 1 ? n : null, person_tag: r.person_tag, is_adjustment: r.merchant === ADJUSTMENT_MERCHANT });
+      if (d > lastCut) {
+        cycle.push({ id: r.id, merchant: r.merchant ?? 'Consumo', amount_cents: r.amount_home_cents, occurred_at: r.occurred_at.toISOString(), installments: n > 1 ? n : null, person_tag: r.person_tag, is_adjustment: r.merchant === ADJUSTMENT_MERCHANT });
+        persons.set(who, (persons.get(who) ?? 0) + r.amount_home_cents);
+      }
     } else if (isPayment) {
       st(paymentStatementOf(d, cutDay)).payments_cents += r.amount_home_cents;
     }
   }
   // asegurar los cortes de la ventana mes a mes
   for (let k = -3; k <= 6; k++) st(cutDate(addMonths(monthOf(lastCut), k), cutDay));
-  for (const s of map.values()) {
-    s.total_cents = s.purchases_cents + s.installments_cents;
+  // arrastre (R7.2): lo que un corte no pagó a su fecha pasa al siguiente con el interés de un mes
+  const ordered = [...map.values()].sort((a, b) => (a.cut < b.cut ? -1 : 1));
+  for (let i = 0; i < ordered.length; i++) {
+    const s = ordered[i]!;
+    s.total_cents = s.purchases_cents + s.installments_cents + s.carried_cents + s.interest_cents;
     s.pending_cents = Math.max(0, s.total_cents - s.payments_cents);
     s.closed = s.cut <= today;
+    s.minimum_cents = s.closed ? minimumPayment(s, rates) : 0;
+    const next = ordered[i + 1];
+    if (next && s.pending_cents > 0 && s.pay_date < today && next.cut <= today) {
+      next.carried_cents = s.pending_cents;
+      next.interest_cents = interestFor(s.pending_cents, rates.monthly_rate);
+    }
   }
-  const statements = [...map.values()].filter((s) => s.cut >= cutDate(addMonths(monthOf(lastCut), -3), cutDay) && s.cut <= cutDate(addMonths(monthOf(lastCut), 6), cutDay)).sort((a, b) => (a.cut < b.cut ? -1 : 1));
+  const statements = ordered.filter((s) => s.cut >= cutDate(addMonths(monthOf(lastCut), -3), cutDay) && s.cut <= cutDate(addMonths(monthOf(lastCut), 6), cutDay));
   const closed = map.get(lastCut) ?? null;
   const current = map.get(nextCut) ?? null;
   const debt = Math.max(0, -account.balance_cents);
   const payIn = closed && closed.pending_cents > 0 ? Math.round((dayStart(closed.pay_date).getTime() - dayStart(today).getTime()) / 86400000) : null;
+  let next_cycle: CardNextCycle | null = null;
+  if (closed && closed.pending_cents > 0 && current) {
+    const pr = rolloverProjection(closed.pending_cents, 0, rates);
+    next_cycle = { ...pr, monthly_rate_pct: Math.round(rates.monthly_rate * 10000) / 100, closes: current.cut, pay_date: current.pay_date, partial: closed.payments_cents > 0, overdue: closed.pay_date < today };
+  }
+  const by_person = [...persons.entries()].map(([person, amount_cents]) => ({ person, amount_cents })).sort((a, b) => (a.person === PERSON_ME ? -1 : b.person === PERSON_ME ? 1 : b.amount_cents - a.amount_cents));
   return {
     account, cut_day: account.credit_cut_day, pay_day: account.credit_pay_day, limit_cents: account.credit_limit_cents,
     debt_cents: debt, available_cents: account.credit_limit_cents != null ? Math.max(0, account.credit_limit_cents - debt) : null,
     closed, current, statements, installments: installments.filter((i) => i.last_cut > lastCut), cycle_txs: cycle.reverse(), pay_in_days: payIn,
-    committed_monthly_cents: current?.installments_cents ?? 0
+    committed_monthly_cents: current?.installments_cents ?? 0,
+    rates, next_cycle, by_person, has_persons: statements.some((s) => Object.keys(s.by_person).some((k) => k !== PERSON_ME))
   };
 }
 
-export async function cardsView(db: Db, user: UserRow, now = new Date()): Promise<CardView[]> {
+export async function cardsView(db: Db, user: UserRow, now = new Date(), accounts?: Account[]): Promise<CardView[]> {
   const today = todayYmd(now, user.timezone);
-  const accounts = await listAccounts(db, user.id);
+  const accs = accounts ?? (await listAccounts(db, user.id));
+  const cards = accs.filter((x) => x.type === 'credito');
+  if (!cards.length) return [];
+  const settings = await cardSettingsFor(db, user.id);
   const out: CardView[] = [];
-  for (const a of accounts.filter((x) => x.type === 'credito')) {
-    out.push(buildCardView(a, await cardTransactions(db, user.id, a.id), today, user.timezone));
+  for (const a of cards) {
+    out.push(buildCardView(a, await cardTransactions(db, user.id, a.id), today, user.timezone, settings.get(a.id) ?? null));
   }
   return out;
+}
+
+/** Lo que vence este mes por tarjeta (corte cerrado pendiente, con arrastre e interés): para resolver el compromiso "pago de tarjeta" (monto 0) */
+export async function cardDueByAccount(db: Db, user: UserRow, now = new Date(), accounts?: Account[]): Promise<Map<string, number>> {
+  const cards = await cardsView(db, user, now, accounts);
+  return new Map(cards.map((c) => [c.account.id, c.closed?.pending_cents ?? 0]));
+}
+
+// ---------- tarjetas: funciones para otros frentes ----------
+
+export interface CardCycleInfo {
+  account_id: string; name: string; cut_day: number | null; pay_day: number | null;
+  last_cut: Ymd; next_cut: Ymd; days_to_cut: number; closed_today: boolean;   // closed_today: hoy es día de corte
+  pay_date: Ymd; days_to_pay: number; pay_today: boolean;                       // del último corte cerrado
+}
+
+/** Fechas del ciclo de una tarjeta vistas desde `today` (para avisos: "cierra en 3 días", "hoy cerró tu tarjeta", "mañana vence el pago") */
+export function cardCycleInfo(account: Pick<Account, 'id' | 'name' | 'credit_cut_day' | 'credit_pay_day'>, today: Ymd): CardCycleInfo {
+  const cutDay = account.credit_cut_day ?? daysInMonth(monthOf(today));
+  const payDay = account.credit_pay_day ?? cutDay;
+  const lastCut = paymentStatementOf(addDays(today, 1), cutDay);
+  const nextCut = statementOf(addDays(lastCut, 1), cutDay);
+  const payDate = payDateOf(lastCut, payDay);
+  const diff = (a: Ymd, b: Ymd) => Math.round((dayStart(a).getTime() - dayStart(b).getTime()) / 86400000);
+  return {
+    account_id: account.id, name: account.name, cut_day: account.credit_cut_day, pay_day: account.credit_pay_day,
+    last_cut: lastCut, next_cut: nextCut, days_to_cut: diff(nextCut, today), closed_today: lastCut === today,
+    pay_date: payDate, days_to_pay: diff(payDate, today), pay_today: payDate === today
+  };
+}
+
+export interface CardNextCycleLine { account_id: string; name: string; debt_cents: number; due_cents: number; carried_cents: number; interest_cents: number; next_cycle_total_cents: number; pay_date: Ymd | null; tea_pct: number }
+
+/** Por tarjeta: deuda, lo que vence este mes y lo que pasa al siguiente ciclo con su interés estimado. Patrimonio puede sumar `interest_cents` a Pasivos. */
+export async function cardsNextCycle(db: Db, user: UserRow, now = new Date()): Promise<CardNextCycleLine[]> {
+  const cards = await cardsView(db, user, now);
+  return cards.map((c) => ({
+    account_id: c.account.id, name: c.account.name, debt_cents: c.debt_cents, due_cents: c.closed?.pending_cents ?? 0,
+    carried_cents: c.next_cycle?.carried_cents ?? 0, interest_cents: c.next_cycle?.interest_cents ?? 0, next_cycle_total_cents: c.next_cycle?.total_cents ?? 0,
+    pay_date: c.next_cycle?.pay_date ?? null, tea_pct: c.rates.tea_pct
+  }));
 }
