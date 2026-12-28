@@ -150,7 +150,7 @@ export async function monthTotals(db: Db, userId: string, tz: string, f: RepFilt
     `select to_char(t.occurred_at at time zone ${tzp}, 'YYYY-MM') as month,
             coalesce(sum(case when t.type = 'ingreso' and not (t.category_id = any(${non})) then t.amount_home_cents end), 0) as income_cents,
             coalesce(sum(case when t.type = 'gasto' then t.amount_home_cents end), 0) as expense_cents,
-            coalesce(sum(case when t.type = 'transferencia' and b.kind = 'guardar' and coalesce(a.kind, 'gastar') <> 'guardar' then t.amount_home_cents end), 0) as saving_cents
+            coalesce(sum(case when t.type = 'transferencia' and coalesce(a.kind, 'gastar') <> 'guardar' and (b.kind = 'guardar' or (t.to_account_id is null and exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'aporte'))) then t.amount_home_cents end), 0) as saving_cents
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id
      where ${where} group by 1 order by 1`,
     vals

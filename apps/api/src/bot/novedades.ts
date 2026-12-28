@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.12.0 · 28 dic 2026* · Grupos de reto',
+  '· Compite con tus amigos por quién ahorra mejor en el mes. Escribe "crear grupo Los Ahorradores" o "unirme" y el código.',
+  '· Solo se ven porcentajes, días en verde, racha y PL. Nunca montos.',
+  '· La racha de días en verde ya no cuenta si todavía no tienes presupuesto.',
+  '',
   '*v0.11.0 · 28 dic 2026* · Inversiones',
   '· Fondos, plazos fijos, acciones y cripto en su propia pantalla: cuánto valen, cuánto pusiste y cuánto ganaste mes a mes.',
   '· Por aquí: "tengo un fondo mutuo de 5000", "aporté 200 al fondo", "el fondo vale 5200" o *inversiones*.',

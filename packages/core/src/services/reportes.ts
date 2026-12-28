@@ -319,7 +319,7 @@ export async function reporteTipos(db: Db, user: UserRow, range: RepRange, accou
   const ah = groups.get('ahorro')!;
   const savingTotal = saving.reduce((a, b) => a + b, 0);
   if (savingTotal > 0) {
-    const line: TipoLine = { ...lineOf('ahorro:transferencias', 'A cuentas para guardar', '💜', n), key: 'ahorro', color: ah.color, pct_income: 0 };
+    const line: TipoLine = { ...lineOf('ahorro:transferencias', 'A cuentas para guardar e inversiones', '💜', n), key: 'ahorro', color: ah.color, pct_income: 0 };
     line.by_month = [...saving]; line.total_cents = savingTotal; line.count = 0;
     ah.children!.push(line);
     for (let i = 0; i < n; i++) ah.by_month[i] += saving[i];

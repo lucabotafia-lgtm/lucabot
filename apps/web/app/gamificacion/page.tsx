@@ -8,11 +8,12 @@ import { apiNotif, type Challenge, type Gami, type Rachas } from "@/lib/api.noti
 import { fechaCorta, mesNombre, capitalizar, soles } from "@/lib/format";
 import type { Category } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
+import { Grupos } from "./Grupos";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast, colorVar } from "@/components/ui";
 
-type Tab = "liga" | "medallas" | "retos" | "pl";
-const TABS: [Tab, string][] = [["liga", "Liga"], ["medallas", "Medallas"], ["retos", "Retos"], ["pl", "Cómo ganar PL"]];
+type Tab = "liga" | "medallas" | "retos" | "grupos" | "pl";
+const TABS: [Tab, string][] = [["liga", "Liga"], ["medallas", "Medallas"], ["retos", "Retos"], ["grupos", "Grupos"], ["pl", "Cómo ganar PL"]];
 
 export default function GamificacionPage() {
   return <Suspense fallback={<SkCard lines={5} />}><Gamificacion /></Suspense>;
@@ -34,6 +35,7 @@ function Gamificacion() {
       {tab === "liga" && <Liga g={data} />}
       {tab === "medallas" && <Medallas g={data} />}
       {tab === "retos" && <Retos g={data} setData={setData} />}
+      {tab === "grupos" && <Grupos />}
       {tab === "pl" && <ComoGanar g={data} />}
     </div>
   );

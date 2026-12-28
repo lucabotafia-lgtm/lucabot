@@ -17,7 +17,7 @@ import {
   getUserSettings, updateUserSettings, setModulesOff, MODULE_DEFS, isModuleOn, updateUser, findUserById, findCategory,
   listSessions, deleteAllSessions, touchSession, deleteUserCompletely, exportAllRows, txCountBetween,
   createPendingAction, latestPendingAction, deletePendingAction,
-  totalPoints, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary, WEEKEND_MULTIPLIER, pointsFor,
+  totalPoints, pointsBetween, listPoints, listMedals, listChallenges, createChallenge, setChallengeStatus, leagueFor, LEAGUES, PL_ACTIONS, MEDALS, monthSummary, WEEKEND_MULTIPLIER, pointsFor,
   medalFamilies, netWorthRisingStreak, registeredDaysBetween, registroStreak, listSnapshots, listSuggestions, listDiagnostics, monthTotals, categoryIndex, spentByDayInCategory, dayStart, dayEnd, weekdayOf, addMonths, monthOf, dayOfMonth,
   PLANS, PLAN_NAME, FREE_TX_LIMIT, TRIAL_DAYS, BETA_ABIERTA, BETA_TEXT, effectivePlan, trialActive, can, freeRemaining, FEATURE_MIN_PLAN, type Feature,
   todayYmd, monthInfo, addDays
@@ -198,7 +198,7 @@ export async function register(app: FastifyInstance): Promise<void> {
     const budgetMonths = medals.filter((m) => (m.detail as { budget_ok?: boolean }).budget_ok && Number((m.detail as { green_pct?: number }).green_pct ?? 0) >= 40).length;
     const aprendizaje = challenges.filter((c) => c.status === 'cumplido').length + sugs.filter((x) => x.status === 'aplicada').length + diags.length;
     const logros = medalFamilies({ ahorro: savingMonths, presupuesto: budgetMonths, racha_presupuesto: Math.max(settings.streak_record, s.streak_days), racha_registro: Math.max(regRecord, regStreak), aprendizaje, patrimonio: netWorthRisingStreak(snaps) });
-    const monthPoints = ledger.filter((e) => new Date(e.created_at) >= info.start).reduce((a, e) => a + e.points, 0);
+    const monthPoints = await pointsBetween(app.db, u.id, info.start, info.end); // la lista trae solo los últimos 15
     const retos = [] as unknown[];
     for (const ch of challenges) {
       const p = ch.status === 'en_curso' ? await challengeProgress(app.db, u, ch, today, now) : null;

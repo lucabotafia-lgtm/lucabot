@@ -16,6 +16,7 @@ export * from './services/diagnostico.js';
 export * from './services/planes.js';
 export * from './services/gamificacion.js';
 export * from './services/modulos.js';
+export * from './services/grupos.js';
 export * from './services/asistente.js';
 export * from './services/cuentas-modo.js';
 export * from './services/presupuestos-mes.js';

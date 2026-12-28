@@ -9,6 +9,7 @@ import {
   enqueueNotification, notificationExists, allPrefs, getPrefs, claimDue, pendingForUser, setNotificationStatus, expireStale, withinWindow,
   addPoints, PL_BY_KIND, pointsFor, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
   todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction,
+  listGroups, rankGroup,
   listInvestments, portafolio, isModuleOn, monthLastDay,
   generarSugerencias, listSuggestions, dueDecisions, markDecisionReminded, listSpaces, listSpaceExpenses, listLoans, cardsView, monthTotals, reporteHormiga, totalPoints, leagueFor
 } from '@lucabot/core';
@@ -50,6 +51,7 @@ export async function generateForUser(g: Gen): Promise<number> {
   if (await reporteMensual(g)) n++;
   if (await metaAporte(g)) n++;
   if (await inversionesDelMes(g)) n++;
+  if (await cierreGrupos(g)) n++;
   // Prio 12 · avisos del coach
   if (await sugerenciasNuevas(g)) n++;
   if (await porClasificarDomingo(g)) n++;
@@ -370,6 +372,26 @@ async function inversionesDelMes(g: Gen): Promise<boolean> {
       await enqueueNotification(g.db, { user_id: g.user.id, kind: 'inversion', due_at: dueAt(g, 10), dedupe_key: key, payload: { title: '¿Cuánto valen hoy tus inversiones?', text: [`📈 *¿Cuánto valen hoy?*`, ...viejas.slice(0, 5).map((i) => `· ${i.name}: ${formatMoney(i.value_cents, { compact: true, currency: i.currency })} hace ${i.stale_days} días`), '', `Míralo en la app de tu banco y dime, por ejemplo: *"${ej.name.toLowerCase()} vale ${Math.round(ej.value_cents / 100)}"*. Así te calculo cómo te fue en el mes.`].join('\n'), emoji: '📈', href: '/inversiones', options: [{ id: 'notif:web:/inversiones', title: 'Actualizar en la web' }, { id: 'notif:ok', title: 'Después' }] } });
       sent = true;
     }
+  }
+  return sent;
+}
+
+// grupos de reto: el día 1, cómo quedó el mes que cerró (solo si hubo al menos dos con datos)
+async function cierreGrupos(g: Gen): Promise<boolean> {
+  if (!g.prefs.gamificacion || dayOfMonth(g.today) !== 1 || !slotOpen(g, 10)) return false;
+  const groups = await listGroups(g.db, g.user.id);
+  if (!groups.length) return false;
+  const month = addMonths(monthOf(g.today), -1); let sent = false;
+  for (const gr of groups) {
+    const key = `grupo:${gr.id}:${g.user.id}:${month}`;
+    if (await notificationExists(g.db, key)) continue;
+    const rows = (await rankGroup(g.db, gr, g.user.id, month, g.now)).filter((r) => r.value);
+    const me = rows.find((r) => r.me);
+    if (rows.length < 2 || !me) continue;
+    const unidad = (v: number | null) => (gr.goal === 'ahorro' ? `${v} %` : gr.goal === 'verdes' ? `${v} días en verde` : `${v} PL`);
+    const title = me.pos === 1 ? `Ganaste ${monthLabel(month)} en ${gr.name}` : `Quedaste ${me.pos}.º en ${gr.name}`;
+    await enqueueNotification(g.db, { user_id: g.user.id, kind: 'grupo', due_at: dueAt(g, 10), dedupe_key: key, payload: { title, text: [`🏆 *${gr.name}* · ${monthLabel(month)}`, title + (me.pos === 1 ? ' 🥇' : '.'), ...rows.slice(0, 3).map((r) => `${r.medal} ${r.me ? 'Tú' : r.alias}: ${unidad(r.value)}`), '', 'Hoy empieza de cero otra vez.'].join('\n'), emoji: '🏆', href: '/gamificacion?t=grupos', options: [{ id: 'grp:ver', title: 'Ver ranking' }] } });
+    sent = true;
   }
   return sent;
 }

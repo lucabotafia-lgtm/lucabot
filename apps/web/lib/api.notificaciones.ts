@@ -13,7 +13,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 const d = async <T,>(v: T, ms = 200): Promise<T> => { await new Promise((r) => setTimeout(r, ms)); return v; };
 
 // ---------- tipos ----------
-export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "inversion" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema"
+export type NotifKind = "cierre_dia" | "cierre_semana" | "pago_proximo" | "pago_atrasado" | "presupuesto" | "reporte_mensual" | "meta_aporte" | "grupo" | "inversion" | "regla_48h" | "racha" | "medalla" | "liga" | "sistema"
   | "sugerencias" | "por_clasificar" | "compartido" | "prestamo_cobro" | "tarjeta_corte" | "sueldo" | "decision" | "seguimiento" | "ingreso_grande";
 export type Notif = {
   id: string; kind: NotifKind; at: string; read: boolean; status: string; channel: "whatsapp" | "web";

@@ -8,7 +8,7 @@ import type { Plan } from '../types.js';
 export type NotificationStatus = 'pendiente' | 'esperando_ventana' | 'enviada' | 'error' | 'cancelada';
 export type NotificationKind =
   | 'cierre_dia' | 'cierre_semana' | 'pago_proximo' | 'pago_atrasado' | 'presupuesto' | 'reporte_mensual'
-  | 'meta_aporte' | 'inversion' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema'
+  | 'meta_aporte' | 'grupo' | 'inversion' | 'regla_48h' | 'racha' | 'medalla' | 'liga' | 'sistema'
   | 'sugerencias' | 'por_clasificar' | 'compartido' | 'prestamo_cobro' | 'tarjeta_corte' | 'sueldo' | 'decision' | 'seguimiento' | 'ingreso_grande';
 
 export interface NotificationOption { id: string; title: string }
