@@ -6,7 +6,7 @@ import {
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
   createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, dayLabel, monthInfo,
-  getUserSettings, isModuleOn, MODULE_DEFS
+  getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
 import { NOVEDADES } from './novedades.js';
@@ -243,6 +243,9 @@ export class Bot {
 
     // "antojos" / "ponlo en comida" justo después de un gasto por clasificar
     if (await this.categoryByText(ctx, text)) return;
+
+    // módulo asistente (R7.8): "no me preguntes para registrar gastos, pero sí para mover plata"
+    const perm = await aplicarPermisosFrase(this.d.db, ctx.user.id, text); if (perm) return this.reply(ctx, { text: perm });
 
     const u = await this.understand(ctx, { text });
     return this.act(ctx, u, text, 'whatsapp_texto');
