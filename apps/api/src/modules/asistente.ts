@@ -15,7 +15,7 @@ import {
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type TxType, type MonthSummary,
   type AsistentePermisos, type AccionKey,
   listAccounts, categoryIndex, listRules, createTx, updateTx, deleteTx, findTx, findDuplicates, dedupeHash, listConfirmedRows, aggregateByDay, listTx,
-  createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, bumpRule, monthSummary, commitmentOccurrences, payCommitment, resolveCommitmentAmount,
+  createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, bumpRule, monthSummary, commitmentOccurrences, payCommitment, resolveCommitmentAmount, cardDueByAccount, upcomingPayments,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, dayLabel, monthLabel, monthInfo, monthFirstDay, monthLastDay, monthOf,
   toCents, parseAmount, matchAccount, principalAccount, classifyAgg, colorEmoji,
   getAsistentePermisos, setAsistentePermisos, aplicarPermisosFrase, accionDeMovimiento, accionDef, debePreguntar, ASISTENTE_ACCIONES, PERMISOS_DEFAULT
@@ -298,8 +298,13 @@ export class Asistente {
         const total = pend.reduce((a, i) => a + i.amount_cents, 0);
         return { tipo: 'tarjeta', texto: items.length ? `Tienes ${pend.length} pagos pendientes por ${S(total)} en los próximos 30 días.` : 'No tienes pagos en los próximos 30 días.', titulo: 'Próximos pagos', lineas: items.slice(0, 8).map((i) => ({ a: `${i.paid ? '✅' : i.emoji} ${dayLabel(i.next_due)} · ${i.name}`, b: `${S(i.amount_cents)}${i.paid ? ' · pagado' : ''}` })), acciones: [{ tipo: 'navegar', label: 'Ver Calendario', href: '/calendario' }] };
       }
-      // consultas que el bot atiende con sus propios textos (frente bot): en la web se lleva a la pantalla que las muestra
-      case 'proximos_pagos': return this.consulta(ctx, 'compromisos');
+      // "qué pagos vienen": la MISMA vista que Calendario › Próximos 30 días y que el bot (compromisos, aportes, pago de tarjeta)
+      case 'proximos_pagos': {
+        const v = await upcomingPayments(db, ctx.user, 30, ctx.now, await monthSummary(db, ctx.user, ctx.now));
+        const c = v.cash;
+        const base = c.income_in_window ? `lo que tienes más tu sueldo del ${dayLabel(c.pay_date!)}` : 'lo que tienes';
+        return { tipo: 'tarjeta', texto: v.items.length ? `${v.items.length} pago${v.items.length === 1 ? '' : 's'} por ${S(v.total_cents)} hasta el ${dayLabel(v.to)}. ${c.enough ? `✅ Alcanza con ${base}.` : `⚠️ Con ${base} faltan ${S(c.gap_cents)}.`}` : `No tienes pagos pendientes hasta el ${dayLabel(v.to)}.`, titulo: 'Próximos 30 días', lineas: v.items.slice(0, 8).map((i) => ({ a: `${i.emoji} ${dayLabel(i.due)} · ${i.name}${i.postponed ? ' (pospuesto)' : ''}`, b: S(i.amount_cents) })), acciones: [{ tipo: 'navegar', label: 'Ver Calendario', href: '/calendario' }] };
+      }
       case 'inicio': return { tipo: 'navegar', texto: 'Te llevo al Home.', href: '/', acciones: [{ tipo: 'navegar', label: 'Abrir Home', href: '/' }] };
       case 'presupuesto': case 'ayuda_tope': case 'regla': return { tipo: 'navegar', texto: 'Te llevo a Presupuestos.', href: '/presupuestos', acciones: [{ tipo: 'navegar', label: 'Abrir Presupuestos', href: '/presupuestos' }] };
       case 'forecast': case 'mes_tarjeta': case 'mes_vs': return { tipo: 'navegar', texto: 'Te llevo a Flujo › Mes.', href: '/flujo?p=mes', acciones: [{ tipo: 'navegar', label: 'Abrir Flujo', href: '/flujo?p=mes' }] };
@@ -361,9 +366,10 @@ export class Asistente {
   private async compromisoQueCalza(ctx: Ctx, name: string, amountCents?: number, categoryId?: string | null) {
     const info = monthInfo(ctx.now, ctx.tz);
     const occ = (await commitmentOccurrences(this.db, ctx.user.id, info.first, info.last)).filter((o) => !o.paid);
+    const dueByCard = await cardDueByAccount(this.db, ctx.user, ctx.now, ctx.accounts).catch(() => undefined); // "pago de tarjeta" vale lo que vence del corte cerrado, igual que el bot y el Home
     const n = norm(name);
     for (const o of occ) {
-      const amount = resolveCommitmentAmount(o, ctx.accounts);
+      const amount = resolveCommitmentAmount(o, ctx.accounts, dueByCard);
       const byName = !!n && (norm(o.name) === n || norm(o.name).includes(n) || n.includes(norm(o.name)));
       if (amountCents === undefined) { if (byName) return { o, amount }; continue; }
       const sameCat = categoryId && o.category_id && ctx.idx.root(o.category_id)?.id === ctx.idx.root(categoryId)?.id;

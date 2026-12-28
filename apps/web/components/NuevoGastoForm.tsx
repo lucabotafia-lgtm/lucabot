@@ -47,7 +47,9 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const [foto, setFoto] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
   const [dictando, setDictando] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const hayVoz = useMemo(() => !!speechApi(), []);
+  // el soporte de voz se detecta tras montar: en el servidor no existe window y el HTML inicial debe coincidir (si no, error de hidratación #418)
+  const [hayVoz, setHayVoz] = useState(false);
+  useEffect(() => { setHayVoz(!!speechApi()); }, []);
   const [fecha, setFecha] = useState(isoLocal(hoy()).slice(0, 10));
   const [desc, setDesc] = useState("");
   const [catId, setCatId] = useState<string | null>(null);

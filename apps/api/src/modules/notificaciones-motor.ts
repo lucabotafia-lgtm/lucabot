@@ -2,6 +2,7 @@
 // gamificación ligada (puntos, racha, medallas, retos) y el despacho por WhatsApp respetando la ventana de 24 h de Meta.
 // Lo usa modules/notificaciones.ts (planificador cada 60 s) y lo exporta para el bot y para POST /api/transactions.
 import type { FastifyInstance } from 'fastify';
+import { cut } from '../wa/transports.js';
 import {
   type Db, type UserRow, type TxRow, type Tx, type Color, type MonthSummary, type NotificationPrefs, type NotificationRow, type NotificationPayload, type ChallengeRow,
   listUsers, findUserById, monthSummary, commitmentOccurrences, resolveCommitmentAmount, aggregateByDay, classifyAgg,
@@ -634,7 +635,7 @@ export async function evaluateChallenges(db: Db, user: UserRow, today: string, n
 // ---------- despacho por WhatsApp ----------
 
 export function toOutMessage(p: NotificationPayload): { text: string; buttons?: { id: string; title: string }[] } {
-  const buttons = (p.options ?? []).slice(0, 3).map((o) => ({ id: o.id, title: o.title.slice(0, 20) }));
+  const buttons = (p.options ?? []).slice(0, 3).map((o) => ({ id: o.id, title: cut(o.title, 20) }));
   return buttons.length ? { text: p.text, buttons } : { text: p.text };
 }
 

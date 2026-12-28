@@ -1,7 +1,7 @@
 // Textos del bot: mismo vocabulario del Preview (Libre para gastar, Hoy, Compromisos pendientes, Por confirmar, Por clasificar)
 import {
   formatMoney, colorEmoji, monthLabel, dayLabel, timeLabel, todayYmd, budgetItems, forecastView, creditSpentPct, type MonthSummary, type TxRow, type UserRow, type Tx,
-  type SubscriptionsView, type UpcomingChatView as UpcomingView, type HormigaReport, type BudgetItem
+  type SubscriptionsView, type UpcomingChatView as UpcomingView, type UpcomingView as UpcomingWebView, type HormigaReport, type BudgetItem
 } from '@lucabot/core';
 import type { OutMessage } from '../wa/types.js';
 
@@ -21,7 +21,7 @@ export function saldoText(s: MonthSummary): string {
     `Ahorrado: ${S(s.money.ahorrado_cents)}`,
     `Total: ${S(s.money.total_cents)}`,
     ``,
-    `🟢 *Libre para gastar*: *${S(s.libre_cents)}* hasta el ${s.info.days_in_month}`,
+    `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}* hasta el ${s.info.days_in_month}`,
     `Por día: ${S(s.libre_per_day_cents)} (${s.info.days_left} días, hoy incluido)`
   ];
   // cuentas ligadas (módulo cuentas): Yape muestra el saldo de su madre, se aclara para no leerlo dos veces
@@ -32,7 +32,7 @@ export function saldoText(s: MonthSummary): string {
 
 export function libreText(s: MonthSummary): string {
   return [
-    `🟢 *Libre para gastar*: *${S(s.libre_cents)}*`,
+    `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}*`,
     `Por día: ${S(s.libre_per_day_cents)} · faltan ${s.info.days_left} días`,
     ``,
     `Disponible ${S(s.money.disponible_cents)}`,
@@ -151,7 +151,7 @@ export function inicioText(s: MonthSummary, name: string, saludo: string, compro
   const pend = compromisos.filter((c) => !c.paid).slice(0, 3);
   const lines = [
     `${saludo}, ${name} 👋`,
-    `🟢 *Libre para gastar*: *${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
+    `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
     hoyLine(s),
     `${colorEmoji(s.status.color)} ${s.status.title}`
   ];
@@ -216,6 +216,19 @@ export function proximosPagosText(v: UpcomingView, today: string): string {
   if (v.items.length > 10) lines.push(`… y ${v.items.length - 10} más`);
   lines.push('', `Los 3 más grandes: ${v.top3.map((t) => `${t.name} ${S(t.amount_cents)}`).join(' · ')}`);
   if (v.alcanza !== null) lines.push(v.alcanza ? `✅ Tu ingreso del mes (${S(v.income_cents)}) los cubre; te quedan ${S(v.income_cents - v.total_cents)} para lo demás.` : `⚠️ Tu ingreso del mes (${S(v.income_cents)}) no alcanza para todos: faltan ${S(v.total_cents - v.income_cents)}.`);
+  return lines.join('\n');
+}
+
+/** "Qué pagos vienen" con la MISMA vista que Calendario › Próximos 30 días de la web (compromisos, aportes a metas, pago de tarjeta, pospuestos) */
+export function proximosPagosWebText(v: UpcomingWebView, today: string): string {
+  if (!v.items.length) return `📅 No tienes pagos pendientes entre hoy y el ${dayLabel(v.to)}.`;
+  const lines = [`📅 *Próximos ${v.days} días* (hasta el ${dayLabel(v.to)}) · ${v.items.length} pago${v.items.length === 1 ? '' : 's'} · *${S(v.total_cents)}*`];
+  for (const i of v.items.slice(0, 10)) lines.push(`· ${i.due === today ? 'hoy' : dayLabel(i.due)} · ${i.emoji} ${i.name} · ${S(i.amount_cents)}${i.postponed ? ' (pospuesto)' : ''}`);
+  if (v.items.length > 10) lines.push(`… y ${v.items.length - 10} más`);
+  if (v.top.length > 1) lines.push('', `Los ${v.top.length} más grandes: ${v.top.map((t) => `${t.name} ${S(t.amount_cents)}`).join(' · ')}`);
+  const c = v.cash;
+  const base = c.income_in_window ? `lo que tienes (${S(c.disponible_cents)}) más tu sueldo del ${dayLabel(c.pay_date!)} (${S(c.income_cents)})` : `lo que tienes (${S(c.disponible_cents)})`;
+  lines.push(c.enough ? `✅ Alcanza: ${base} cubre estos pagos.` : `⚠️ Con ${base} faltan ${S(c.gap_cents)} para cubrirlos.`);
   return lines.join('\n');
 }
 

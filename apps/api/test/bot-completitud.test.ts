@@ -118,12 +118,17 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
 
   it('"pausa spotify" lo saca de los compromisos y "reanuda spotify" lo devuelve', async () => {
     const r = await say(app, BRANDON, { text: 'pausa spotify' });
-    expect(r.text).toMatch(/Spotify\* queda pausado/);
+    expect(r.text).toMatch(/Spotify\* queda en pausa/);
     const u = await brandon();
-    expect((await listCommitments(db(), u.id)).some((x) => x.name === 'Spotify')).toBe(false);
+    // revisión v0.9: la pausa por chat es la misma que la de Calendario web (paused_at): sigue en la lista, en pausa y sin ocurrencias
+    const paused = (await listCommitments(db(), u.id)).find((x) => x.name === 'Spotify');
+    expect(paused?.paused_at).toBeTruthy();
+    const { commitmentOccurrences, monthFirstDay, monthLastDay, monthOf, todayYmd } = await import('@lucabot/core');
+    const m = monthOf(todayYmd(new Date(), u.timezone));
+    expect((await commitmentOccurrences(db(), u.id, monthFirstDay(m), monthLastDay(m))).some((o) => o.name === 'Spotify')).toBe(false);
     const r2 = await say(app, BRANDON, { text: 'reanuda spotify' });
     expect(r2.text).toMatch(/Spotify\* vuelve/);
-    expect((await listCommitments(db(), u.id)).some((x) => x.name === 'Spotify')).toBe(true);
+    expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Spotify')?.paused_at).toBeNull();
   });
 
   it('"mis gastos menores a 5 soles guárdalos en hormiga" responde la consulta y no registra S/. 5', async () => {

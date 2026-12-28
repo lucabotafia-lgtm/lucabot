@@ -44,6 +44,17 @@ export async function getAsistentePermisos(db: Db, userId: string): Promise<Asis
   return normalizarPermisos(r.rows[0]?.asistente_permisos);
 }
 
+/** Solo lo que el usuario configuró explícitamente (Configuración › Asistente o la frase por chat); vacío si nunca tocó nada.
+ *  El bot de WhatsApp respeta estas; los valores por defecto los aplica solo el asistente de la web, para no cambiar el
+ *  comportamiento del bot a quien nunca pidió confirmaciones. */
+export async function getAsistentePermisosExplicitos(db: Db, userId: string): Promise<Partial<AsistentePermisos>> {
+  const r = await db.query<{ asistente_permisos: unknown }>('select asistente_permisos from users where id = $1', [userId]);
+  const raw = r.rows[0]?.asistente_permisos;
+  const out: Partial<AsistentePermisos> = {};
+  if (raw && typeof raw === 'object') for (const a of ASISTENTE_ACCIONES) { const v = (raw as Record<string, unknown>)[a.key]; if (v === 'solo' || v === 'pregunta') out[a.key] = v; }
+  return out;
+}
+
 export async function setAsistentePermisos(db: Db, userId: string, patch: Partial<AsistentePermisos>): Promise<AsistentePermisos> {
   const cur = await getAsistentePermisos(db, userId);
   const next = normalizarPermisos({ ...cur, ...patch });

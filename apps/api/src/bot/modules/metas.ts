@@ -6,6 +6,7 @@ import {
   parseAmount, formatMoney, normalizeText, addDays, addMonths, monthLastDay, monthOf, dayLabel, dayLongLabel, type UserRow, type Db
 } from '@lucabot/core';
 import { aportarMeta, crearPrestamo, pagarPrestamo, pagarTarjeta } from '../../modules/metas.js';
+import { cut } from '../../wa/transports.js';
 
 // Módulo "metas" en WhatsApp: metas de ahorro, calendario de pagos, préstamos y tarjetas. Ids de botón con prefijo "metas:".
 // "pagué la tarjeta bbva 500" y "pagué el alquiler" ya los atiende el bot base (no se duplican aquí).
@@ -62,7 +63,7 @@ async function metasList(db: Db, user: UserRow, today: string): Promise<OutMessa
   });
   const completas = goals.filter((g) => g.status === 'completada').length;
   const pendTotal = gc.pending_cents;
-  const btns = activas.filter((g) => g.status === 'activa').slice(0, 3).map((g) => ({ id: `metas:aporte:${g.id}`, title: `Aportar ${g.name}`.slice(0, 20) }));
+  const btns = activas.filter((g) => g.status === 'activa').slice(0, 3).map((g) => ({ id: `metas:aporte:${g.id}`, title: cut(`Aportar ${g.name}`, 20) }));
   return {
     text: `🏁 *Tus metas*\n${lines.join('\n')}${completas ? `\n✅ ${completas} completada${completas === 1 ? '' : 's'}` : ''}${pendTotal > 0 ? `\n\nEste mes faltan ${S(pendTotal)} de aportes: ya están descontados de tu Libre.` : ''}`,
     ...(btns.length ? { buttons: btns } : {})
@@ -90,7 +91,7 @@ async function calendarioMsg(db: Db, user: UserRow, api: BotApi, today: string):
   }
   lines.push(prox.length ? `📅 *Próximos 7 días*\n${prox.map((p) => `• ${dayLabel(p.due)} · ${p.emoji} ${p.name}${p.amount_cents ? ` · ${S(p.amount_cents)}` : ''}`).join('\n')}` : '📅 No tienes pagos en los próximos 7 días.');
   lines.push(`🔥 Racha: ${cal.streak_days} día${cal.streak_days === 1 ? '' : 's'} en verde · récord ${cal.record_days}`);
-  const btns = cal.overdue.slice(0, 2).filter((p) => p.kind === 'compromiso').map((p) => ({ id: `metas:pagar:${p.id}:${p.period}`, title: `Pagué ${p.name}`.slice(0, 20) }));
+  const btns = cal.overdue.slice(0, 2).filter((p) => p.kind === 'compromiso').map((p) => ({ id: `metas:pagar:${p.id}:${p.period}`, title: cut(`Pagué ${p.name}`, 20) }));
   return { text: lines.join('\n\n'), ...(btns.length ? { buttons: btns } : {}) };
 }
 
@@ -105,7 +106,7 @@ async function prestamosMsg(db: Db, user: UserRow, today: string): Promise<OutMe
   const parts = [`🤝 *Préstamos*`];
   if (md.length) parts.push(`📥 *Te deben ${S(sum.me_deben_cents)}*\n${md.map(line).join('\n')}`);
   if (db_.length) parts.push(`📤 *Debes ${S(sum.debo_cents)}*\n${db_.map(line).join('\n')}`);
-  const btns = md.slice(0, 3).map((l) => ({ id: `metas:recordar:${l.id}`, title: `Recordar a ${l.person}`.slice(0, 20) }));
+  const btns = md.slice(0, 3).map((l) => ({ id: `metas:recordar:${l.id}`, title: cut(`Recordar a ${l.person}`, 20) }));
   return { text: parts.join('\n\n'), ...(btns.length ? { buttons: btns } : {}) };
 }
 
@@ -118,9 +119,9 @@ async function tarjetasMsg(db: Db, user: UserRow, now: Date): Promise<OutMessage
     return `💳 *${c.account.name}* · deuda ${S(c.debt_cents)}\n   a pagar ${due > 0 ? `${S(due)} · vence ${dayLabel(c.closed!.pay_date)}` : 'nada este mes'}${cuotas ? ` · ${cuotas} compra${cuotas === 1 ? '' : 's'} en cuotas (${S(c.committed_monthly_cents)}/mes)` : ''}${c.current ? `\n   ciclo actual: ${S(c.current.purchases_cents)} · corte ${dayLabel(c.current.cut)}` : ''}`;
   });
   const first = cards[0];
-  const btns = cards.filter((c) => (c.closed?.pending_cents ?? 0) > 0).slice(0, 1).map((c) => ({ id: `metas:tarjeta:pagar:${c.account.id}`, title: `Pagar ${c.account.name.replace(/^cr[ée]dito\s+/i, '')}`.slice(0, 20) }));
+  const btns = cards.filter((c) => (c.closed?.pending_cents ?? 0) > 0).slice(0, 1).map((c) => ({ id: `metas:tarjeta:pagar:${c.account.id}`, title: cut(`Pagar ${c.account.name.replace(/^cr[ée]dito\s+/i, '')}`, 20) }));
   btns.push({ id: `fr:tarj:meses:${first.account.id}`, title: 'Mes a mes' }, { id: `fr:tarj:personas:${first.account.id}`, title: 'Por persona' });
-  return { text: `💳 *Tarjetas*\n${lines.join('\n')}\n\nPara registrar un pago: *"pagué 500 de la ${normalizeText(first.account.name).split(' ').pop()}"* o *"pagué la tarjeta ${normalizeText(first.account.bank ?? first.account.name)} 500"*.`, buttons: btns.slice(0, 3) };
+  return { text: `💳 *Tarjetas*\n${lines.join('\n')}\n\nPara registrar un pago: *"pagué 500 de la ${normalizeText(first.account.name).split(' ').pop()}"* o *"pagué la tarjeta ${normalizeText(first.account.bank ?? first.account.name).replace(/^tarjeta\s+/, '')} 500"*.`, buttons: btns.slice(0, 3) };
 }
 
 export const module: BotModule = {

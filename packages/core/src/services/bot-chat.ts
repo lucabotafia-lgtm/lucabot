@@ -64,7 +64,7 @@ export async function smallExpenses(db: Db, userId: string, from: Date, to: Date
 }
 
 // ---------- R7.4 lado chat: suscripciones y recurrentes con estimado anual ----------
-export interface SubscriptionIn { id: string; name: string; emoji: string; amount_cents: number; frequency: Frequency; category_id: string | null; due_day: number | null; is_active: boolean }
+export interface SubscriptionIn { id: string; name: string; emoji: string; amount_cents: number; frequency: Frequency; category_id: string | null; due_day: number | null; is_active: boolean; paused_at?: string | null }
 export interface SubscriptionItem { id: string; name: string; emoji: string; monthly_cents: number; annual_cents: number; due_day: number | null; frequency: Frequency }
 export interface SubscriptionsView { items: SubscriptionItem[]; monthly_cents: number; annual_cents: number }
 
@@ -74,7 +74,7 @@ const SUBSCRIPTION_WORDS = /netflix|spotify|disney|hbo|max\b|prime|youtube|iclou
 export function subscriptionsView(commitments: SubscriptionIn[], isSubscriptionCategory: (categoryId: string | null) => boolean): SubscriptionsView {
   const items: SubscriptionItem[] = [];
   for (const c of commitments) {
-    if (!c.is_active || c.frequency === 'unico' || c.amount_cents <= 0) continue;
+    if (!c.is_active || c.paused_at || c.frequency === 'unico' || c.amount_cents <= 0) continue;
     if (!(isSubscriptionCategory(c.category_id) || SUBSCRIPTION_WORDS.test(c.name))) continue;
     const monthly = c.frequency === 'semanal' ? Math.round((c.amount_cents * 52) / 12) : c.amount_cents;
     items.push({ id: c.id, name: c.name, emoji: c.emoji, monthly_cents: monthly, annual_cents: monthly * 12, due_day: c.due_day, frequency: c.frequency });

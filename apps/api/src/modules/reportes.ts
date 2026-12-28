@@ -15,6 +15,7 @@ async function countAdvisorQuestions(db: Db, userId: string, from: Date): Promis
   return r.rows[0]?.n ?? 0;
 }
 import { pdfTransacciones, pdfResumenMensual, type PdfTxRow } from '../services/pdf.js';
+import { accountsForMedio } from '../services/views.js';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 
@@ -99,13 +100,16 @@ export async function register(app: FastifyInstance): Promise<void> {
     const txPdfQ = z.object({
       period: z.enum(['hoy', '7dias', 'mes', 'anio', 'custom', 'todo']).optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       type: z.enum(['todo', 'gasto', 'ingreso', 'transferencia']).optional(), account: uuid.optional(), category: uuid.optional(), q: z.string().max(100).optional(),
-      status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional()
+      status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),
+      medio: z.enum(['debito', 'credito', 'efectivo', 'yape', 'otro']).optional() // mismo filtro por tipo de medio que la lista (botón ⬇ PDF de Transacciones)
     });
     r.get('/api/transacciones.pdf', async (req, reply) => {
       const u = currentUser(req);
-      const q = parse(txPdfQ, req.query);
+      const { medio, ...q } = parse(txPdfQ, req.query);
       const MAX = 1500;
-      const f: TxFilter = { ...q, period: q.period ?? 'mes', limit: 500 };
+      const cuentas = await listAccounts(app.db, u.id, true);
+      const porMedio = medio ? [...accountsForMedio(cuentas.filter((a) => a.is_active), medio)] : undefined;
+      const f: TxFilter = { ...q, period: q.period ?? 'mes', limit: 500, ...(porMedio ? { accounts: porMedio.length ? porMedio : ['00000000-0000-0000-0000-000000000000'] } : {}) };
       const items: Tx[] = []; let count = 0; let cursor: string | undefined;
       do {
         const page = await listTx(app.db, u.id, u.timezone, { ...f, cursor });
@@ -123,7 +127,8 @@ export async function register(app: FastifyInstance): Promise<void> {
         : f.period === 'hoy' ? `hoy, ${dayLabel(todayYmd(new Date(), u.timezone))}` : f.period === '7dias' ? 'últimos 7 días' : f.period === 'anio' ? todayYmd(new Date(), u.timezone).slice(0, 4) : monthLabel(todayYmd(new Date(), u.timezone).slice(0, 7));
       const filtros: string[] = [];
       if (q.type && q.type !== 'todo') filtros.push(q.type === 'gasto' ? 'solo gastos' : q.type === 'ingreso' ? 'solo ingresos' : 'solo transferencias');
-      if (q.account) { const a = (await listAccounts(app.db, u.id, true)).find((x) => x.id === q.account); if (a) filtros.push(`medio: ${a.name}`); }
+      if (q.account) { const a = cuentas.find((x) => x.id === q.account); if (a) filtros.push(`medio: ${a.name}`); }
+      if (medio) filtros.push(`medio: ${{ debito: 'débito', credito: 'tarjeta de crédito', efectivo: 'efectivo', yape: 'Yape / Plin', otro: 'otros' }[medio]}`);
       if (q.q) filtros.push(`búsqueda: "${q.q}"`);
       if (q.status) filtros.push(q.status === 'por_clasificar' ? 'por clasificar' : q.status === 'por_confirmar' ? 'por confirmar' : 'confirmadas');
       const buf = await pdfTransacciones({ usuario: u.name, periodo: per, filtros, rows, count, truncado: count > rows.length, gastos_cents: sum('gasto'), ingresos_cents: sum('ingreso'), transferencias_cents: sum('transferencia') });

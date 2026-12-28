@@ -50,6 +50,9 @@ export async function pendingOnboarding(db: Db, userId: string): Promise<Pending
   return latestPendingAction<OnboardingState>(db, userId, ONBOARDING_KIND);
 }
 
+/** Nombres escritos que son una tarjeta de crédito ("Tarjeta Black", "Visa Interbank", "crédito BBVA") */
+const ES_TARJETA = /\b(tarjeta|credito|visa|mastercard|amex|black|platinum|signature|cmr|oh)\b/;
+
 export interface BankDef { key: string; re: RegExp; make: () => { name: string; bank: string; type: 'billetera' | 'debito' | 'efectivo' | 'ahorro'; kind: 'gastar' | 'guardar' } }
 export const BANKS: BankDef[] = [
   { key: 'yape', re: /\byape\b/, make: () => ({ name: 'Yape', bank: 'BCP', type: 'billetera', kind: 'gastar' }) },
@@ -262,8 +265,16 @@ async function advance(a: Advance): Promise<OutMessage> {
         return cuentasMessage(picked, `✅ Anoté ${custom}.`, extra);
       }
       for (const b of add) if (!picked.includes(b.key)) picked.push(b.key);
+      // "Yape, BCP y tarjeta black": la tarjeta no está en la lista; antes se perdía sin aviso. Se anota como cuenta escrita.
+      const extra = [...(st.extra ?? [])];
+      if (!isBtn('cuentas')) {
+        for (const seg of text.split(/\s*(?:,|;|\by\b|\be\b)\s*/i)) {
+          const c = seg.trim().replace(/^(en |el |la |mi |tengo |uso |una |un )+/i, '').slice(0, 40).replace(/\b\p{L}/gu, (ch) => ch.toUpperCase());
+          if (c.length >= 3 && !banksInText(c).length && ES_TARJETA.test(norm(c)) && !extra.some((x) => norm(x) === norm(c))) extra.push(c);
+        }
+      }
       const all = BANKS.every((b) => picked.includes(b.key));
-      if (!all) { await save({ step: 'cuentas', picked }); return cuentasMessage(picked); }
+      if (!all) { await save({ step: 'cuentas', picked, extra }); return cuentasMessage(picked, extra.length > (st.extra ?? []).length ? `✅ Anoté ${extra[extra.length - 1]}.` : undefined, extra); }
     }
     if (!picked.length && !(st.extra ?? []).length) return cuentasMessage(picked, 'Necesito al menos una cuenta para empezar. Si no usas bancos, elige *Efectivo*.');
     // crear cuentas y pasar a saldos
@@ -278,9 +289,13 @@ async function advance(a: Advance): Promise<OutMessage> {
     }
     for (const name of st.extra ?? []) {
       const prev = existing.find((x) => norm(x.name) === norm(name));
-      created.push(prev ?? (await createAccount(db, user.id, { name, bank: name, type: 'debito', kind: 'gastar', sort_order: order++ })));
+      // "Tarjeta Black", "Visa Interbank", "crédito BBVA": una tarjeta de crédito, no una cuenta de débito (si no, "pagué 1000 de la black" nunca la encuentra)
+      const esTarjeta = ES_TARJETA.test(norm(name));
+      created.push(prev ?? (await createAccount(db, user.id, { name, bank: name, type: esTarjeta ? 'credito' : 'debito', kind: 'gastar', sort_order: order++ })));
     }
-    const saldos = created.map((c) => ({ id: c.id, name: c.name }));
+    // a una tarjeta de crédito no se le pregunta "cuánto tienes": su deuda sale de los consumos
+    const saldos = created.filter((c) => c.type !== 'credito').map((c) => ({ id: c.id, name: c.name }));
+    if (!saldos.length) { await save({ step: 'compromisos' }); return compromisosMessage(`✅ Cuentas: ${created.map((c) => c.name).join(', ')}.`); }
     await save({ step: 'saldos', saldos, i: 0 });
     return saldoMessage(saldos[0].name, `✅ Cuentas: ${created.map((c) => c.name).join(', ')}.\nAhora los saldos, para que tu Libre para gastar sea real desde hoy.`);
   }

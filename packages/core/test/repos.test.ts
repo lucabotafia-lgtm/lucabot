@@ -27,6 +27,8 @@ const VIVIENDA = '00000000-0000-0000-0000-000000000101';
 beforeAll(async () => {
   db = getPool();
   await deleteUserByPhone(db, PHONE);
+  await deleteUserByPhone(db, '51900000778');
+  await deleteUserByPhone(db, '51900000779');
   user = await createUser(db, { phone: PHONE, name: 'Prueba' });
   uid = user.id;
   yape = (await createAccount(db, uid, { name: 'Yape', bank: 'BCP', kind: 'gastar', type: 'billetera', opening_balance_cents: 10000, sort_order: 1 })).id;

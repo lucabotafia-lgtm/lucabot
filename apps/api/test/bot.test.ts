@@ -176,9 +176,9 @@ describe('registro por WhatsApp (transporte fake)', () => {
     expect(r.text).not.toMatch(/de S\/\. 0/);
   });
 
-  it('audio responde que llega pronto', async () => {
+  it('audio sin lector (sin Gemini) queda Por confirmar y lo dice', async () => {
     const r = await say(app, BRANDON, { audio: true });
-    expect(r.text).toMatch(/audios llegan pronto/);
+    expect(r.text).toMatch(/🎙️ .*Por confirmar/);
   });
 
   it('foto sin Gemini queda Por confirmar', async () => {

@@ -1,19 +1,20 @@
 // Cerebro de LucaBot: recibe un IncomingMessage, entiende, actúa y responde por el transporte.
 import {
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type Tx,
-  findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, categoryIndex, listRules, createRule, bumpRule,
+  findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, findAccount, categoryIndex, listRules, createRule, bumpRule,
   createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
   createUser, updateUser, createAccount, redeemInvite, commitmentOccurrences, payCommitment, resolveCommitmentAmount, cardDueByAccount, dayLabel, monthInfo,
-  getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase, monthLabel,
-  getDiscreet, maskAmounts, maskDigits, markEditedFromWhatsapp, cardsView, cardInterestEstimate, cardTea, listCommitments, subscriptionsView, upcomingPaymentsView, reporteHormiga, reporteRegla, repRange, listSuggestions, greeting, addMonths, monthOf
+  getUserSettings, isModuleOn, MODULE_DEFS, aplicarPermisosFrase, getAsistentePermisosExplicitos, monthLabel,
+  getDiscreet, maskAmounts, maskDigits, markEditedFromWhatsapp, cardsView, cardInterestEstimate, cardTea, listCommitments, subscriptionsView, upcomingPaymentsView, upcomingPayments, reporteHormiga, reporteRegla, repRange, listSuggestions, greeting, addMonths, monthOf
 } from '@lucabot/core';
 import { startOnboarding, pendingOnboarding, advanceOnboarding, setBalanceByText, cuentasListMessage, bankByKey } from './onboarding.js';
 import { NOVEDADES } from './novedades.js';
 import type { Env } from '../env.js';
 import type { IncomingMessage, OutMessage, Transport, Button } from '../wa/types.js';
 import { optionsOf } from '../wa/types.js';
+import { cut } from '../wa/transports.js';
 import { isBsuid } from '../wa/inbound.js';
 import { sharedAccountQuestion, cardQuestion, importDocumentMessage } from './modules/compartidos.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
@@ -45,13 +46,13 @@ interface Prepared {
   occurred_at: string; // ISO
   status: TxStatus;
   installments_total: number | null;
-  source: 'whatsapp_texto' | 'whatsapp_foto';
+  source: 'whatsapp_texto' | 'whatsapp_foto' | 'whatsapp_audio';
   label: string;       // "Comida › Cafés"
   account_name: string | null;
   rule_id?: string;
 }
 
-interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean }
+interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; fromAudio?: boolean }
 
 // ---- payloads de pending_actions (validación mínima con zod: el kind y los campos que de verdad se usan; el resto pasa tal cual) ----
 const PendingKind = z.enum(['registrar_multi', 'duplicado', 'persona', 'cantidad', 'compromiso_monto', 'confirmar_lote', 'pregunta_monto', 'foto_pendiente']);
@@ -198,8 +199,15 @@ export class Bot {
   private async dispatch(ctx: Ctx): Promise<void> {
     const { msg } = ctx;
     if (msg.kind === 'audio') {
+      // Audio → texto con Gemini y se atiende como si lo hubiera escrito ("café 12 con yape", "/saldo", "cuánto gasté hoy")
+      const texto = await this.transcribeAudio(ctx);
+      if (texto) {
+        await this.reply(ctx, { text: `🎙️ Entendí: _"${texto.slice(0, 200)}"_` });
+        ctx.msg = { ...msg, kind: 'text', text: texto, audio: undefined }; ctx.fromAudio = true;
+        return this.dispatch(ctx);
+      }
       await createTx(this.d.db, ctx.user.id, { type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null, note: 'Audio pendiente de transcribir', status: 'por_confirmar', source: 'whatsapp_audio', wa_message_id: msg.id, occurred_at: msg.timestamp });
-      return this.reply(ctx, { text: '🎙️ Los audios llegan pronto. Lo dejé *Por confirmar*; por ahora escríbeme el gasto, por ejemplo "café 12".' });
+      return this.reply(ctx, { text: this.d.gemini ? '🎙️ No logré entender el audio. Lo dejé *Por confirmar*; escríbeme el gasto, por ejemplo "café 12", o mándalo de nuevo más cerca del micrófono.' : '🎙️ Los audios se entienden cuando el lector está activo. Lo dejé *Por confirmar*; por ahora escríbeme el gasto, por ejemplo "café 12".' });
     }
     if (msg.kind === 'other' && (msg.raw as { document?: { filename?: string } })?.document)
       return this.reply(ctx, await importDocumentMessage(this.moduleApi(), ctx.user.id, (msg.raw as { document?: { filename?: string } }).document?.filename));
@@ -249,7 +257,7 @@ export class Bot {
     const perm = await aplicarPermisosFrase(this.d.db, ctx.user.id, text); if (perm) return this.reply(ctx, { text: perm });
 
     const u = await this.understand(ctx, { text });
-    return this.act(ctx, u, text, 'whatsapp_texto');
+    return this.act(ctx, u, text, ctx.fromAudio ? 'whatsapp_audio' : 'whatsapp_texto');
   }
 
   private async act(ctx: Ctx, u: Understanding, text: string, source: Prepared['source']): Promise<void> {
@@ -279,6 +287,15 @@ export class Bot {
   }
 
   // ---------- imágenes ----------
+  /** Descarga el audio de WhatsApp y lo pasa a texto con Gemini. null si no hay lector, no se pudo bajar o no se entendió. */
+  private async transcribeAudio(ctx: Ctx): Promise<string | null> {
+    const a = ctx.msg.audio;
+    if (!a || !this.d.gemini?.transcribe || !this.d.transport.downloadMedia) return null;
+    const media = await this.d.transport.downloadMedia(a).catch(() => null);
+    if (!media) return null;
+    return this.d.gemini.transcribe(media);
+  }
+
   private async handleImage(ctx: Ctx): Promise<void> {
     const img = ctx.msg.image!;
     let media: { data: string; mime: string } | null = null;
@@ -419,6 +436,18 @@ export class Bot {
         }
         return this.reply(ctx, { text: `No encontré la cuenta de destino. Tus cuentas: ${ctx.accounts.map((a) => a.name).join(', ')}. Dime a cuál, por ejemplo "pasé 500 a Ahorro BCP".` });
       }
+      // R7.8 en el bot: si el usuario pidió que se le pregunte antes de mover plata o pagar la tarjeta, se confirma primero
+      if (p.type === 'transferencia' && p.to_account_id) {
+        const accion = ctx.accounts.find((a) => a.id === p.to_account_id)?.type === 'credito' ? 'pagos' : 'mover';
+        const explicit = await getAsistentePermisosExplicitos(this.d.db, ctx.user.id).catch(() => ({} as Record<string, string>));
+        if (explicit[accion] === 'pregunta') {
+          const pa = await createPendingAction(this.d.db, ctx.user.id, 'persona', { prepared: p });
+          return this.reply(ctx, {
+            text: `${accion === 'pagos' ? '💳 Pago de tarjeta' : '🔁 Transferencia'} · ${F.S(p.amount_home_cents)} · ${p.account_name ?? 'tu cuenta'} → ${ctx.accounts.find((a) => a.id === p.to_account_id)?.name ?? 'destino'}. ¿Lo registro?`,
+            buttons: [{ id: `pa:${pa.id}:si`, title: '✅ Sí' }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
+          });
+        }
+      }
       // foto sin monto hace menos de 2 h: este gasto la completa en vez de crear otro movimiento
       if (await this.completePhoto(ctx, p)) return;
       // duplicado
@@ -543,7 +572,9 @@ export class Bot {
       const info = monthInfo(this.now(), ctx.tz);
       const occ = await commitmentOccurrences(this.d.db, ctx.user.id, info.first, info.last);
       for (const o of occ) if (!o.paid && o.account_id === cardId && o.amount_cents === 0) { await payCommitment(this.d.db, ctx.user.id, o.id, o.period, row.id); lines.push(`✅ ${o.name} marcado como pagado`); }
-      lines.push(c.debt_cents > 0 ? `💳 ${c.account.name} al día con el cierre 🎉 Deuda total ${F.S(c.debt_cents)} (consumos del ciclo actual y cuotas).` : `💳 ${c.account.name} en cero 🎉`);
+      const fresh = await findAccount(this.d.db, ctx.user.id, cardId).catch(() => null);
+      const aFavor = fresh && fresh.balance_cents > 0 ? fresh.balance_cents : 0;
+      lines.push(c.debt_cents > 0 ? `💳 ${c.account.name} al día con el cierre 🎉 Deuda total ${F.S(c.debt_cents)} (consumos del ciclo actual y cuotas).` : aFavor > 0 ? `💳 ${c.account.name} en cero 🎉 Pagaste ${F.S(aFavor)} más que la deuda: queda como saldo a favor en la tarjeta.` : `💳 ${c.account.name} en cero 🎉`);
     }
     return { lines, button };
   }
@@ -883,7 +914,7 @@ export class Bot {
       const root = s.idx.root(updated.category_id);
       const limit = root ? s.budgets.get(root.id) : undefined;
       if (root && limit) { const used = s.spent_by_category.get(root.id) ?? 0; const pct = Math.round((used / limit) * 100); lines.push(`${colorEmoji(color(pct, ctx.user.income_variable))} ${root.name}: ${F.S(used)} de ${F.S(limit)} (${pct} %)`); }
-      lines.push(`🟢 Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
+      lines.push(`${s.libre_cents < 0 ? '🔴' : '🟢'} Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     }
     return this.reply(ctx, { text: lines.join('\n'), buttons: [{ id: `undo:${updated.id}`, title: 'Deshacer' }] });
   }
@@ -958,7 +989,7 @@ export class Bot {
         if (s.pending.total) buttons.push({ id: 'q:pendientes', title: 'Confirmar pendientes' });
         if (nuevas) buttons.push({ id: 'fr:asesor:sug', title: 'Ver sugerencias' });
         const card = s.card_payment ? ctx.accounts.find((a) => a.type === 'credito' && a.name === s.card_payment!.name) : null;
-        if (card && s.card_payment!.amount_cents > 0) buttons.push({ id: `metas:tarjeta:pagar:${card.id}`, title: `Pagar ${card.name.replace(/^cr[ée]dito\s+/i, '')}`.slice(0, 20) });
+        if (card && s.card_payment!.amount_cents > 0) buttons.push({ id: `metas:tarjeta:pagar:${card.id}`, title: cut(`Pagar ${card.name.replace(/^cr[ée]dito\s+/i, '')}`, 20) });
         for (const b of [{ id: 'q:saldo', title: 'Saldo' }, { id: 'q:dia', title: 'Hoy' }, { id: 'q:mes', title: 'Mes' }]) if (buttons.length < 3) buttons.push(b);
         return this.reply(ctx, { text: F.inicioText(s, ctx.user.name, greeting(ctx.user.name, now, ctx.tz).text.split(',')[0], items, nuevas), buttons });
       }
@@ -983,6 +1014,10 @@ export class Bot {
         return this.reply(ctx, { text: F.suscripcionesText(v), buttons: [{ id: 'q:compromisos', title: 'Compromisos' }, { id: 'q:proximos_pagos', title: 'Qué pagos vienen' }] });
       }
       case 'proximos_pagos': {
+        // misma vista que Calendario › Próximos 30 días en la web (si falla, la versión de chat con solo compromisos)
+        const s = await monthSummary(db, ctx.user, now);
+        const web = await upcomingPayments(db, ctx.user, 30, now, s).catch(() => null);
+        if (web) return this.reply(ctx, { text: F.proximosPagosWebText(web, ctx.today), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:suscripciones', title: 'Suscripciones' }] });
         const items = await upcomingCommitments(db, ctx.user, 30, now);
         const v = upcomingPaymentsView(items, ctx.today, 30, ctx.user.monthly_income_cents ?? 0);
         return this.reply(ctx, { text: F.proximosPagosText(v, ctx.today), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:suscripciones', title: 'Suscripciones' }] });
@@ -1028,7 +1063,7 @@ export class Bot {
       type: 'gasto', amount_cents: 0, account_id: principalAccount(ctx.accounts)?.id ?? null,
       note: text, status: 'por_confirmar', source: 'whatsapp_texto', wa_message_id: ctx.msg.id, occurred_at: this.now()
     });
-    return this.reply(ctx, { text: `${prefix} Lo dejé *Por confirmar* con tu texto para que no se pierda. Si era un gasto, escríbelo así: "café 12 con yape".`, buttons: [{ id: 'q:pendientes', title: 'Ver pendientes' }, { id: 'q:menu', title: 'Menú' }] });
+    return this.reply(ctx, { text: `${prefix} Lo dejé *Por confirmar* con tu texto para que no se pierda. Si era un gasto, escríbelo así: "café 12 con yape".cut(`, buttons: [{ id: 'q:pendientes', title: 'Ver pendientes' }, { id: 'q:menu', title: 'Menú' }] });
   }
 
   // ---------- salida ----------
@@ -1039,6 +1074,9 @@ export class Bot {
 
   async send(phone: string, userId: string | null, msg: OutMessage): Promise<void> {
     if (msg.buttons && msg.buttons.length > MAX_BUTTONS) msg.buttons = msg.buttons.slice(0, MAX_BUTTONS);
+    // Límites de Meta en títulos y filas, contando puntos de código: un `, 20)` aguas arriba puede dejar medio emoji de un nombre de cuenta o persona
+    if (msg.buttons) msg.buttons = msg.buttons.map((b) => ({ ...b, title: cut(b.title, 20) }));
+    if (msg.list) msg.list = { ...msg.list, button: cut(msg.list.button, 20), rows: msg.list.rows.slice(0, 10).map((r) => ({ ...r, title: cut(r.title, 24), ...(r.description ? { description: cut(r.description, 72) } : {}) })) };
     // Límites de Meta: 4096 en texto plano, 1024 en el cuerpo de botones y listas. Si el texto pasa, va en partes
     // y los botones salen al final con un cuerpo corto; así nada se corta a la mitad (ej. /novedades).
     const interactive = !!(msg.buttons?.length || msg.list?.rows.length);

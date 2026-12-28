@@ -8,7 +8,7 @@ import {
 } from '@lucabot/core';
 import { makeApp, login, auth } from './helpers.js';
 
-const PHONE = '51900000778';
+const PHONE = '51900000781';
 const CAT_SUSCRIP = '00000000-0000-0000-0000-000000000111';
 const CAT_COMIDA = '00000000-0000-0000-0000-000000000102';
 let app: FastifyInstance;

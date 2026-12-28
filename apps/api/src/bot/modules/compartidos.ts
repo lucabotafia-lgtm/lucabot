@@ -6,6 +6,7 @@ import {
 } from '@lucabot/core';
 import { norm } from '../rules-parser.js';
 import { spacesOverview, spaceDetail, inviteText, ensureInvite, registerCardConsumo, currentMonth, S } from '../../services/compartidos.js';
+import { cut } from '../../wa/transports.js';
 
 // Módulo "compartidos" en WhatsApp. Solo este módulo edita este archivo.
 // Comandos: /compartidos · "comparte el gasto de metro con brenda 50/50" · "invita a brenda" · "código ABCDEF" / "unirme ABCDEF" · /importar
@@ -122,7 +123,7 @@ export async function sharedAccountQuestion(db: Db, userId: string, accountId: s
   const me = members.find((m) => m.user_id === userId);
   return {
     text: `👥 Esa cuenta es compartida (${sp.name}). ¿${merchant ?? 'Este gasto'} ${S(amountCents)} es compartido?`,
-    buttons: [{ id: `compartidos:si:${txId}:${sp.id}`, title: `Sí, ${Number(me?.share_pct ?? 50)}/${Number(others[0].share_pct)}`.slice(0, 20) }, { id: `compartidos:no:${txId}`, title: 'No, es mío' }]
+    buttons: [{ id: `compartidos:si:${txId}:${sp.id}`, title: cut(`Sí, ${Number(me?.share_pct ?? 50)}/${Number(others[0].share_pct)}`, 20) }, { id: `compartidos:no:${txId}`, title: 'No, es mío' }]
   };
 }
 
@@ -131,7 +132,7 @@ export async function cardQuestion(db: Db, userId: string, accountId: string | n
   if (!accountId) return null;
   const cards = await cardsForAccount(db, userId, accountId);
   if (!cards.length) return null;
-  const buttons = cards.slice(0, 2).map((c) => ({ id: `compartidos:tarjeta:${txId}:${c.id}`, title: `Fue ${c.person_name}`.slice(0, 20) }));
+  const buttons = cards.slice(0, 2).map((c) => ({ id: `compartidos:tarjeta:${txId}:${c.id}`, title: cut(`Fue ${c.person_name}`, 20) }));
   return { text: `💳 Esa tarjeta tiene adicional${cards.length > 1 ? 'es' : ''} (${cards.map((c) => c.person_name).join(', ')}). ¿Quién consumió los ${S(amountCents)}?`, buttons: [...buttons, { id: `compartidos:tarjeta:${txId}:yo`, title: 'Fui yo' }] };
 }
 

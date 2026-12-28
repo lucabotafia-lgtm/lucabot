@@ -112,6 +112,7 @@ export interface Commitment {
   remaining: number | null;
   is_active: boolean;
   paused_at?: string | null;   // en pausa (frente calendario, R7.3): no genera ocurrencias hasta reanudarlo
+  created_on?: string;         // día en que se creó (YYYY-MM-DD): los "atrasados" no miran meses anteriores a este
 }
 
 export interface CommitmentView extends Commitment {

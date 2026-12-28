@@ -4,7 +4,7 @@ import type { AccountType, Commitment, CommitmentView, Frequency } from '../type
 import { addDays, daysInMonth, monthFirstDay, monthOf, weekMonday, weekdayOf, type Ymd } from '../dates.js';
 
 const COLS = `c.id, c.user_id, c.name, c.emoji, c.amount_cents, c.currency, c.category_id, c.account_id, c.frequency, c.due_day, c.due_weekday,
-  c.due_date::text as due_date, c.remaining, c.is_active, c.paused_at::text as paused_at`;
+  c.due_date::text as due_date, c.remaining, c.is_active, c.paused_at::text as paused_at, c.created_at::date::text as created_on`;
 
 interface CRow extends Commitment { cat_name: string | null; cat_emoji: string | null; cat_parent: string | null; acc_name: string | null; acc_bank: string | null; acc_type: string | null }
 

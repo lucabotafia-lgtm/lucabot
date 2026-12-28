@@ -218,6 +218,7 @@ export function goalRhythmView(g: GoalExt, today: Ymd): GoalRhythmView {
 
 export interface CalendarPayment {
   kind: 'compromiso' | 'meta' | 'tarjeta';
+  created_on?: Ymd;           // compromiso: día de creación (los atrasados no miran meses anteriores)
   id: string;                 // commitment_id | goal_id | account_id
   name: string;
   emoji: string;
@@ -295,7 +296,7 @@ async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today:
       if (!o.paid && (!payMonth || monthOf(o.next_due) !== payMonth || amount <= 0)) continue;
       if (!o.paid && card?.closed) amount = card.closed.pending_cents;
     }
-    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: amount, due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today, account_id: o.account_id, ...(o.overridden ? { overridden: true } : {}) });
+    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: amount, due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today, account_id: o.account_id, ...(o.overridden ? { overridden: true } : {}), ...(o.created_on ? { created_on: o.created_on } : {}) });
   }
   // aportes de metas
   const months = new Set<string>();
@@ -333,7 +334,8 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   }
   // atrasados: hasta 60 días hacia atrás, vencidos y sin pagar
   const back = await paymentsBetween(db, user, addDays(today, -60), addDays(today, -1), today, accounts);
-  const overdue = back.filter((p) => p.overdue && p.kind !== 'tarjeta');
+  // un compromiso creado este mes no "venció" en meses anteriores a su creación (si no, al terminar el registro ya salen 3 atrasados de noviembre)
+  const overdue = back.filter((p) => p.overdue && p.kind !== 'tarjeta' && !(p.created_on && p.due < monthFirstDay(monthOf(p.created_on))));
   const upcoming = (await paymentsBetween(db, user, today, addDays(today, 14), today, accounts)).filter((p) => !p.paid || p.kind === 'tarjeta');
 
   // mapa de calor: 52 semanas (12 meses) que terminan en la semana de hoy; cada mes se calcula con la versión ligera (solo colores y conteo)

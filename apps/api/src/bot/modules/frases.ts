@@ -7,7 +7,7 @@ import {
   listCommitments, createCommitment, updateCommitment, findCommitment, commitmentOccurrences, monthSummary, monthInfo, monthOf, monthLastDay, monthFirstDay, addDays, addMonths, dayLabel, todayYmd, dayStart, dayEnd,
   formatMoney, parseAmount, toCents, normalizeText, upsertBudget, budgetItems, createNetWorthItem, patrimonio, listTx, updateTx, findTx, matchAccount,
   createPendingAction, latestPendingAction, deletePendingAction, getPendingAction, guardarDiagnostico, DIAG_QUESTIONS, DIAG_AREAS, cardsView, listLoans, loanView,
-  resumenReportes, reporteGastos, repRange, reporteHormiga, listSuggestions, getDiscreet, setDiscreet, smallExpenses, upsertCommitmentOverride, setLoanDueDate, parseBatchClassify,
+  resumenReportes, reporteGastos, repRange, reporteHormiga, listSuggestions, getDiscreet, setDiscreet, smallExpenses, upsertCommitmentOverride, setLoanDueDate, parseBatchClassify, pauseCommitment, resumeCommitment, applyCommitmentChange,
   type Commitment, type NetWorthType, type Db, type UserRow
 } from '@lucabot/core';
 import { norm, stripSymbols } from '../rules-parser.js';
@@ -58,7 +58,7 @@ type Permiso = 'solo' | 'pregunta';
 const PERMISO_KEYS: { re: RegExp; key: string; label: string }[] = [
   { re: /registrar|anotar|gastos?/, key: 'registrar', label: 'registrar gastos' },
   { re: /clasificar|categori/, key: 'clasificar', label: 'clasificar' },
-  { re: /mover (la )?plata|transferir|transferencias?|pasar plata/, key: 'mover_plata', label: 'mover plata' },
+  { re: /mover (la )?plata|transferir|transferencias?|pasar plata/, key: 'mover', label: 'mover plata' },
   { re: /topes?|presupuesto/, key: 'topes', label: 'cambiar topes' },
   { re: /metas?/, key: 'metas', label: 'tocar metas' },
   { re: /borrar|eliminar/, key: 'borrar', label: 'borrar' },
@@ -152,12 +152,23 @@ export const module: BotModule = {
     m = t.match(/^(pausa(?:r)?|cancela(?:r)?|da de baja|elimina(?:r)?|borra(?:r)?|reanuda(?:r)?|reactiva(?:r)?|vuelve a activar|activa(?:r)?)\s+(?:el |la |mi )?(?:compromiso |suscripcion (?:de |a )?)?(.+)$/);
     if (m && !/^(el |lo |la )?ultimo\b/.test(m[2])) {
       const on = /^(reanuda|reactiva|vuelve|activa)/.test(m[1]);
+      const baja = /^(cancela|da de baja|elimina|borra)/.test(m[1]);
       const c = await findCommitmentByName(db, ctx.user.id, m[2], true);
-      if (c && (c.is_active !== on)) {
-        await updateCommitment(db, ctx.user.id, c.id, { is_active: on });
-        await api.reply(ctx, { text: on ? `▶️ ${c.emoji} *${c.name}* vuelve a tus compromisos (${S(c.amount_cents)}${c.due_day ? ` cada ${c.due_day}` : ''}).` : `⏸ ${c.emoji} *${c.name}* queda pausado: ya no cuenta en tus compromisos ni en tu Libre. Para volver: *"reanuda ${c.name.toLowerCase()}"*.` });
+      // mismo modelo que Calendario web (R7.3): pausar = paused_at (sigue en Más › Compromisos como "en pausa"); cancelar = is_active false
+      const pausado = !!c && (!!c.paused_at || !c.is_active);
+      if (c && on && pausado) {
+        if (!c.is_active) await updateCommitment(db, ctx.user.id, c.id, { is_active: true });
+        if (c.paused_at) await resumeCommitment(db, ctx.user.id, c.id);
+        await api.reply(ctx, { text: `▶️ ${c.emoji} *${c.name}* vuelve a tus compromisos (${S(c.amount_cents)}${c.due_day ? ` cada ${c.due_day}` : ''}).` });
         return true;
       }
+      if (c && !on && c.is_active && (baja || !c.paused_at)) {
+        if (baja) await updateCommitment(db, ctx.user.id, c.id, { is_active: false });
+        else await pauseCommitment(db, ctx.user.id, c.id, 'desde_ahora', monthFirstDay(monthOf(ctx.today)));
+        await api.reply(ctx, { text: baja ? `🗑️ ${c.emoji} *${c.name}* queda cancelado: ya no cuenta en tus compromisos ni en tu Libre (lo pagado se conserva). Para volver: *"reanuda ${c.name.toLowerCase()}"*.` : `⏸ ${c.emoji} *${c.name}* queda en pausa: ya no cuenta en tus compromisos ni en tu Libre. Para volver: *"reanuda ${c.name.toLowerCase()}"*.` });
+        return true;
+      }
+      if (c && !on && pausado) { await api.reply(ctx, { text: `${c.emoji} ${c.name} ya está ${c.is_active ? 'en pausa' : 'cancelado'} 👍 Para volver: *"reanuda ${c.name.toLowerCase()}"*.` }); return true; }
       if (c && on) { await api.reply(ctx, { text: `${c.emoji} ${c.name} ya está activo 👍` }); return true; }
       // si no es un compromiso, sigue su camino normal (p. ej. "activa el cierre del día" lo ve notificaciones; "borrar" el bot base)
     }
@@ -321,9 +332,10 @@ export const module: BotModule = {
         await api.reply(ctx, { text: `✅ ${c.emoji} *${c.name}* queda en ${S(cents)} solo en ${F.capital(info.month ? MESES[Number(info.month.slice(5, 7)) - 1] : 'este mes')}; desde el próximo mes vuelve a ${S(c.amount_cents)}.${saved ? '' : ` Cuando lo pagues ("pagué ${c.name.toLowerCase()}") te lo propongo con ${S(cents)}.`}` });
         return true;
       }
-      await updateCommitment(db, ctx.user.id, c.id, { amount_cents: cents });
+      // mismo alcance que el editor de Calendario (R7.3): "Desde ahora" = siguientes, "Todos" = todos (borra las excepciones de monto)
+      await applyCommitmentChange(db, ctx.user.id, c.id, { amount_cents: cents }, p[3] === 'todos' ? 'todos' : 'siguientes', monthFirstDay(info.month));
       const s = await monthSummary(db, ctx.user, api.now());
-      await api.reply(ctx, { text: `✅ ${c.emoji} *${c.name}* ahora es ${S(cents)}${c.due_day ? ` cada ${c.due_day}` : ''}${p[3] === 'todos' ? ' (los meses ya pagados quedan con lo que registraste)' : ''}.\n🟢 Libre para gastar: ${S(s.libre_cents)} (${S(s.libre_per_day_cents)} por día).` });
+      await api.reply(ctx, { text: `✅ ${c.emoji} *${c.name}* ahora es ${S(cents)}${c.due_day ? ` cada ${c.due_day}` : ''}${p[3] === 'todos' ? ' (los meses ya pagados quedan con lo que registraste)' : ''}.\n${s.libre_cents < 0 ? "🔴" : "🟢"} Libre para gastar: ${S(s.libre_cents)} (${S(s.libre_per_day_cents)} por día).` });
       return true;
     }
     if (kind === 'cm' && p[2] === 'borrar') {
@@ -416,7 +428,7 @@ export const module: BotModule = {
       if (dueDay && existing.due_day !== dueDay) patch.due_day = dueDay;
       await updateCommitment(db, ctx.user.id, existing.id, patch);
       const s = await monthSummary(db, ctx.user, api.now());
-      await api.reply(ctx, { text: `${existing.emoji} *${existing.name}* ya existía; lo dejé en ${S(cents)}${dueDay ? ` cada ${dueDay}` : existing.due_day ? ` cada ${existing.due_day}` : ''}.\n🟢 Libre para gastar: ${S(s.libre_cents)}.`, buttons: [{ id: 'q:compromisos', title: 'Ver compromisos' }] });
+      await api.reply(ctx, { text: `${existing.emoji} *${existing.name}* ya existía; lo dejé en ${S(cents)}${dueDay ? ` cada ${dueDay}` : existing.due_day ? ` cada ${existing.due_day}` : ''}.\n${s.libre_cents < 0 ? "🔴" : "🟢"} Libre para gastar: ${S(s.libre_cents)}.`, buttons: [{ id: 'q:compromisos', title: 'Ver compromisos' }] });
       return;
     }
     const cat = categorize({ type: 'gasto', amount: null, currency: 'PEN', merchant: name }, ctx.idx, ctx.rules).category;
@@ -444,7 +456,8 @@ export const module: BotModule = {
     const to = monthLastDay(month);
     const label = `${MESES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
     const list = await listTx(db, ctx.user.id, ctx.tz, { period: 'custom', from, to, type: type ?? 'todo', account: account?.id, limit: 1 });
-    const desc = `${type === 'ingreso' ? 'Ingresos' : type === 'gasto' ? 'Gastos' : 'Movimientos'} de ${label}${account ? ` con ${account.name}` : ''}: ${list.count} movimientos · ${S(list.total_cents)}`;
+    // total_cents de la lista es neto (ingresos − gastos): para "Gastos de…" se muestra el valor absoluto, no "-S/. 55"
+    const desc = `${type === 'ingreso' ? 'Ingresos' : type === 'gasto' ? 'Gastos' : 'Movimientos'} de ${label}${account ? ` con ${account.name}` : ''}: ${list.count} movimiento${list.count === 1 ? '' : 's'} · ${type ? S(Math.abs(list.total_cents)) : `neto ${S(list.total_cents)}`}`;
     if (await hasPdfRoute()) {
       const qs = new URLSearchParams({ period: 'custom', from, to, ...(type ? { type } : {}), ...(account ? { account: account.id } : {}) }).toString();
       const link = await api.loginLink(ctx.user.id, encodeURIComponent(`/api/proxy/api/transacciones.pdf?${qs}`));
@@ -492,7 +505,7 @@ export const module: BotModule = {
       const saving = r.ingresos.total_cents - r.gastos.total_cents;
       const lines = [
         `🎉 *Tu ${year}*`,
-        `Entró ${S(r.ingresos.total_cents)} · Salió ${S(r.gastos.total_cents)} · Ahorraste *${S(saving)}*${r.ingresos.total_cents > 0 ? ` (${Math.round((saving / r.ingresos.total_cents) * 100) } %)` : ''}`,
+        `Entró ${S(r.ingresos.total_cents)} · Salió ${S(r.gastos.total_cents)} · ${saving >= 0 ? `Ahorraste *${S(saving)}*` : `Gastaste *${S(-saving)}* más de lo que entró`}${r.ingresos.total_cents > 0 && saving >= 0 ? ` (${Math.round((saving / r.ingresos.total_cents) * 100) } %)` : ''}`,
         ...(max ? [`Mes más caro: ${capital(MESES[max.i])} (${S(max.v)}) · más tranquilo: ${capital(MESES[min!.i])} (${S(min!.v)})`] : []),
         ...(r.gastos.top3.length ? ['Top 3 del año:', ...r.gastos.top3.map((c, i) => `${i + 1}. ${c.emoji} ${c.name} ${S(c.total_cents)} (${c.pct} %)`)] : []),
         r.medios.items[0] ? `💳 ${r.medios.tip}` : '',
