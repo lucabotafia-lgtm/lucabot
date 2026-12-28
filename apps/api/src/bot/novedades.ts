@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.9.1 · 27 dic 2026* · audios y revisión',
+  '· Mándame un audio: lo paso a texto, te digo qué entendí y lo registro. Si no lo entiendo, queda en Por confirmar.',
+  '· "pausa netflix" y "agua subió a 70" hacen lo mismo aquí que en la web, y "qué pagos vienen" da el mismo número en los dos.',
+  '· Los atrasados ya no cuentan meses anteriores a la creación del pago fijo. Si pagas de más tu tarjeta, te aviso el saldo a favor.',
+  '· Si en Configuración › Asistente pides que te pregunte antes de mover plata, aquí también te pido el OK.',
+  '',
   '*v0.9 · 27 dic 2026* · todo el diseño construido',
   '· Calendario: Mes | Próximos 30 días, suscripciones con su costo al año, editar un pago fijo "solo este / este y los siguientes / todos", pausar. Compromisos se crean y editan desde la web.',
   '· Tarjetas: pago Mínimo con interés, "Lo que pasa al siguiente ciclo", por persona, TEA ajustable. Metas con gráfico real vs plan y "Simular adelanto". Préstamos por persona con reducción de deuda.',
