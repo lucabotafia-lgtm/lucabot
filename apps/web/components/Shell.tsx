@@ -8,6 +8,7 @@ import { NuevoGastoForm } from "./NuevoGastoForm";
 import { IS_DEMO } from "@/lib/api";
 import { MODULES } from "@/lib/modules";
 import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
+import { AsistenteBarra, AsistenteSheet } from "./Asistente";
 
 /** Orden de la barra lateral según el Preview v39 (SIDE). null = separador. Las secciones de módulos solo salen si el módulo existe y está prendido. */
 const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)[] = [
@@ -52,7 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [ask, setAsk] = useState(false);
   const [nuevo, setNuevo] = useState(false);
-  const [preg, setPreg] = useState("");
+  const [preg, setPreg] = useState<string | undefined>(undefined);
   const [off, setOff] = useState<string[]>([]);
   useEffect(() => { apiNotif.config().then((c) => setOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
   const sinShell = path.startsWith("/entrar") || path.startsWith("/bienvenida");
@@ -84,7 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="main">
         <header className="topbar">
           <span className="brandmark">● LucaBot</span>
-          <button className="askbtn" onClick={() => setAsk(true)}>🎙️ Pregúntale</button>
+          <AsistenteBarra onOpen={(t) => { setPreg(t); setAsk(true); }} />
         </header>
         {children}
       </div>
@@ -108,27 +109,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <NuevoGastoForm compact onSaved={() => { setNuevo(false); router.refresh(); if (path === "/transacciones") window.dispatchEvent(new Event("lb:refresh")); }} />
       </Sheet>
 
-      <Sheet open={ask} onClose={() => setAsk(false)} title="🎙️ Pregúntale a LucaBot">
-        <div className="card" style={{ background: "var(--purple-s)", border: 0, padding: "10px 12px", fontSize: 13 }}>
-          Pronto: pregúntale aquí. Mientras, escríbele por WhatsApp: <b>/dia</b>, <b>/mes</b>, <b>/saldo</b> o "¿cuánto gasté hoy?".
-        </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          <input className="field" placeholder="Ej.: dame el flujo del mes" value={preg} onChange={(e) => setPreg(e.target.value)} aria-label="Pregunta" />
-          <button className="btn" aria-label="Enviar" disabled title="Pronto">➤</button>
-        </div>
-        <div className="lbl" style={{ margin: "14px 0 8px" }}>Atajos</div>
-        <div style={{ display: "grid", gap: 8 }}>
-          {[
-            ["📈", "Flujo del mes", "/flujo?p=mes"],
-            ["☀️", "¿Cuánto gasté hoy?", "/flujo?p=hoy"],
-            ["💰", "Transacciones", "/transacciones"],
-          ].map(([i, t, h]) => (
-            <Link key={h} href={h as string} className="card" style={{ display: "flex", gap: 10, alignItems: "center", padding: "12px 14px", minHeight: 44 }} onClick={() => setAsk(false)}>
-              <span style={{ fontSize: 18 }}>{i}</span><b style={{ fontSize: 14 }}>{t}</b><span className="link" style={{ marginLeft: "auto" }}>›</span>
-            </Link>
-          ))}
-        </div>
-      </Sheet>
+      <AsistenteSheet open={ask} onClose={() => { setAsk(false); setPreg(undefined); }} inicial={preg} />
     </div>
   );
 }
