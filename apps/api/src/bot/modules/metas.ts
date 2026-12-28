@@ -74,6 +74,17 @@ async function calendarioMsg(db: Db, user: UserRow, api: BotApi, today: string):
   const cal = await calendarView(db, user, monthOf(today), (m) => monthSummary(db, user, now, m), now);
   const prox = cal.upcoming.filter((p) => p.kind !== 'tarjeta' || p.note === 'pago').filter((p) => p.due <= addDays(today, 7));
   const lines: string[] = [];
+  // cuadrícula de bolitas por semana (lunes a domingo) del mes, días en verde y meta del día
+  const s = await monthSummary(db, user, now);
+  const DOT: Record<string, string> = { verde: '🟢', amarillo: '🟡', rojo: '🔴' };
+  const firstDow = (new Date(`${monthOf(today)}-01T12:00:00Z`).getUTCDay() + 6) % 7; // 0 = lunes
+  const cells: string[] = Array(firstDow).fill('　');
+  const todayDay = Number(today.slice(8, 10));
+  for (let d = 1; d <= s.info.days_in_month; d++) cells.push(d > todayDay ? '⚪' : DOT[s.day_colors[d - 1]] ?? '⚪');
+  const weeks: string[] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7).join(''));
+  const verdes = s.day_colors.slice(0, todayDay).filter((c) => c === 'verde').length;
+  lines.push(`📆 *${capital(monthOf(today) === s.info.month ? MESES[Number(s.info.month.slice(5, 7)) - 1] : s.info.month)}* · L M X J V S D\n${weeks.join('\n')}\nDías en verde: ${verdes} de ${todayDay} · meta de hoy ${S(s.today.goal_cents)} (llevas ${S(s.today.spent_cents)})`);
   if (cal.overdue.length) {
     lines.push(`🔴 *Atrasados*\n${cal.overdue.map((p) => `• ${p.emoji} ${p.name} · venció ${dayLabel(p.due)} · ${S(p.amount_cents)}`).join('\n')}`);
   }
@@ -106,8 +117,10 @@ async function tarjetasMsg(db: Db, user: UserRow, now: Date): Promise<OutMessage
     const cuotas = c.installments.length;
     return `💳 *${c.account.name}* · deuda ${S(c.debt_cents)}\n   a pagar ${due > 0 ? `${S(due)} · vence ${dayLabel(c.closed!.pay_date)}` : 'nada este mes'}${cuotas ? ` · ${cuotas} compra${cuotas === 1 ? '' : 's'} en cuotas (${S(c.committed_monthly_cents)}/mes)` : ''}${c.current ? `\n   ciclo actual: ${S(c.current.purchases_cents)} · corte ${dayLabel(c.current.cut)}` : ''}`;
   });
-  const btns = cards.filter((c) => (c.closed?.pending_cents ?? 0) > 0).slice(0, 3).map((c) => ({ id: `metas:tarjeta:pagar:${c.account.id}`, title: `Pagar ${c.account.name}`.slice(0, 20) }));
-  return { text: `💳 *Tarjetas*\n${lines.join('\n')}\n\nPara registrar un pago: *"pagué la tarjeta ${normalizeText(cards[0].account.bank ?? cards[0].account.name)} 500"*.`, ...(btns.length ? { buttons: btns } : {}) };
+  const first = cards[0];
+  const btns = cards.filter((c) => (c.closed?.pending_cents ?? 0) > 0).slice(0, 1).map((c) => ({ id: `metas:tarjeta:pagar:${c.account.id}`, title: `Pagar ${c.account.name.replace(/^cr[ée]dito\s+/i, '')}`.slice(0, 20) }));
+  btns.push({ id: `fr:tarj:meses:${first.account.id}`, title: 'Mes a mes' }, { id: `fr:tarj:personas:${first.account.id}`, title: 'Por persona' });
+  return { text: `💳 *Tarjetas*\n${lines.join('\n')}\n\nPara registrar un pago: *"pagué 500 de la ${normalizeText(first.account.name).split(' ').pop()}"* o *"pagué la tarjeta ${normalizeText(first.account.bank ?? first.account.name)} 500"*.`, buttons: btns.slice(0, 3) };
 }
 
 export const module: BotModule = {
@@ -136,7 +149,9 @@ export const module: BotModule = {
 
     // ---- crear meta: "meta cusco 2000 julio" · "quiero ahorrar 2000 para cusco en julio" · "ahorrar 2000 para cusco" ----
     let m = t.match(/^\/?(?:nueva\s+)?meta\s+(.+?)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:para|en|hasta)\s+(.+))?$/)
-      ?? (() => { const x = t.match(/^(?:quiero\s+)?(?:ahorrar|juntar|guardar)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?\s+para\s+(.+?)(?:\s+(?:en|para|hasta)\s+(\w+(?:\s+meses?)?|\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?))?$/); return x ? [x[0], x[2], x[1], x[3]] as RegExpMatchArray : null; })();
+      ?? (() => { const x = t.match(/^(?:quiero\s+)?(?:ahorrar|juntar|guardar)\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?\s+para\s+(.+?)(?:\s+(?:en|para|hasta)\s+(\w+(?:\s+meses?)?|\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?))?$/); return x ? [x[0], x[2], x[1], x[3]] as RegExpMatchArray : null; })()
+      // "quiero ahorrar para cusco, 2000 para julio" (orden del Preview)
+      ?? (() => { const x = t.match(/^(?:quiero\s+)?(?:ahorrar|juntar|guardar)\s+para\s+(?:el\s+|la\s+|un\s+|una\s+)?(.+?)[,:]?\s+(?:s\/\.?\s*)?(\d[\d.,]*)(?:\s*soles)?(?:\s+(?:en|para|hasta)\s+(\w+(?:\s+meses?)?|\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?))?$/); return x ? [x[0], x[1], x[2], x[3]] as RegExpMatchArray : null; })();
     if (m) {
       const amount = parseAmount(m[2]);
       if (amount && amount > 0) {
@@ -176,7 +191,10 @@ export const module: BotModule = {
       const amount = parseAmount(m[1]);
       if (amount && amount > 0) {
         const l = await crearPrestamo(db, ctx.user, { person: capital(m[2].trim()), direction: 'me_deben', amount_cents: Math.round(amount * 100), due_date: parseDeadline(m[3], today) }, 'whatsapp_texto', api.now());
-        await api.reply(ctx, { text: `🤝 Anotado: le prestaste ${S(l.amount_cents)} a *${l.person}*${l.due_date ? ` · te lo devuelve el ${dayLabel(l.due_date)}` : ''}.\nSalió de tu cuenta pero no cuenta como gasto de tu presupuesto. Cuando te pague, escríbeme "${l.person} me pagó ${N(l.amount_cents)}".`, buttons: [{ id: `metas:recordar:${l.id}`, title: 'Texto para recordar' }] });
+        await api.reply(ctx, {
+          text: `🤝 Anotado: le prestaste ${S(l.amount_cents)} a *${l.person}*${l.due_date ? ` · te lo devuelve el ${dayLabel(l.due_date)}` : ''}.\nSalió de tu cuenta pero no cuenta como gasto de tu presupuesto. Cuando te pague, escríbeme "${l.person} me pagó ${N(l.amount_cents)}".${l.due_date ? '' : '\n¿Para cuándo te lo devuelve?'}`,
+          buttons: l.due_date ? [{ id: `metas:recordar:${l.id}`, title: 'Texto para recordar' }] : [{ id: `fr:pf:${l.id}:7`, title: 'Esta semana' }, { id: `fr:pf:${l.id}:fin`, title: 'Fin de mes' }, { id: `fr:pf:${l.id}:no`, title: 'Sin fecha' }]
+        });
         return true;
       }
     }

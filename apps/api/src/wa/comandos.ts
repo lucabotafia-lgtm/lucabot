@@ -1,12 +1,18 @@
-/** Comandos que WhatsApp muestra al escribir "/" en el chat de LucaBot (máx. 30). El nombre va sin la barra. */
+/** Comandos que WhatsApp muestra al escribir "/" en el chat de LucaBot (máx. 30). El nombre va sin la barra.
+ *  /plan y /novedades siguen funcionando escritos, pero salieron de esta lista para no pasar del tope de 30. */
 export const WA_COMMANDS: { name: string; description: string }[] = [
   { name: 'menu', description: 'Todo lo que puedo hacer' },
+  { name: 'inicio', description: 'Resumen de tu día: libre, hoy y pendientes' },
   { name: 'saldo', description: 'Cuánto tienes en cada cuenta' },
   { name: 'dia', description: 'Lo que gastaste hoy' },
   { name: 'mes', description: 'Resumen del mes: ingresos, gastos y libre' },
   { name: 'libre', description: 'Libre para gastar hasta fin de mes' },
   { name: 'pendientes', description: 'Movimientos por confirmar o clasificar' },
   { name: 'compromisos', description: 'Pagos fijos del mes y cuáles faltan' },
+  { name: 'presupuesto', description: 'Topes del mes con semáforo y 50/30/20' },
+  { name: 'forecast', description: 'Cómo cierras el mes a este ritmo' },
+  { name: 'suscripciones', description: 'Recurrentes y lo que cuestan al año' },
+  { name: 'registro', description: 'Cómo registrar gastos, fotos y correcciones' },
   { name: 'web', description: 'Enlace para entrar a la web sin contraseña' },
   { name: 'metas', description: 'Tus metas de ahorro y lo que falta aportar' },
   { name: 'calendario', description: 'Pagos que vienen y tus días en verde o rojo' },
@@ -24,8 +30,6 @@ export const WA_COMMANDS: { name: string; description: string }[] = [
   { name: 'categorias', description: 'Tus categorías y subcategorías' },
   { name: 'cuentas', description: 'Tus cuentas y billeteras' },
   { name: 'ingreso', description: 'Cambiar tu ingreso mensual (fijo o variable)' },
-  { name: 'plan', description: 'Tu plan: qué incluye' },
-  { name: 'novedades', description: 'Qué cambió en la última versión' },
   { name: 'ayuda', description: 'Cómo registrar gastos, fotos y correcciones' },
 ];
 /** Rompehielos del primer chat (máx. 4, 80 caracteres) */

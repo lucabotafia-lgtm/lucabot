@@ -1,7 +1,7 @@
 import type { BotModule, BotCtx, BotApi } from './index.js';
 import {
   formatMoney, parseAmount, toCents, resumenReportes, reporteHormiga, patrimonio, simularCompra, simulacionTexto, contextoSimulacion, createDecision,
-  listDecisions, setDecisionStatus, findDecision, listSuggestions, listDiagnostics, ENFRIAMIENTO_HORAS, type Simulation
+  listDecisions, setDecisionStatus, findDecision, listSuggestions, listDiagnostics, listGoalsExt, ENFRIAMIENTO_HORAS, type Simulation
 } from '@lucabot/core';
 
 // Módulo "reportes" en WhatsApp: /reporte, /patrimonio, /asesor, /diagnostico y "¿me alcanza una moto de 8000?". Solo este módulo edita este archivo.
@@ -11,7 +11,7 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 /** "¿me alcanza una moto de 8000?" · "me alcanza para un iphone de 4,500 en 12 cuotas" → { what, amount_cents, installments } */
 export function parseAlcanza(text: string): { what: string; amount_cents: number; installments: number | null } | null {
   const t = norm(text).replace(/[¿?¡!]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!/\bme alcanza\b|\balcanza para\b|\bpuedo comprar(me)?\b/.test(t)) return null;
+  if (!/\bme alcanza\b|\balcanza para\b|\bpuedo comprar(me)?\b|\bquiero comprar(me)?\b|\bme compro\b/.test(t)) return null;
   const cuotas = t.match(/en (\d{1,2}) cuotas/);
   const body = t.replace(/en \d{1,2} cuotas/, ' ');
   const m = body.match(/(?:s\/\.?|soles)?\s*(\d[\d,.]*)\s*(?:soles|lucas|mil)?/);
@@ -20,7 +20,7 @@ export function parseAlcanza(text: string): { what: string; amount_cents: number
   if (amount === null) return null;
   if (/\bmil\b/.test(body.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 5)) && amount < 1000) amount *= 1000;
   if (/\blucas\b/.test(body) && amount < 1000) amount *= 1000;
-  let what = body.replace(m[0], ' ').replace(/\b(me alcanza|alcanza para|puedo comprar(me)?|para|una?|unos?|el|la|los|las|de|por|hoy|comprar(me)?|quiero|s\/\.?|soles|lucas|mil)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  let what = body.replace(m[0], ' ').replace(/\b(me alcanza|alcanza para|puedo comprar(me)?|quiero comprar(me)?|me compro|para|una?|unos?|el|la|los|las|de|por|hoy|comprar(me)?|quiero|s\/\.?|soles|lucas|mil)\b/g, ' ').replace(/\s+/g, ' ').trim();
   if (!what) what = 'esa compra';
   what = what.charAt(0).toUpperCase() + what.slice(1);
   return { what: what.slice(0, 40), amount_cents: toCents(amount), installments: cuotas ? Number(cuotas[1]) : null };
@@ -72,7 +72,15 @@ export const module: BotModule = {
         r.regla.income_cents > 0 ? `⚖️ 50/30/20: ${r.regla.parts.map((p) => p.real_pct).join(' / ')}` : '',
         '', `Completo (año, ingresos, transferencias, CSV): ${link}`
       ].filter((l) => l !== '');
-      await api.reply(ctx, { text: lines.join('\n'), buttons: [{ id: 'reportes:hormiga', title: '🐜 Hormiga 7 días' }, { id: 'reportes:patrimonio', title: '💎 Patrimonio' }, { id: 'reportes:asesor', title: '🧠 Asesor' }] });
+      lines.push('', '¿Qué quieres ver? Toca una opción o responde con el número (1-5).');
+      await api.reply(ctx, { text: lines.join('\n'), list: { button: 'Ver más', rows: [
+        { id: 'fr:rep:tipos', title: '1. Tipos y categorías', description: 'Por categoría, % del total y del ingreso' },
+        { id: 'fr:rep:comercios', title: '2. Dónde se te va', description: 'Top comercios del mes' },
+        { id: 'reportes:hormiga', title: '3. Hormiga', description: 'Gastos chicos de los últimos 7 días' },
+        { id: 'fr:rep:anio', title: `4. Tu ${r.gastos.range.ref.slice(0, 4)}`, description: 'Resumen del año' },
+        { id: 'fr:rep:pdf', title: '5. Mandar PDF', description: 'Movimientos del mes en PDF' },
+        { id: 'reportes:patrimonio', title: '💎 Patrimonio' }, { id: 'reportes:asesor', title: '🧠 Asesor' }
+      ] } });
       return true;
     }
     if (/^\/?patrimonio\b/.test(t) || t === 'reportes:patrimonio') {
@@ -99,7 +107,7 @@ export const module: BotModule = {
         '🧮 Pregúntame "¿me alcanza una moto de 8000?" y lo simulo con tus números.',
         '', `Chat y simulación completa: ${link}`
       ].filter((l) => l !== '').join('\n');
-      await api.reply(ctx, { text });
+      await api.reply(ctx, { text, buttons: [{ id: 'fr:asesor:sug', title: 'Ver sugerencias' }, { id: 'fr:asesor:alcanza', title: '¿Me alcanza…?' }, { id: 'notif:web:/asesor', title: 'Preguntar' }] });
       return true;
     }
     if (/^\/?diagnostico\b/.test(t)) {
@@ -108,8 +116,21 @@ export const module: BotModule = {
       const last = rows[0];
       const text = last
         ? `🩺 *Tu salud financiera: ${last.total} / 100* (${last.month})\nAcciones: ${last.actions.map((a, i) => `${i + 1}. ${a.text}`).join(' ')}\n\nRepetir o ver la rueda: ${link}`
-        : `🩺 *Tu salud financiera*\n8 preguntas, 5 minutos: rueda de 8 áreas, puntaje y 3 acciones.\n\nHazlo aquí: ${link}`;
-      await api.reply(ctx, { text });
+        : `🩺 *Tu salud financiera*\n8 preguntas, 5 minutos: rueda de 8 áreas, puntaje y 3 acciones.\n\nHazlo aquí mismo o en la web: ${link}`;
+      await api.reply(ctx, { text, buttons: [{ id: 'fr:diag:start', title: last ? 'Repetir aquí' : 'Hacerlo aquí' }, { id: 'notif:web:/diagnostico', title: 'Ver la rueda' }] });
+      return true;
+    }
+    // "¿me alcanza para el viaje a Cusco en julio?" sin monto: si hay una meta con ese nombre se usa lo que le falta; si no, se pide el monto
+    if (/\bme alcanza\b|\balcanza para\b|\bpuedo comprar(me)?\b/.test(t) && !/\d/.test(t)) {
+      const goals = (await listGoalsExt(db, ctx.user.id)).filter((g) => g.status !== 'completada');
+      const g = goals.find((x) => { const n = norm(x.name).split(' ').filter((w) => w.length > 3); return n.some((w) => t.includes(w)); });
+      if (g && g.target_cents - g.saved_cents > 0) {
+        const falta = g.target_cents - g.saved_cents;
+        const sim = await simular(api, ctx, g.name, falta, null);
+        await api.reply(ctx, { text: `${resumenSim(sim)}\n\n(Usé lo que le falta a tu meta ${g.emoji} ${g.name}: ${S(falta)}.)`, buttons: [{ id: `reportes:caminos:${falta}:0:${g.name.slice(0, 30)}`, title: 'Ver caminos' }, { id: 'reportes:asesor', title: '🧠 Asesor' }] });
+        return true;
+      }
+      await api.reply(ctx, { text: '🧮 ¿De cuánto hablamos? Dímelo con el monto, por ejemplo *"me alcanza un viaje de 2000"* o *"me alcanza una moto de 8000 en 12 cuotas"*, y lo simulo con tus números.' });
       return true;
     }
     const alc = parseAlcanza(text);

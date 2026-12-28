@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.7.4 · 27 dic 2026* · el chat entiende más',
+  '· Ajustes por chat sin que se vuelvan gasto: "compromiso alquiler 1400 el 21", "netflix subió a 35" (Solo este mes / Desde ahora / Todos), "pausa spotify", "tope comida 500", "cierre del día a las 22", "tengo una moto de 6000".',
+  '· Comandos nuevos: /inicio, /presupuesto, /forecast, /suscripciones, /registro. /mes con "solo tarjeta" y "vs mes anterior"; /reporte con menú 1-5; /diagnostico por chat.',
+  '· "pagué 1000 de la black": pago a la tarjeta con lo que queda, su fecha e interés estimado. "qué pagos vienen", "mis gastos menores a 5", "modo discreto" / "mostrar".',
+  '· Corrige y te digo el efecto: "no, eran 30" muestra el tope de la categoría y tu Libre. Clasifica en lote: "1 comida, 2 ropa" con los números de /pendientes.',
+  '',
   '*v0.7.3 · 27 dic 2026*',
   '· Web en computadora: barra lateral con todas las secciones (como el diseño). En el celular, abajo: Home · Flujo · Trans. · Calendario · Más.',
   '· Escribe "/" en este chat y WhatsApp te muestra la lista de comandos.',

@@ -12,7 +12,7 @@ Hoy es ${ctx.today} (zona America/Lima). Recibes un mensaje de texto o la foto d
   "items": [ { "type": "gasto"|"ingreso"|"transferencia", "amount": number|null, "currency": "PEN", "merchant": string|null,
                "category_hint": string|null, "account_hint": string|null, "to_account_hint": string|null,
                "date_hint": "hoy"|"ayer"|"YYYY-MM-DD"|null, "time_hint": "HH:mm"|null, "installments": number|null, "operation_number": string|null, "note": string|null } ],
-  "query": { "kind": "saldo"|"dia"|"mes"|"7dias"|"libre"|"pendientes"|"compromisos"|"menu"|"web"|"ayuda" } | null,
+  "query": { "kind": "saldo"|"dia"|"mes"|"7dias"|"libre"|"pendientes"|"compromisos"|"menu"|"web"|"ayuda"|"inicio"|"presupuesto"|"forecast"|"suscripciones"|"proximos_pagos"|"registro"|"mes_tarjeta"|"mes_vs" } | null,
   "correction": { "field": "amount"|"date"|"category"|"account", "value": string, "target": string|null } | null,
   "confirm": "si"|"no"|null
 }
@@ -23,6 +23,9 @@ Reglas:
 - "no, eran 30" → corregir amount. "era de ayer" → corregir date. "cambia el uber a 20" → corregir amount con target "uber". "era con efectivo" → corregir account. "era transporte" → corregir category.
 - "deshacer", "borra el último" → deshacer. "sí", "ok", "dale" → confirmar si. "no", "después" → confirmar no.
 - Saludos, "ayuda", "menú" → consulta con kind ayuda/menu. "saldo", "cuánto tengo" → saldo; "cómo voy", "este mes" → mes; "hoy" → dia; "semana" → 7dias; "qué debo pagar" → compromisos; "web", "link" → web.
+- Más consultas: "cómo estoy", "resumen de hoy" → inicio; "mis topes", "cuánto me queda de tope", "presupuesto" → presupuesto; "cómo cierro el mes", "cuánto me va a quedar" → forecast; "mis suscripciones" → suscripciones; "qué pagos vienen", "qué viene este mes" → proximos_pagos; "cómo registro" → registro; "solo tarjeta" → mes_tarjeta; "comparado con el mes anterior" → mes_vs.
+- NUNCA son un gasto, aunque traigan un número: ajustes y configuración ("compromiso alquiler 1400 el 21", "netflix subió a 35", "cierre del día a las 22", "tope comida 500", "modo discreto", "mándame los gastos de abril en pdf", "mis gastos menores a 5 soles", "tengo una moto de 6000", "quiero ahorrar 2000 para cusco", "le presté 150 a maría"). Para esas devuelve intent "otro" con items vacío; el bot las atiende con sus propias reglas.
+- "pagué 1000 de la black" (black/visa/nombre de una tarjeta de crédito del usuario) → transferencia con to_account_hint "tarjeta black" y merchant "Pago de tarjeta".
 - category_hint debe ser una de estas etiquetas, la más probable: ${ctx.categories.join(' | ')}. Si no estás seguro, null.
 - account_hint: una de estas cuentas si se menciona o se deduce (ej. el banco del voucher): ${ctx.accounts.join(' | ')}. Si no, null.
 - En fotos de vouchers (Yape, Plin, BCP, BBVA, Interbank, POS, boletas): extrae monto, comercio o destinatario, fecha y hora, medio de pago (banco/app) y número de operación. Un voucher de Yape/Plin a una persona es un gasto salvo que diga que recibiste dinero. Fecha en formato YYYY-MM-DD.
