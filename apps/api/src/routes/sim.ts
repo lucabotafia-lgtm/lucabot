@@ -33,7 +33,7 @@ export async function simRoutes(app: FastifyInstance) {
     let message: Record<string, unknown>;
     if (button_id) message = { type: 'interactive', interactive: button_id.startsWith('setcat:') ? { type: 'list_reply', list_reply: { id: button_id, title: button_title ?? button_id } } : { type: 'button_reply', button_reply: { id: button_id, title: button_title ?? button_id } } };
     else if (image_base64) message = { type: 'image', image: { id: `sim-media-${seq}`, mime_type: mime ?? 'image/jpeg', caption: text || undefined, _data: image_base64.replace(/^data:[^;]+;base64,/, '') } };
-    else if (audio) message = { type: 'audio', audio: { id: `sim-audio-${seq}`, mime_type: 'audio/ogg' } };
+    else if (audio) message = { type: 'audio', audio: { id: `sim-audio-${seq}`, mime_type: 'audio/ogg', _data: 'c2ltdWxhZG8=' } }; // audio simulado: el lector de pruebas decide el texto
     else message = { type: 'text', text: { body: text ?? '' } };
     const webhook = {
       object: 'whatsapp_business_account',

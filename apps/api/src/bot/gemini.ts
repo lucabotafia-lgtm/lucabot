@@ -3,6 +3,8 @@ import { UnderstandingSchema, type Understanding, type UnderstandContext } from 
 
 export interface GeminiClient {
   understand(input: { text?: string; image?: { data: string; mime: string } }, ctx: UnderstandContext): Promise<Understanding | null>;
+  /** Audio de WhatsApp (ogg/opus, mp4, mpeg) → texto en español. null si no se entiende o falla. */
+  transcribe?(audio: { data: string; mime: string }): Promise<string | null>;
 }
 
 const SYSTEM = (ctx: UnderstandContext) => `Eres el motor de entendimiento de LucaBot, un coach de finanzas personales por WhatsApp para Perú (moneda soles, S/.).
@@ -38,6 +40,28 @@ export function createGeminiClient(apiKey: string | undefined, model: string, lo
   let sdk: Promise<{ GoogleGenAI: new (o: { apiKey: string }) => { models: { generateContent: (r: unknown) => Promise<{ text?: string }> } } }> | null = null;
   const load = () => (sdk ??= import('@google/genai') as unknown as typeof sdk);
   return {
+    async transcribe(audio) {
+      try {
+        const { GoogleGenAI } = await load()!;
+        const ai = new GoogleGenAI({ apiKey });
+        const t0 = Date.now();
+        const res = await Promise.race([
+          ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [{ inlineData: { mimeType: audio.mime.split(';')[0], data: audio.data } }, { text: 'Transcribe literalmente este audio en español (Perú). Devuelve solo el texto dicho, sin comillas ni comentarios. Si no hay voz o no se entiende, responde exactamente: [inaudible]' }] }],
+            config: { temperature: 0, ...(/2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }
+          }),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('gemini timeout 25000 ms')), 25000))
+        ]);
+        const text = (res.text ?? '').trim();
+        (log.info ?? log.warn).call(log, { ms: Date.now() - t0, chars: text.length, model }, 'gemini: transcribió audio');
+        if (!text || /\[inaudible\]/i.test(text)) return null;
+        return text.slice(0, 1000);
+      } catch (e) {
+        log.warn({ err: (e as Error).message }, 'gemini: no pudo transcribir el audio');
+        return null;
+      }
+    },
     async understand(input, ctx) {
       try {
         const { GoogleGenAI } = await load()!;

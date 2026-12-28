@@ -21,6 +21,7 @@ export interface IncomingMessage {
   kind: 'text' | 'image' | 'audio' | 'interactive' | 'other';
   text?: string;
   image?: IncomingImage;
+  audio?: IncomingImage; // mismo molde: id + mime (+ url en Twilio); se descarga con downloadMedia
   button?: Button;            // button_reply o list_reply
   timestamp: Date;
   channel: Channel;

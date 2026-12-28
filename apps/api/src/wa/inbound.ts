@@ -11,7 +11,7 @@ interface MetaMessage {
   id: string; from?: string; from_user_id?: string; timestamp?: string; type: string;
   text?: { body: string };
   image?: { id: string; mime_type?: string; caption?: string; _data?: string };
-  audio?: { id: string; mime_type?: string };
+  audio?: { id: string; mime_type?: string; _data?: string };
   document?: { id: string; mime_type?: string; caption?: string; filename?: string };
   interactive?: { type: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string; description?: string } };
   button?: { payload: string; text: string };
@@ -47,6 +47,7 @@ export function parseMetaWebhook(body: unknown, channel: 'meta' | 'sim' = 'meta'
         const base = { id: m.id, phone, waUserId: m.from_user_id, profileName: nameOf(m), timestamp: metaTimestamp(m.timestamp), channel, raw: m } as const;
         if (m.type === 'text' && m.text) out.push({ ...base, kind: 'text', text: m.text.body });
         else if (m.type === 'image' && m.image) out.push({ ...base, kind: 'image', text: m.image.caption, image: { id: m.image.id, mime: m.image.mime_type ?? 'image/jpeg', caption: m.image.caption, data: m.image._data } });
+        else if (m.type === 'audio' && m.audio) out.push({ ...base, kind: 'audio', audio: { id: m.audio.id, mime: m.audio.mime_type ?? 'audio/ogg', data: m.audio._data } });
         else if (m.type === 'audio') out.push({ ...base, kind: 'audio' });
         else if (m.type === 'document' && m.document && /^image\//.test(m.document.mime_type ?? '')) out.push({ ...base, kind: 'image', text: m.document.caption, image: { id: m.document.id, mime: m.document.mime_type ?? 'image/jpeg', caption: m.document.caption } });
         else if (m.type === 'interactive' && m.interactive) {
@@ -80,7 +81,7 @@ export function parseTwilioForm(form: Record<string, string>, channel: 'twilio' 
   if (numMedia > 0 && form.MediaUrl0) {
     const mime = form.MediaContentType0 ?? 'application/octet-stream';
     if (mime.startsWith('image/')) return { ...base, kind: 'image', text: form.Body || undefined, image: { id: sid, mime, caption: form.Body || undefined, url: form.MediaUrl0 } };
-    if (mime.startsWith('audio/')) return { ...base, kind: 'audio' };
+    if (mime.startsWith('audio/')) return { ...base, kind: 'audio', audio: { id: sid, mime, url: form.MediaUrl0 } };
     return { ...base, kind: 'other' };
   }
   if (form.Body !== undefined) return { ...base, kind: 'text', text: form.Body };

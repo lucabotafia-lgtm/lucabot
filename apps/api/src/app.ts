@@ -35,6 +35,8 @@ export interface BuildOptions {
   env?: Partial<Record<string, string>>;
   transport?: Transport;
   now?: () => Date;
+  /** Lector de IA de reemplazo (pruebas): si se pasa, no se crea el de Gemini */
+  gemini?: import('./bot/gemini.js').GeminiClient | null;
 }
 
 export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance> {
@@ -52,7 +54,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   app.decorate('db', getPool(env.DATABASE_URL));
   app.decorate('transport', opts.transport ?? createTransport(env));
   app.decorate('inflight', new Set<Promise<void>>());
-  const gemini = createGeminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL, app.log);
+  const gemini = opts.gemini !== undefined ? opts.gemini : createGeminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL, app.log);
   app.decorate('bot', new Bot({ db: app.db, env, transport: app.transport, gemini, log: app.log, now: opts.now }));
 
   await app.register(cors, { origin: env.isProd ? [env.WEB_URL] : [env.WEB_URL, /^http:\/\/localhost(:\d+)?$/], credentials: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] });
