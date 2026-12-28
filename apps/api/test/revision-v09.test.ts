@@ -102,7 +102,7 @@ describe('choques entre frentes corregidos', () => {
     expect(r0.text).toMatch(/✅ Transferencia/);
     await setAsistentePermisos(db, uid, { mover: 'pregunta' });
     const r1 = await say(app, PHONE, { text: 'pasé 40 a ahorro' }); await settle(app);
-    expect(r1.text).toMatch(/¿Lo registro\?/);
+    expect(r1.text).toMatch(/sale de .* y va a .*¿Lo confirmo\?/);
     expect(Number((await db.query('select count(*) from transactions where user_id = $1', [uid])).rows[0].count)).toBe(before + 1);
     const r2 = await say(app, PHONE, { button_id: r1.options[0].id }); await settle(app);
     expect(r2.text).toMatch(/✅ Transferencia · S\/\. 40/);

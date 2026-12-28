@@ -17,7 +17,7 @@ const OWN_BALANCE_SQL = `
   as own_balance_cents`;
 
 const SELECT = `select a.id, a.user_id, a.name, a.bank, a.kind, a.type, a.currency, a.opening_balance_cents, a.credit_cut_day, a.credit_pay_day,
-  a.credit_limit_cents, a.last4, a.is_active, a.sort_order, a.linked_to, a.is_main, a.is_cts, ${OWN_BALANCE_SQL} from accounts a`;
+  a.credit_limit_cents, a.last4, a.is_active, a.sort_order, a.linked_to, a.is_main, a.is_cts, a.pocket_of, ${OWN_BALANCE_SQL} from accounts a`;
 
 type AccountRow = Omit<Account, 'balance_cents'> & { own_balance_cents: number };
 
@@ -66,14 +66,15 @@ export interface NewAccount {
   linked_to?: string | null;
   is_main?: boolean;
   is_cts?: boolean;
+  pocket_of?: string | null;
 }
 
 export async function createAccount(db: Db, userId: string, a: NewAccount): Promise<Account> {
   const r = await one<{ id: string }>(
     db,
-    `insert into accounts (user_id, name, bank, kind, type, currency, opening_balance_cents, credit_cut_day, credit_pay_day, credit_limit_cents, last4, sort_order, linked_to, is_cts)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
-    [userId, a.name, a.bank ?? null, a.kind, a.type, a.currency ?? 'PEN', a.opening_balance_cents ?? 0, a.credit_cut_day ?? null, a.credit_pay_day ?? null, a.credit_limit_cents ?? null, a.last4 ?? null, a.sort_order ?? 0, a.linked_to ?? null, a.is_cts ?? false]
+    `insert into accounts (user_id, name, bank, kind, type, currency, opening_balance_cents, credit_cut_day, credit_pay_day, credit_limit_cents, last4, sort_order, linked_to, is_cts, pocket_of)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+    [userId, a.name, a.bank ?? null, a.kind, a.type, a.currency ?? 'PEN', a.opening_balance_cents ?? 0, a.credit_cut_day ?? null, a.credit_pay_day ?? null, a.credit_limit_cents ?? null, a.last4 ?? null, a.sort_order ?? 0, a.linked_to ?? null, a.is_cts ?? false, a.pocket_of ?? null]
   );
   if (a.is_main) await setMainAccount(db, userId, r!.id, true);
   return (await findAccount(db, userId, r!.id))!;
@@ -133,7 +134,7 @@ export function matchAccount(accounts: Account[], hint: string | null | undefine
   if (!hint) return null;
   const h = normalizeText(hint);
   // la principal de cada banco va primero: "bbva" es la cuenta de donde sale la tarjeta. Dólares y CTS al final (solo si se nombran).
-  const peso = (a: Account) => (a.is_main ? 0 : a.currency !== 'PEN' || a.is_cts ? 2 : 1);
+  const peso = (a: Account) => (a.is_main ? 0 : a.currency !== 'PEN' || a.is_cts || a.pocket_of ? 3 : a.kind === 'guardar' || a.type === 'credito' ? 2 : 1); // "bbva" a secas es la de débito; la de crédito se nombra
   const active = accounts.filter((a) => a.is_active).sort((a, b) => peso(a) - peso(b));
   const main = active.find((a) => a.is_main && a.bank && [normalizeText(a.bank), `debito ${normalizeText(a.bank)}`, `${normalizeText(a.bank)} debito`].includes(h));
   if (main) return main;

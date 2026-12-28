@@ -180,6 +180,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       credit_cut_day: z.number().int().min(1).max(31).nullable().optional(), credit_pay_day: z.number().int().min(1).max(31).nullable().optional(), credit_limit_cents: cents.nullable().optional(),
       last4: z.string().regex(/^\d{4}$/, 'son los últimos 4 números').nullable().optional(), currency: z.enum(['PEN', 'USD']).optional(), is_main: z.boolean().optional(), is_cts: z.boolean().optional()
     });
+    const pocketBody = z.object({ name: z.string().trim().min(2).max(60), amount_cents: cents.min(0) });
     /** La principal es una cuenta de débito en soles, sin ligar y que no sea CTS */
     function checkMain(a: Pick<Account, 'type' | 'currency' | 'is_cts' | 'linked_to'>) {
       if (a.type !== 'debito' || a.currency !== 'PEN' || a.is_cts || a.linked_to) throw badRequest('La principal tiene que ser una cuenta de débito en soles');
@@ -218,6 +219,22 @@ export async function register(app: FastifyInstance): Promise<void> {
       return cuentaView(a, after);
     });
 
+    /** Chanchito: aparta parte de una cuenta sin crear movimiento (la plata no salió del banco). Baja el saldo libre y no suma a Disponible. */
+    r.post<{ Params: { id: string } }>('/api/cuentas/:id/chanchito', async (req, reply) => {
+      const u = currentUser(req);
+      const b = parse(pocketBody, req.body ?? {});
+      const all = await listAccounts(app.db, u.id, true);
+      const m = all.find((x) => x.id === req.params.id && x.is_active);
+      if (!m) throw notFound('Cuenta no encontrada');
+      if (m.type !== 'debito' || m.kind !== 'gastar' || m.currency !== 'PEN' || m.is_cts || m.linked_to || m.pocket_of) throw badRequest('El chanchito se aparta de una cuenta de débito en soles');
+      if (b.amount_cents > Math.max(0, m.balance_cents)) throw badRequest('No puedes apartar más de lo que hay en la cuenta');
+      if (all.some((a) => normalizeText(a.name) === normalizeText(b.name))) throw badRequest(`Ya tienes una cuenta llamada "${b.name}". Ponle otro nombre`);
+      const p = await createAccount(app.db, u.id, { name: b.name, bank: m.bank ?? m.name, type: 'ahorro', kind: 'guardar', opening_balance_cents: b.amount_cents, pocket_of: m.id, sort_order: all.length + 1 });
+      await updateAccount(app.db, u.id, m.id, { opening_balance_cents: m.opening_balance_cents - b.amount_cents });
+      reply.code(201);
+      return cuentaView(p, await listAccounts(app.db, u.id, true));
+    });
+
     /** Renombrar, cambiar tipo/propósito, archivar, ligar/desligar y "saldo de hoy" (balance_cents: ajusta la apertura, de la madre si está ligada) */
     r.patch<{ Params: { id: string } }>('/api/cuentas/:id', async (req) => {
       const u = currentUser(req);
@@ -236,6 +253,12 @@ export async function register(app: FastifyInstance): Promise<void> {
         if (linked_to) patch.opening_balance_cents = 0; // la plata es la de la madre
       }
       if (rest.is_active === false && (await linkedChildren(app.db, u.id, a.id)).length) throw badRequest('Esta cuenta tiene otras ligadas: desligarlas antes de archivar');
+      if (rest.is_active === false) {
+        const activas = await listAccounts(app.db, u.id);
+        if (activas.some((x) => x.pocket_of === a.id)) throw badRequest('Esta cuenta tiene un chanchito: primero devuélvele la plata y ocúltalo');
+        if (a.pocket_of && a.balance_cents !== 0) throw badRequest('Primero saca la plata del chanchito; después lo ocultas');
+      }
+      if (a.pocket_of && (rest.type || rest.kind || rest.is_cts || linked_to || rest.currency)) throw badRequest('Un chanchito no cambia de tipo');
       if (rest.is_main) checkMain({ ...a, ...rest, linked_to: linked_to === undefined ? a.linked_to : linked_to } as Account);
       if (rest.is_active === false && a.is_main) patch.is_main = false;
       if (Object.keys(patch).length) await updateAccount(app.db, u.id, a.id, patch);

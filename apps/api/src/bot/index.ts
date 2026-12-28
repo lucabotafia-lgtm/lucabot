@@ -484,7 +484,7 @@ export class Bot {
         if (explicit[accion] === 'pregunta') {
           const pa = await createPendingAction(this.d.db, ctx.user.id, 'persona', { prepared: p });
           return this.reply(ctx, {
-            text: `${accion === 'pagos' ? '💳 Pago de tarjeta' : '🔁 Transferencia'} · ${F.S(p.amount_home_cents)} · ${p.account_name ?? 'tu cuenta'} → ${ctx.accounts.find((a) => a.id === p.to_account_id)?.name ?? 'destino'}. ¿Lo registro?`,
+            text: `${accion === 'pagos' ? '💳 Voy a anotar un pago de tarjeta' : '🔁 Voy a anotar un movimiento'} de *${F.S(p.amount_home_cents)}*: sale de *${p.account_name ?? 'tu cuenta'}* y va a *${ctx.accounts.find((a) => a.id === p.to_account_id)?.name ?? 'destino'}*. ¿Lo confirmo?`,
             buttons: [{ id: `pa:${pa.id}:si`, title: '✅ Sí' }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
           });
         }

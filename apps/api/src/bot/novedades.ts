@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.10.1 · 28 dic 2026* · la billetera por secciones',
+  '· Débito, crédito, Yape y Plin, ahorro y efectivo, en ese orden. Tu saldo y tu crédito disponible salen separados: el crédito nunca suma.',
+  '· El ahorro vive dentro de la tarjeta de su banco y no suma a tu disponible. En la web puedes apartar plata en un chanchito 🐷.',
+  '',
   '*v0.10 · 28 dic 2026* · Mi billetera',
   '· *mi billetera*: tus tarjetas una debajo de otra y, adentro, sus cuentas. Escribe "bbva débito" o "black" para ver una.',
   '· Los dólares y la CTS se ven aparte y no suman a tu disponible. Marca la ⭐ principal y de ahí sale lo que pagas con la tarjeta.',

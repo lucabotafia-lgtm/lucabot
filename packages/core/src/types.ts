@@ -48,6 +48,7 @@ export interface Account {
   sort_order: number;
   is_main: boolean;           // de aquí sale lo que se paga con la tarjeta de débito de este banco
   is_cts: boolean;            // CTS: se ve, pero no suma a Disponible ni a Ahorrado
+  pocket_of: string | null;   // chanchito: plata apartada dentro de esa cuenta (con saldo propio, para guardar)
   linked_to: string | null;   // cuenta madre (Yape → Débito BCP): sin saldo propio, su saldo es el de la madre
   balance_cents: number;
 }

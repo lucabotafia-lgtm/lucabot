@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiCuentas, type CatalogoItem, type Cuenta } from "@/lib/api.cuentas";
 import { apiBilletera, type Leida } from "@/lib/api.billetera";
+import { api } from "@/lib/api";
 import { reducirImagen } from "@/lib/api.home";
 import { dolares, soles } from "@/lib/format";
 import type { Account } from "@/lib/types";
@@ -18,13 +19,15 @@ export const plata = (c: number, cur: string) => (cur === "USD" ? dolares(c) : s
 export type Que = "debito" | "credito" | "billetera" | "efectivo";
 const TIPO_DE: Record<Que, Account["type"]> = { debito: "debito", credito: "credito", billetera: "billetera", efectivo: "efectivo" };
 
-type Accion = "saldo" | "nombre" | "tipo" | "ligar" | null;
+type Accion = "saldo" | "nombre" | "tipo" | "ligar" | "chanchito" | "mover" | null;
 
 export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; all: Cuenta[]; onClose: () => void; onDone: (m: string) => void }) {
   const [accion, setAccion] = useState<Accion>(null);
   const [monto, setMonto] = useState("");
   const [last4, setLast4] = useState("");
   const [cts, setCts] = useState(false);
+  const [apodo, setApodo] = useState("Chanchito");
+  const [parte, setParte] = useState("");
   const [nombre, setNombre] = useState("");
   const [tipo, setTipo] = useState<Account["type"]>("debito");
   const [kind, setKind] = useState<"gastar" | "guardar">("gastar");
@@ -32,11 +35,16 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmArch, setConfirmArch] = useState(false);
-  useEffect(() => { if (a) { setAccion(null); setMonto(aTxt(a.type === "credito" ? Math.max(0, -a.balance_cents) : a.balance_cents)); setLast4(a.last4 ?? ""); setCts(a.is_cts); setNombre(a.name); setTipo(a.type); setKind(a.kind); setMadre(a.linked_to ?? ""); setErr(null); setConfirmArch(false); } }, [a]);
+  useEffect(() => { if (a) { setAccion(null); setMonto(aTxt(a.type === "credito" ? Math.max(0, -a.balance_cents) : a.balance_cents)); setLast4(a.last4 ?? ""); setCts(a.is_cts); setApodo("Chanchito"); setParte(""); setNombre(a.name); setTipo(a.type); setKind(a.kind); setMadre(a.linked_to ?? ""); setErr(null); setConfirmArch(false); } }, [a]);
   if (!a) return null;
   const candidatas = all.filter((x) => x.is_active && x.id !== a.id && !x.linked_to && x.type !== "credito" && x.currency === "PEN" && !x.is_cts);
   const credito = a.type === "credito";
   const puedePrincipal = a.is_active && a.type === "debito" && a.currency === "PEN" && !a.is_cts && !a.linked_to;
+  const chanchitos = all.filter((x) => x.is_active && x.pocket_of === a.id);
+  const madreChan = a.pocket_of ? all.find((x) => x.id === a.pocket_of) ?? null : null;
+  const puedeApartar = puedePrincipal && a.kind === "gastar" && !a.pocket_of;
+  const hacer = async (f: () => Promise<unknown>, msg: string) => { setBusy(true); setErr(null); try { await f(); onDone(msg); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const pasar = (de: Cuenta, para: Cuenta, msg: string) => hacer(() => api.createTx({ type: "transferencia", amount_cents: aNum(parte), account_id: de.id, to_account_id: para.id }), msg);
   const nuevoSaldo = credito ? -Math.abs(aNum(monto)) : aNum(monto);
   const l4ok = last4 === "" || /^\d{4}$/.test(last4);
   const run = async (p: Parameters<typeof apiCuentas.editarCuenta>[1], msg: string) => {
@@ -66,10 +74,12 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
                 <span><span aria-hidden style={{ marginRight: 8 }}>⭐</span><b>Hacerla principal</b><br /><small className="muted" style={{ paddingLeft: 26, display: "block" }}>De aquí sale lo que pagas con la tarjeta de este banco</small></span><span className="muted">›</span>
               </button>
             )}
+            {puedeApartar && <Op k="chanchito" icon="🐷" t="Apartar en un chanchito" d="Se queda en tu banco, pero ya no cuenta como disponible" />}
+            {madreChan && <Op k="mover" icon="🐷" t="Meter o sacar plata" d={`Entre ${a.name} y ${madreChan.name}`} />}
             <Op k="saldo" icon="🎯" t={credito ? "Ajustar lo que debes hoy" : "Ajustar saldo de hoy"} d={a.linked_name ? `Se ajusta el saldo de ${a.linked_name} (es la misma plata)` : "Sin tocar tus movimientos"} />
             <Op k="nombre" icon="✏️" t="Nombre y últimos 4 números" d={a.last4 ? `Termina en ${a.last4}` : "Con sus 4 números le escribes “café 12 con la 1234”"} />
-            {!a.linked_to && <Op k="tipo" icon="🔁" t="Cambiar tipo o propósito" d={a.is_cts ? "CTS" : `${TIPO[a.type]} · para ${a.kind}`} />}
-            {!credito && a.currency === "PEN" && !a.is_cts && <Op k="ligar" icon="🔗" t={a.linked_to ? `Ligada a ${a.linked_name}` : "Ligar a otra cuenta"} d={a.linked_to ? "Desligar o cambiar de cuenta madre" : "Yape → Débito BCP, Plin → tu banco: un solo saldo"} />}
+            {!a.linked_to && !a.pocket_of && <Op k="tipo" icon="🔁" t="Cambiar tipo o propósito" d={a.is_cts ? "CTS" : `${TIPO[a.type]} · para ${a.kind}`} />}
+            {!credito && a.currency === "PEN" && !a.is_cts && !a.pocket_of && <Op k="ligar" icon="🔗" t={a.linked_to ? `Ligada a ${a.linked_name}` : "Ligar a otra cuenta"} d={a.linked_to ? "Desligar o cambiar de cuenta madre" : "Yape → Débito BCP, Plin → tu banco: un solo saldo"} />}
           </div>
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <div style={{ marginTop: 10 }}>
@@ -90,11 +100,34 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
       )}
       {accion === "saldo" && (
         <>
-          <div className="hint" style={{ marginBottom: 8 }}>{credito ? "¿Cuánto debes en total hoy, con cuotas incluidas?" : "¿Cuánto tienes ahí ahora mismo?"} LucaBot ajusta el saldo sin tocar tus movimientos.{a.linked_name ? ` Como está ligada, el ajuste cae en ${a.linked_name}.` : ""}</div>
+          <div className="hint" style={{ marginBottom: 8 }}>{credito ? "¿Cuánto debes en total hoy, con cuotas incluidas?" : "¿Cuánto tienes ahí ahora mismo?"} LucaBot ajusta el saldo sin tocar tus movimientos.{a.linked_name ? ` Como está ligada, el ajuste cae en ${a.linked_name}.` : ""}{chanchitos.length ? ` Pon el saldo sin contar ${chanchitos.map((x) => `🐷 ${x.name} (${soles(x.balance_cents)})`).join(" ni ")}.` : ""}</div>
           <label className="lbl" style={{ display: "block" }}>{credito ? "Deuda" : "Saldo"} ({a.currency === "USD" ? "US$" : "S/."})</label>
           <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={() => run({ balance_cents: nuevoSaldo }, `✅ ${a.name}: ${credito ? "debes " : ""}${plata(Math.abs(nuevoSaldo) === nuevoSaldo || credito ? Math.abs(nuevoSaldo) : nuevoSaldo, a.currency)}`)} disabled={busy}>{busy ? "Guardando…" : "Guardar saldo"}</button>
+        </>
+      )}
+      {accion === "chanchito" && (
+        <>
+          <p className="hint" style={{ marginTop: 0 }}>LucaBot solo lo anota: no mueve nada en tu banco. {a.name} tiene {soles(a.balance_cents)}; lo que apartes baja de tu disponible.</p>
+          <label className="lbl" style={{ display: "block" }}>Nombre</label>
+          <input className="field" value={apodo} onChange={(e) => setApodo(e.target.value)} maxLength={60} />
+          <label className="lbl" style={{ display: "block", marginTop: 10 }}>¿Cuánto apartas? (S/.)</label>
+          <input className="field" inputMode="decimal" value={parte} onChange={(e) => setParte(e.target.value)} placeholder="0" />
+          {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
+          <button className="btn block" style={{ marginTop: 12 }} onClick={() => void hacer(() => apiCuentas.crearChanchito(a.id, { name: apodo.trim(), amount_cents: aNum(parte) }), `🐷 ${apodo.trim()}: ${soles(aNum(parte))} apartados`)} disabled={busy || apodo.trim().length < 2 || aNum(parte) <= 0}>Apartar</button>
+        </>
+      )}
+      {accion === "mover" && madreChan && (
+        <>
+          <p className="hint" style={{ marginTop: 0 }}>{a.name} tiene {soles(a.balance_cents)} y {madreChan.name}, {soles(madreChan.balance_cents)}. LucaBot solo lo anota.</p>
+          <label className="lbl" style={{ display: "block" }}>Monto (S/.)</label>
+          <input className="field" inputMode="decimal" value={parte} onChange={(e) => setParte(e.target.value)} placeholder="0" />
+          {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+            <button className="btn" onClick={() => void pasar(madreChan, a, `🐷 Metiste ${soles(aNum(parte))} a ${a.name}`)} disabled={busy || aNum(parte) <= 0 || aNum(parte) > madreChan.balance_cents}>Meter</button>
+            <button className="btn ghost" onClick={() => void pasar(a, madreChan, `Sacaste ${soles(aNum(parte))} de ${a.name}`)} disabled={busy || aNum(parte) <= 0 || aNum(parte) > a.balance_cents}>Sacar</button>
+          </div>
         </>
       )}
       {accion === "nombre" && (

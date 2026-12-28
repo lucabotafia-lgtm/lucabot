@@ -12,7 +12,7 @@ export type CategoriaFull = {
 export type Regla = { id: string; match_kind: "comercio" | "monto_menor" | "texto"; match_value: string; category_id: string; times_applied: number; label: string; emoji: string };
 export type Cuenta = Account & {
   kind: "gastar" | "guardar"; is_active: boolean; sort_order: number; opening_balance_cents: number; linked_to: string | null; linked_name: string | null; linked_count: number;
-  credit_cut_day: number | null; credit_pay_day: number | null; credit_limit_cents: number | null; last4: string | null; is_main: boolean; is_cts: boolean;
+  credit_cut_day: number | null; credit_pay_day: number | null; credit_limit_cents: number | null; last4: string | null; is_main: boolean; is_cts: boolean; pocket_of: string | null;
 };
 export type CatalogoItem = { key: string; name: string; bank: string; type: Account["type"]; kind: "gastar" | "guardar"; logo_url: string | null };
 export type YapeAviso = { yape_id: string; bcp_id: string; bcp_name: string } | null;
@@ -32,7 +32,7 @@ const d = async <T,>(v: T, ms = 200): Promise<T> => { await wait(ms); return v; 
 // ---- demo (NEXT_PUBLIC_DEMO=1): datos de ejemplo en memoria para navegar las pantallas sin API ----
 const demoCats: CategoriaFull[] = demo.demoCategories.map((c, i) => ({ id: c.id, user_id: null, parent_id: c.parent_id, kind: c.kind, name: c.name, emoji: c.emoji, nature: c.is_fixed ? "necesidad" : "gusto", is_fixed: c.is_fixed, sort_order: i, is_active: true, hidden: false, children: (c.children ?? []).map((k, j) => ({ id: k.id, user_id: null, parent_id: c.id, kind: k.kind, name: k.name, emoji: k.emoji, nature: "gusto", is_fixed: false, sort_order: j, is_active: true, hidden: false })) }));
 const demoReglas: Regla[] = [{ id: "r1", match_kind: "comercio", match_value: "Chisitos", category_id: "c_comida", times_applied: 3, label: "Comida › Antojos", emoji: "🍬" }, { id: "r2", match_kind: "comercio", match_value: "Rappi", category_id: "c_deliv", times_applied: 14, label: "Delivery", emoji: "📦" }];
-const demoCuentas: Cuenta[] = demo.demoAccounts.map((a, i) => ({ ...a, kind: a.purpose, is_active: true, sort_order: i, opening_balance_cents: a.balance_cents, linked_to: null, linked_name: null, linked_count: 0, credit_cut_day: null, credit_pay_day: null, credit_limit_cents: null, last4: null, is_main: false, is_cts: false }));
+const demoCuentas: Cuenta[] = demo.demoAccounts.map((a, i) => ({ ...a, kind: a.purpose, is_active: true, sort_order: i, opening_balance_cents: a.balance_cents, linked_to: null, linked_name: null, linked_count: 0, credit_cut_day: null, credit_pay_day: null, credit_limit_cents: null, last4: null, is_main: false, is_cts: false, pocket_of: null }));
 const DEMO_CATALOGO: CatalogoItem[] = [
   { key: "yape", name: "Yape", bank: "BCP", type: "billetera", kind: "gastar", logo_url: null }, { key: "plin", name: "Plin", bank: "Plin", type: "billetera", kind: "gastar", logo_url: null },
   { key: "bcp", name: "Débito BCP", bank: "BCP", type: "debito", kind: "gastar", logo_url: null }, { key: "bbva", name: "Débito BBVA", bank: "BBVA", type: "debito", kind: "gastar", logo_url: null },
@@ -90,10 +90,11 @@ export const apiCuentas = {
     return call("GET", "/api/cuentas/catalogo");
   },
   crearCuenta(b: { key?: string; name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; opening_balance_cents?: number; linked_to?: string | null; last4?: string | null; currency?: "PEN" | "USD"; is_main?: boolean; is_cts?: boolean }): Promise<Cuenta> {
-    if (IS_DEMO) { const cat = DEMO_CATALOGO.find((c) => c.key === b.key); const a: Cuenta = { id: `demo-${Date.now()}`, name: b.name ?? cat?.name ?? "Cuenta", bank: b.bank ?? cat?.bank ?? "", type: b.type ?? cat?.type ?? "debito", purpose: b.kind ?? cat?.kind ?? "gastar", kind: b.kind ?? cat?.kind ?? "gastar", emoji: "💳", balance_cents: b.opening_balance_cents ?? 0, currency: "PEN", is_active: true, sort_order: demoCuentas.length, opening_balance_cents: b.opening_balance_cents ?? 0, linked_to: b.linked_to ?? null, linked_name: null, linked_count: 0, credit_cut_day: null, credit_pay_day: null, credit_limit_cents: null, last4: b.last4 ?? null, is_main: false, is_cts: b.is_cts ?? false }; demoCuentas.push(a); return d(a); }
+    if (IS_DEMO) { const cat = DEMO_CATALOGO.find((c) => c.key === b.key); const a: Cuenta = { id: `demo-${Date.now()}`, name: b.name ?? cat?.name ?? "Cuenta", bank: b.bank ?? cat?.bank ?? "", type: b.type ?? cat?.type ?? "debito", purpose: b.kind ?? cat?.kind ?? "gastar", kind: b.kind ?? cat?.kind ?? "gastar", emoji: "💳", balance_cents: b.opening_balance_cents ?? 0, currency: "PEN", is_active: true, sort_order: demoCuentas.length, opening_balance_cents: b.opening_balance_cents ?? 0, linked_to: b.linked_to ?? null, linked_name: null, linked_count: 0, credit_cut_day: null, credit_pay_day: null, credit_limit_cents: null, last4: b.last4 ?? null, is_main: false, is_cts: b.is_cts ?? false, pocket_of: null }; demoCuentas.push(a); return d(a); }
     return call("POST", "/api/cuentas", b);
   },
   /** name, type, kind, is_active, linked_to (null = desligar) y balance_cents (= saldo de hoy; ajusta la apertura, de la madre si está ligada) */
+  crearChanchito(id: string, b: { name: string; amount_cents: number }): Promise<Cuenta> { return call("POST", `/api/cuentas/${id}/chanchito`, b); },
   editarCuenta(id: string, b: { name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; is_active?: boolean; linked_to?: string | null; balance_cents?: number; last4?: string | null; is_main?: boolean; is_cts?: boolean }): Promise<Cuenta> {
     if (IS_DEMO) { const a = demoCuentas.find((x) => x.id === id)!; const { balance_cents, linked_to, ...rest } = b; Object.assign(a, rest); if (rest.kind) a.purpose = rest.kind; if (linked_to !== undefined) { const m = demoCuentas.find((x) => x.id === linked_to); a.linked_to = linked_to; a.linked_name = m?.name ?? null; if (m) { a.balance_cents = m.balance_cents; m.linked_count += 1; } } if (balance_cents !== undefined) a.balance_cents = balance_cents; return d(a); }
     return call("PATCH", `/api/cuentas/${id}`, b);

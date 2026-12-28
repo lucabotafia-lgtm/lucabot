@@ -51,7 +51,7 @@ const DEBITO = /\b(compras|debito|debit|sueldo|ahorros?)\b/;
 export function resolveCardLabel(label: string, accounts: Account[], labels: CardLabel[], modo: CuentasModo): CardResolution | null {
   const n = normalizeCardLabel(label);
   if (!n) return null;
-  const cuentas = accounts.filter((a) => a.is_active && a.type !== 'efectivo' && a.type !== 'billetera' && !a.linked_to && a.currency === 'PEN' && !a.is_cts);
+  const cuentas = accounts.filter((a) => a.is_active && a.type !== 'efectivo' && a.type !== 'billetera' && !a.linked_to && a.currency === 'PEN' && !a.is_cts && !a.pocket_of);
   const known = labels.find((l) => l.label_norm === n);
   const saved = known ? cuentas.find((a) => a.id === known.account_id) : undefined;
   if (saved) return { status: 'ok', account: saved, learned: true };

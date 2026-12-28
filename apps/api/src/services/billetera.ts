@@ -4,10 +4,11 @@ import { listAccounts, createAccount, updateAccount, findAccount, cardsView, nor
 import { cuentaView } from '../modules/cuentas.js';
 import type { LecturaCuentas } from '../bot/understanding.js';
 
-export type TarjetaKind = 'debito' | 'credito' | 'billetera' | 'efectivo';
+export type TarjetaKind = 'debito' | 'credito' | 'billetera' | 'ahorro' | 'efectivo';
 export interface BilleteraCard {
   key: string; kind: TarjetaKind; title: string; bank: string | null; last4: string | null; subtitle: string;
-  balance_cents: number;        // soles que suman (en crédito, lo que debes en negativo)
+  balance_cents: number;        // débito: solo lo que puedes gastar; ahorro: lo guardado; crédito: lo que debes, en negativo
+  savings_cents: number;        // ahorro y chanchitos que viven dentro de una tarjeta de débito
   usd_cents: number; cts_cents: number;
   accounts: ReturnType<typeof cuentaView>[];
   needs_main: boolean;          // varias cuentas en soles y ninguna principal
@@ -16,7 +17,7 @@ export interface BilleteraCard {
     due_cents: number; pay_date: string | null; pay_in_days: number | null; people: { name: string; amount_cents: number; me: boolean }[];
   };
 }
-export interface Billetera { disponible_cents: number; ahorrado_cents: number; usd_cents: number; cts_cents: number; cards: BilleteraCard[]; hidden: ReturnType<typeof cuentaView>[]; }
+export interface Billetera { credit_available_cents: number | null; credit_without_limit: number; disponible_cents: number; ahorrado_cents: number; usd_cents: number; cts_cents: number; cards: BilleteraCard[]; hidden: ReturnType<typeof cuentaView>[]; }
 
 const sum = (xs: Account[]) => xs.reduce((s, a) => s + a.balance_cents, 0);
 const bankOf = (a: Account) => { const b = (a.bank ?? '').trim(); return b && !/^otro$/i.test(b) ? b : null; };
@@ -34,16 +35,20 @@ export function agrupar(all: Account[], cards: CardView[], extras: { account_id:
   const madres = activas.filter((a) => !a.linked_to);
   const hijas = (id: string) => activas.filter((a) => a.linked_to === id);
   const out: BilleteraCard[] = []; const porBanco = new Map<string, Account[]>();
+  const ORDEN: TarjetaKind[] = ['debito', 'credito', 'billetera', 'ahorro', 'efectivo']; // ahorro y efectivo siempre al final
   const slots: { key: string; accounts: Account[]; kind: TarjetaKind }[] = [];
   for (const a of madres) {
-    if (a.type === 'credito' || a.type === 'efectivo' || a.type === 'billetera') { slots.push({ key: a.id, accounts: [a], kind: a.type }); continue; }
+    if (a.type === 'credito' || a.type === 'efectivo' || a.type === 'billetera') { slots.push({ key: a.id, accounts: [a], kind: a.type !== 'credito' && a.kind === 'guardar' ? 'ahorro' : a.type }); continue; }
     const k = `banco:${normalizeText(bankOf(a) ?? a.name)}`;
     const g = porBanco.get(k);
     if (g) { g.push(a); continue; }
     const arr = [a]; porBanco.set(k, arr); slots.push({ key: k, accounts: arr, kind: 'debito' });
   }
+  // sin ninguna cuenta para gastar en ese banco, es ahorro aparte; si la hay, el ahorro vive dentro de esa tarjeta
+  for (const s of slots) if (s.kind === 'debito' && s.accounts.every((x) => x.kind === 'guardar')) s.kind = 'ahorro';
+  slots.sort((x, y) => ORDEN.indexOf(x.kind) - ORDEN.indexOf(y.kind));
   for (const s of slots) {
-    const a = s.accounts[0]; const base = { key: s.key, kind: s.kind, usd_cents: 0, cts_cents: 0, needs_main: false, credit: null };
+    const a = s.accounts[0]; const base = { key: s.key, kind: s.kind, usd_cents: 0, cts_cents: 0, savings_cents: 0, needs_main: false, credit: null };
     if (s.kind === 'credito') {
       const v = cards.find((c) => c.account.id === a.id);
       const debt = Math.max(0, -a.balance_cents);
@@ -58,14 +63,14 @@ export function agrupar(all: Account[], cards: CardView[], extras: { account_id:
     }
     const kids = s.accounts.flatMap((x) => hijas(x.id));
     const con = kids.length ? ` · con ${kids.map((k) => k.name).join(' y ')}` : '';
-    if (s.kind !== 'debito') { out.push({ ...base, title: a.name, bank: bankOf(a), last4: a.last4, subtitle: (s.kind === 'efectivo' ? 'en mano' : 'billetera digital') + con, balance_cents: a.balance_cents, accounts: [a, ...kids].map((x) => cuentaView(x, all)) }); continue; }
+    if (s.kind === 'efectivo' || s.kind === 'billetera' || a.type === 'efectivo' || a.type === 'billetera') { out.push({ ...base, title: a.name, bank: bankOf(a), last4: a.last4, subtitle: (s.kind === 'ahorro' ? 'para guardar' : s.kind === 'efectivo' ? 'en mano' : 'billetera digital') + con, balance_cents: a.balance_cents, accounts: [a, ...kids].map((x) => cuentaView(x, all)) }); continue; }
     const orden = [...s.accounts].sort((x, y) => Number(y.is_main) - Number(x.is_main));
-    const pen = orden.filter((x) => countsInTotals(x)); const deb = pen.filter((x) => x.type === 'debito'); const main = orden.find((x) => x.is_main) ?? null;
+    const soloAhorro = s.kind === 'ahorro';
+    const pen = orden.filter((x) => countsInTotals(x) && (soloAhorro || x.kind === 'gastar')); const deb = pen.filter((x) => x.type === 'debito'); const main = orden.find((x) => x.is_main) ?? null;
     const bank = bankOf(a);
-    const soloAhorro = s.accounts.every((x) => x.kind === 'guardar');
     const title = bank ? `${bank} ${soloAhorro ? 'ahorro' : 'débito'}` : a.name;
     out.push({ ...base, title, bank, last4: main?.last4 ?? (s.accounts.length === 1 ? a.last4 : null), subtitle: `${s.accounts.length === 1 ? '1 cuenta' : `${s.accounts.length} cuentas`}${con}`,
-      balance_cents: sum(pen), usd_cents: sum(orden.filter((x) => x.currency === 'USD')), cts_cents: sum(orden.filter((x) => x.is_cts && x.currency === 'PEN')),
+      balance_cents: sum(pen), savings_cents: soloAhorro ? 0 : sum(orden.filter((x) => countsInTotals(x) && x.kind === 'guardar')), usd_cents: sum(orden.filter((x) => x.currency === 'USD')), cts_cents: sum(orden.filter((x) => x.is_cts && x.currency === 'PEN')),
       needs_main: deb.length > 1 && !main, accounts: orden.flatMap((x) => [x, ...hijas(x.id)]).map((x) => cuentaView(x, all)) });
   }
   return out;
@@ -79,7 +84,10 @@ export async function billetera(db: Db, user: UserRow, now = new Date()): Promis
     db.query<{ account_id: string; person_name: string }>('select k.account_id, k.person_name from additional_cards k join accounts a on a.id = k.account_id where a.user_id = $1 and k.is_active', [user.id]).then((r) => r.rows)
   ]);
   const madres = activas.filter((a) => !a.linked_to && a.type !== 'credito');
+  const conLinea = activas.filter((a) => a.type === 'credito' && a.credit_limit_cents);
   return {
+    credit_available_cents: conLinea.length ? conLinea.reduce((s, a) => s + Math.max(0, a.credit_limit_cents! - Math.max(0, -a.balance_cents)), 0) : null,
+    credit_without_limit: activas.filter((a) => a.type === 'credito' && !a.credit_limit_cents).length,
     disponible_cents: sum(madres.filter((a) => a.kind === 'gastar' && countsInTotals(a))), ahorrado_cents: sum(madres.filter((a) => a.kind === 'guardar' && countsInTotals(a))),
     usd_cents: sum(madres.filter((a) => a.currency === 'USD')), cts_cents: sum(madres.filter((a) => a.is_cts && a.currency === 'PEN')),
     cards: agrupar(all, cards, extras), hidden: all.filter((a) => !a.is_active).map((a) => cuentaView(a, all))
@@ -95,7 +103,7 @@ const tieneNumero = (a: Account, l4: string) => a.last4 === l4 || new RegExp(`\\
 /** Empareja lo leído con las cuentas que ya existen: primero por sus 4 números, después la única cuenta del banco que aún no tiene número */
 export function emparejar(l: LecturaCuentas, accounts: Account[]): { bank: string | null; items: CuentaLeida[] } {
   const bank = bancoLimpio(l.bank); const usados = new Set<string>();
-  const delBanco = accounts.filter((a) => a.is_active && !a.linked_to && a.type !== 'efectivo' && a.type !== 'billetera' && (!bank || normalizeText(bankOf(a) ?? a.name).includes(normalizeText(bank))));
+  const delBanco = accounts.filter((a) => a.is_active && !a.linked_to && !a.pocket_of && a.type !== 'efectivo' && a.type !== 'billetera' && (!bank || normalizeText(bankOf(a) ?? a.name).includes(normalizeText(bank))));
   const esTipo = (a: Account, x: LecturaCuentas['accounts'][number]) => (a.type === 'credito') === (x.type === 'credito') && a.currency === x.currency;
   const items: CuentaLeida[] = l.accounts.map((x) => {
     const hit = delBanco.find((a) => !usados.has(a.id) && esTipo(a, x) && (x.last4 ? tieneNumero(a, x.last4) : normalizeText(a.name) === normalizeText(x.name)));

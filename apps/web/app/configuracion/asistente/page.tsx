@@ -51,6 +51,7 @@ function Permisos({ items }: { items: AccionPermiso[] }) {
       <div className="card">
         <div className="lbl" style={{ marginBottom: 6 }}>💬 También por chat</div>
         <p style={{ fontSize: 13, margin: 0 }}>Escríbele al asistente o a WhatsApp: <i>"no me preguntes para registrar gastos, pero sí para mover plata"</i> y se ajusta solo.</p>
+        <p className="hint">Por WhatsApp, lo que mueve plata se anota directo y lo puedes deshacer, salvo que elijas “Pregunta” aquí o se lo pidas por chat. Cuando pregunta, te dice cuánto, de qué cuenta sale y a cuál va; basta con responder “ok”.</p>
       </div>
       <Toast msg={toast} />
     </div>

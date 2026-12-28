@@ -13,18 +13,21 @@ import { cuentasListMessage } from '../onboarding.js';
 const cut = (s: string, n: number) => (Array.from(s).length > n ? Array.from(s).slice(0, n - 1).join('') + '…' : s);
 const usd = (c: number) => formatMoney(c, { currency: 'USD' });
 const plata = (c: number, cur: string) => (cur === 'USD' ? usd(c) : S(c));
-const EMOJI: Record<BilleteraCard['kind'], string> = { debito: '🏦', credito: '💳', billetera: '📱', efectivo: '💵' };
+const EMOJI: Record<BilleteraCard['kind'], string> = { debito: '🏦', credito: '💳', billetera: '📱', ahorro: '🏦', efectivo: '💵' };
 const fin = (l4: string | null | undefined) => (l4 ? ` ·${l4}` : '');
+
+const SECCIONES: [BilleteraCard['kind'], string][] = [['debito', 'Débito'], ['credito', 'Crédito'], ['billetera', 'Yape y Plin'], ['ahorro', 'Ahorro'], ['efectivo', 'Efectivo']];
 
 async function resumen(ctx: BotCtx, api: BotApi): Promise<OutMessage> {
   const b = await billetera(api.db, ctx.user, api.now());
   if (!b.cards.length) return { text: '👛 *Mi billetera*\nTodavía está vacía. Agrega tu primera tarjeta o cuenta.', buttons: [{ id: 'bill:agregar', title: '+ Agregar' }] };
-  const lines = b.cards.map((c) => c.credit
+  const linea = (c: BilleteraCard) => (c.credit
     ? `💳 ${c.title}${fin(c.last4)}: ${c.credit.debt_cents > 0 ? `debes ${S(c.credit.debt_cents)}` : 'sin deuda'}${c.credit.due_cents > 0 && c.credit.pay_date ? `, paga ${S(c.credit.due_cents)} el ${dayLabel(c.credit.pay_date)}` : ''}`
-    : `${EMOJI[c.kind]} ${c.title}${fin(c.last4)}: ${S(c.balance_cents)}${c.usd_cents ? ` + ${usd(c.usd_cents)}` : ''}${c.accounts.length > 1 ? ` (${c.accounts.length} cuentas)` : ''}`);
+    : `${EMOJI[c.kind]} ${c.title}${fin(c.last4)}: ${S(c.balance_cents)}${c.usd_cents ? ` + ${usd(c.usd_cents)}` : ''}${c.accounts.length > 1 ? ` (${c.accounts.length} cuentas)` : ''}${c.savings_cents ? `, ahorro ${S(c.savings_cents)}` : ''}`);
+  const lines = SECCIONES.flatMap(([k, t]) => { const xs = b.cards.filter((c) => c.kind === k); return xs.length ? ['', `*${t}*`, ...xs.map(linea)] : []; });
   const aparte = [b.usd_cents ? usd(b.usd_cents) : null, b.cts_cents ? `CTS ${S(b.cts_cents)}` : null].filter(Boolean).join(' · ');
   return {
-    text: [`👛 *Mi billetera*`, `Disponible para gastar: *${S(b.disponible_cents)}*`, ...(aparte ? [`Aparte: ${aparte}`] : []), '', ...lines].join('\n'),
+    text: [`👛 *Mi billetera*`, `Disponible para gastar: *${S(b.disponible_cents)}*`, ...(b.credit_available_cents !== null ? [`Crédito disponible: ${S(b.credit_available_cents)} (prestado, no suma)`] : []), ...(b.ahorrado_cents ? [`Ahorrado: ${S(b.ahorrado_cents)}`] : []), ...(aparte ? [`Aparte: ${aparte}`] : []), ...lines].join('\n'),
     buttons: [{ id: 'bill:ver', title: 'Ver una tarjeta' }, { id: 'bill:agregar', title: '+ Agregar' }]
   };
 }
@@ -40,10 +43,10 @@ async function detalle(ctx: BotCtx, api: BotApi, c: BilleteraCard): Promise<OutM
       buttons: [...(k.due_cents > 0 ? [{ id: `metas:tarjeta:pagar:${k.account_id}`, title: 'Pagar' }] : []), { id: `bill:cons:${k.account_id}`, title: 'Ver consumos' }]
     };
   }
-  const linea = (a: BilleteraCard['accounts'][number]) => `${a.is_main ? '⭐' : '·'} ${a.name}${a.last4 && !a.name.includes(a.last4) ? fin(a.last4) : ''}: ${plata(a.balance_cents, a.currency)}${a.linked_to ? ' (mismo saldo)' : ''}`;
-  const pen = c.accounts.filter((a) => a.currency === 'PEN' && !a.is_cts), dol = c.accounts.filter((a) => a.currency === 'USD'), cts = c.accounts.filter((a) => a.is_cts && a.currency === 'PEN');
+  const linea = (a: BilleteraCard['accounts'][number]) => `${a.is_main ? '⭐' : a.pocket_of ? '🐷' : '·'} ${a.name}${a.last4 && !a.name.includes(a.last4) ? fin(a.last4) : ''}: ${plata(a.balance_cents, a.currency)}${a.linked_to ? ' (mismo saldo)' : ''}`;
+  const suelto = c.kind !== 'debito'; const pen = c.accounts.filter((a) => a.currency === 'PEN' && !a.is_cts && (suelto || a.kind === 'gastar')), aho = suelto ? [] : c.accounts.filter((a) => a.currency === 'PEN' && !a.is_cts && a.kind === 'guardar'), dol = c.accounts.filter((a) => a.currency === 'USD'), cts = c.accounts.filter((a) => a.is_cts && a.currency === 'PEN');
   return {
-    text: [`${EMOJI[c.kind]} *${c.title}*${fin(c.last4)}: ${S(c.balance_cents)}`, ...pen.map(linea), ...(dol.length ? ['', '*Dólares, se ven aparte*', ...dol.map(linea)] : []), ...(cts.length ? ['', '*CTS, no suma a tu disponible*', ...cts.map(linea)] : []),
+    text: [`${EMOJI[c.kind]} *${c.title}*${fin(c.last4)}: ${S(c.balance_cents)}`, ...pen.map(linea), ...(aho.length ? ['', '*Ahorro, no suma a tu disponible*', ...aho.map(linea)] : []), ...(dol.length ? ['', '*Dólares, se ven aparte*', ...dol.map(linea)] : []), ...(cts.length ? ['', '*CTS, no suma a tu disponible*', ...cts.map(linea)] : []),
       ...(c.accounts.some((a) => a.is_main) ? ['', '⭐ Principal: de aquí sale lo que pagas con la tarjeta.'] : c.needs_main ? ['', 'Falta decirme de cuál sale lo que pagas con la tarjeta.'] : [])].join('\n'),
     buttons: [...(c.needs_main ? [{ id: `bill:main:${c.accounts[0].id}`, title: 'Elegir principal' }] : []), { id: 'bill:ver', title: 'Ver otra' }, { id: 'bill:agregar', title: '+ Agregar' }]
   };

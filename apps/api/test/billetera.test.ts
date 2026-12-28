@@ -110,6 +110,42 @@ describe('WhatsApp', () => {
   });
 });
 
+describe('secciones y chanchito', () => {
+  it('ahorro dentro de su banco sin sumar, aparte si no hay débito, y el orden de secciones', async () => {
+    const mk = (x: object) => createAccount(db, u.id, x as never);
+    await mk({ name: 'Efectivo', type: 'efectivo', kind: 'gastar', opening_balance_cents: 5000 });
+    await mk({ name: 'Ahorro Caja', bank: 'Caja Arequipa', type: 'ahorro', kind: 'guardar', opening_balance_cents: 300000 });
+    await mk({ name: 'BBVA Black', bank: 'BBVA', type: 'credito', kind: 'gastar', opening_balance_cents: -57900, credit_limit_cents: 500000 });
+    await mk({ name: 'BBVA Ahorro', bank: 'BBVA', type: 'ahorro', kind: 'guardar', opening_balance_cents: 20000 });
+    const d = await mk({ name: 'Débito BBVA', bank: 'BBVA', type: 'debito', kind: 'gastar', opening_balance_cents: 100000 });
+    let b = (await api('GET', '/api/billetera')).json();
+    expect(b.cards.map((c: { kind: string }) => c.kind)).toEqual(['debito', 'credito', 'ahorro', 'efectivo']);
+    expect(b.cards[0]).toMatchObject({ title: 'BBVA débito', balance_cents: 100000, savings_cents: 20000 });
+    expect(b).toMatchObject({ disponible_cents: 105000, ahorrado_cents: 320000, credit_available_cents: 442100 });
+    const r = await api('POST', `/api/cuentas/${d.id}/chanchito`, { name: 'Chanchito', amount_cents: 30000 });
+    expect(r.statusCode).toBe(201);
+    b = (await api('GET', '/api/billetera')).json();
+    expect(b).toMatchObject({ disponible_cents: 75000, ahorrado_cents: 350000 }); expect(b.cards[0]).toMatchObject({ balance_cents: 70000, savings_cents: 50000 });
+    expect((await api('POST', `/api/cuentas/${d.id}/chanchito`, { name: 'Otro', amount_cents: 70001 })).statusCode).toBe(400);
+    expect((await api('PATCH', `/api/cuentas/${d.id}`, { is_active: false })).statusCode).toBe(400);
+    expect((await api('PATCH', `/api/cuentas/${r.json().id}`, { is_active: false })).statusCode).toBe(400);
+    expect((await say(app, TEL, { text: 'café 12 con bbva' })).text).toContain('Débito BBVA');
+    await say(app, TEL, { text: 'pasé 50 a chanchito' });
+    expect((await cuentas()).find((a) => a.pocket_of)!.balance_cents).toBe(35000);
+    const w = await say(app, TEL, { text: 'mi billetera' });
+    expect(w.text.indexOf('*Débito*')).toBeLessThan(w.text.indexOf('*Crédito*')); expect(w.text).toContain('Crédito disponible: S/. 4,421'); expect(w.text.trim().split('\n').pop()).toContain('Efectivo');
+  });
+  it('si pidió que pregunte antes de mover plata, basta con "ok"', async () => {
+    await createAccount(db, u.id, { name: 'Débito BBVA', bank: 'BBVA', type: 'debito', kind: 'gastar', opening_balance_cents: 100000 });
+    await createAccount(db, u.id, { name: 'Ahorro', type: 'ahorro', kind: 'guardar' });
+    await say(app, TEL, { text: 'no me preguntes para registrar gastos, pero sí para mover plata' });
+    const r = await say(app, TEL, { text: 'pasé 500 a ahorro' });
+    expect(r.text).toContain('*S/. 500*: sale de *Débito BBVA* y va a *Ahorro*'); expect((await cuentas()).find((a) => a.name === 'Ahorro')!.balance_cents).toBe(0);
+    await say(app, TEL, { text: 'ok' });
+    expect((await cuentas()).find((a) => a.name === 'Ahorro')!.balance_cents).toBe(50000);
+  });
+});
+
 describe('captura del banco', () => {
   it('foto de cuentas: propone, no guarda hasta confirmar, y empareja por los 4 números', async () => {
     const a = await createAccount(db, u.id, { name: 'Sueldo CCECC', bank: 'BBVA', type: 'debito', kind: 'gastar', opening_balance_cents: 100, last4: '2185' });
