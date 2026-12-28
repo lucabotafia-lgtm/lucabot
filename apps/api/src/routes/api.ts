@@ -7,8 +7,9 @@ import {
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
-import { homeView, flowView, budgetsView, upcomingCommitments, accountView, goalView } from '../services/views.js';
+import { homeView, flowView, budgetsView, upcomingCommitments, accountView, goalView, accountsForMedio } from '../services/views.js';
 import { onExpenseRegistered } from '../modules/notificaciones.js';
+import { homeRoutes } from './home.js';
 
 // las categorías base usan ids con ceros que no son UUID v4 válidos para z.uuid(), por eso un regex de GUID
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'id inválido');
@@ -43,6 +44,7 @@ export async function apiRoutes(app: FastifyInstance) {
 
   // ---------- home ----------
   app.get('/api/home', async (req) => homeView(app.db, currentUser(req)));
+  await app.register(homeRoutes); // frente home: badges, marcas, presupuestos completos, foto del recibo
 
   // ---------- transacciones ----------
   const txQuery = z.object({
@@ -51,12 +53,16 @@ export async function apiRoutes(app: FastifyInstance) {
     type: z.enum(['todo', 'gasto', 'ingreso', 'transferencia']).optional(),
     account: uuid.optional(), status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),
     category: uuid.optional(), q: z.string().max(100).optional(),
+    medio: z.enum(['debito', 'credito', 'efectivo', 'yape', 'otro']).optional(), // frente home (D1): filtro por tipo de medio
+    source: z.enum(['whatsapp_texto', 'whatsapp_foto', 'whatsapp_audio', 'web', 'importado', 'correo']).optional(),
     limit: z.coerce.number().int().min(1).max(500).optional(), cursor: z.string().optional()
   });
   app.get('/api/transactions', async (req) => {
     const u = currentUser(req);
-    const q = parse(txQuery, req.query);
-    const r = await listTx(app.db, u.id, u.timezone, q);
+    const { medio, source, ...q } = parse(txQuery, req.query);
+    const accounts = medio ? [...accountsForMedio(await listAccounts(app.db, u.id), medio)] : undefined;
+    if (medio && !accounts?.length) return { items: [], total_cents: 0, count: 0 };
+    const r = await listTx(app.db, u.id, u.timezone, { ...q, ...(accounts ? { accounts } : {}), ...(source ? { source: [source] } : {}) });
     return { items: r.items, total_cents: r.total_cents, count: r.count, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) };
   });
 
@@ -72,14 +78,15 @@ export async function apiRoutes(app: FastifyInstance) {
     note: z.string().max(500).nullable().optional(),
     occurred_at: z.string().datetime({ offset: true, local: true }).optional(), // sin zona = hora local del usuario
     status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),
-    person_tag: z.string().max(60).nullable().optional()
+    person_tag: z.string().max(60).nullable().optional(),
+    installments_total: z.number().int().min(2).max(48).nullable().optional() // compra en cuotas desde la web (A.5 #10): el monto es el de cada cuota
   });
   app.post('/api/transactions', async (req, reply) => {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody, req.body), u.timezone);
     if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
     await checkRefs(u.id, b);
-    const row = await createTx(app.db, u.id, { ...b, source: 'web' });
+    const row = await createTx(app.db, u.id, { ...b, source: 'web', installment_n: b.installments_total ? 1 : null });
     void onExpenseRegistered(app.db, u, row).catch(() => undefined);
     reply.code(201);
     return toTx(row);
@@ -222,8 +229,8 @@ export async function apiRoutes(app: FastifyInstance) {
   // ---------- flujo ----------
   app.get('/api/flow', async (req) => {
     const u = currentUser(req);
-    const q = parse(z.object({ period: z.enum(['hoy', '7dias', 'mes', 'anio']).default('mes'), ref: ymd.optional(), account: uuid.optional() }), req.query);
-    return flowView(app.db, u, q.period, q.ref, q.account);
+    const q = parse(z.object({ period: z.enum(['hoy', '7dias', 'mes', 'anio']).default('mes'), ref: ymd.optional(), account: uuid.optional(), medio: z.enum(['debito', 'credito', 'efectivo', 'yape', 'otro']).optional(), compartidos: z.enum(['1', '0']).optional() }), req.query);
+    return flowView(app.db, u, q.period, q.ref, q.account, new Date(), { medio: q.medio, compartidos: q.compartidos === '1' });
   });
 
   // ---------- presupuestos ----------
