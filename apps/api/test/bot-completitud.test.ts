@@ -103,14 +103,14 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Netflix')?.amount_cents).toBe(3500);
   });
 
-  it('"Solo este mes" sin tabla de overrides: el monto del mes se propone al decir "pagué agua"', async () => {
+  it('"Solo este mes" con la tabla de overrides del calendario: el monto del mes se propone al decir "pagué agua"', async () => {
     await say(app, BRANDON, { text: 'compromiso agua 60 el 28' });
     const r = await say(app, BRANDON, { text: 'agua subió a 70' });
     const ok = await say(app, BRANDON, click(r, /Solo este mes/));
     expect(ok.text).toMatch(/solo en .*vuelve a S\/\. 60/);
     const u = await brandon();
     expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Agua')?.amount_cents).toBe(6000);
-    expect(await latestPendingAction(db(), u.id, 'compromiso_mes')).not.toBeNull();
+    // con commitment_overrides (frente calendario) la excepción vive en la tabla, no en una acción pendiente
     const pay = await say(app, BRANDON, { text: 'pagué agua' });
     expect(pay.text).toMatch(/Agua está pendiente este mes por S\/\. 70/);
     await say(app, BRANDON, click(pay, /Cancelar/));
@@ -203,7 +203,9 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
   it('"no me preguntes para registrar gastos, pero sí para mover plata" no crea nada y responde el ajuste', async () => {
     const before = await txCount();
     const r = await say(app, BRANDON, { text: 'no me preguntes para registrar gastos, pero sí para mover plata' });
-    expect(r.text).toMatch(/registrar gastos: lo hago solo · mover plata: te pregunto/);
+    // la frase la responde la tarjeta de permisos del asistente (una sola salida)
+    expect(r.text).toMatch(/Registrar gastos e ingresos: lo hago solo/);
+    expect(r.text).toMatch(/Mover plata entre cuentas: te pregunto/);
     expect(await txCount()).toBe(before);
   });
 

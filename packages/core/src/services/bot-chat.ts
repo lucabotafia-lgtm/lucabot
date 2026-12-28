@@ -86,10 +86,10 @@ export function subscriptionsView(commitments: SubscriptionIn[], isSubscriptionC
 
 // ---------- R7.5 lado chat: "qué pagos vienen" (próximos 30 días) ----------
 export interface UpcomingIn { id: string; name: string; emoji: string; amount_cents: number; next_due: Ymd; paid: boolean }
-export interface UpcomingView { items: UpcomingIn[]; total_cents: number; top3: UpcomingIn[]; until: Ymd; alcanza: boolean | null; income_cents: number }
+export interface UpcomingChatView { items: UpcomingIn[]; total_cents: number; top3: UpcomingIn[]; until: Ymd; alcanza: boolean | null; income_cents: number }
 
 /** Pagos pendientes entre hoy y hoy + days, los 3 más grandes y si el ingreso mensual los cubre */
-export function upcomingPaymentsView(occ: UpcomingIn[], today: Ymd, days: number, incomeCents: number): UpcomingView {
+export function upcomingPaymentsView(occ: UpcomingIn[], today: Ymd, days: number, incomeCents: number): UpcomingChatView {
   const until = addDays(today, days);
   const items = occ.filter((o) => !o.paid && o.next_due >= today && o.next_due <= until && o.amount_cents > 0).sort((a, b) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0));
   const total_cents = items.reduce((s, i) => s + i.amount_cents, 0);

@@ -1,7 +1,7 @@
 // Textos del bot: mismo vocabulario del Preview (Libre para gastar, Hoy, Compromisos pendientes, Por confirmar, Por clasificar)
 import {
   formatMoney, colorEmoji, monthLabel, dayLabel, timeLabel, todayYmd, budgetItems, forecastView, creditSpentPct, type MonthSummary, type TxRow, type UserRow, type Tx,
-  type SubscriptionsView, type UpcomingView, type HormigaReport, type BudgetItem
+  type SubscriptionsView, type UpcomingChatView as UpcomingView, type HormigaReport, type BudgetItem
 } from '@lucabot/core';
 import type { OutMessage } from '../wa/types.js';
 
