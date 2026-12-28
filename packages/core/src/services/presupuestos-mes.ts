@@ -83,7 +83,7 @@ export interface Repaso {
 /**
  * Compara lo gastado el mes anterior contra sus topes y propone topes para este mes.
  * Regla: excedida entre 100 y 160 % en una necesidad → subir al gasto real redondeado a decenas ("eres realista");
- * excedida en un gusto → se mantiene ("te conviene el reto"); holgada (≤ 60 % dos veces no se mira aquí, basta una) → bajar a 115 % de lo gastado.
+ * excedida en un gusto → se mantiene ("te conviene el reto"); holgada (≤ 50 %) → bajar a 120 % de lo gastado, sin recortar más del 40 % del tope.
  * Los fijos no se tocan: su tope es el pago.
  */
 export async function repasoMesAnterior(db: Db, user: UserRow, month: string, idx?: CategoryIndex): Promise<Repaso> {
@@ -97,7 +97,7 @@ export async function repasoMesAnterior(db: Db, user: UserRow, month: string, id
     if (!c || limit <= 0) continue;
     const used = agg.by_category.get(catId) ?? 0;
     const pct = Math.round((used / limit) * 100);
-    const estado: RepasoEstado = pct > 100 ? 'excedida' : pct <= 60 ? 'holgada' : 'cumplida';
+    const estado: RepasoEstado = pct > 100 ? 'excedida' : pct <= 50 ? 'holgada' : 'cumplida';
     let suggested: number | null = null;
     let reason = '';
     const nat = ix.nature(catId);
@@ -106,7 +106,7 @@ export async function repasoMesAnterior(db: Db, user: UserRow, month: string, id
     else if (estado === 'excedida' && pct <= 160 && nat !== 'gusto') { suggested = aDecenas(used); reason = 'eres realista: ajusta el tope a lo que de verdad gastas'; }
     else if (estado === 'excedida' && pct > 160 && nat !== 'gusto') { suggested = aDecenas(limit * 1.3); reason = 'muy por encima: sube un 30 % y revisa el hábito'; }
     else if (estado === 'excedida') reason = 'se mantiene: te conviene el reto';
-    else if (estado === 'holgada' && used > 0) { suggested = aDecenas(used * 1.15); reason = 'sobró más del 40 %: baja el tope y libera plata para ahorro'; }
+    else if (estado === 'holgada' && used > 0) { suggested = Math.max(aDecenas(used * 1.2), aDecenas(limit * 0.6)); reason = 'sobró la mitad: baja el tope (como mucho un 40 %) y libera plata para ahorro'; }
     else if (estado === 'holgada') reason = 'sin gasto el mes pasado: revisa si el tope sobra';
     else reason = 'cumplida, se mantiene';
     if (suggested !== null && suggested === curLimit) { suggested = null; reason = 'ya ajustado este mes'; }

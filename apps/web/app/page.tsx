@@ -1,16 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { api, hoy } from "@/lib/api";
-import { capitalizar, diaSemanaNum, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
-import type { Home } from "@/lib/types";
+import { apiHome, type HomeExtra as Home } from "@/lib/api.home";
+import { apiMetas } from "@/lib/api.metas";
+import { capitalizar, diaSemanaNum, dolares, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
-import { CountUp, Empty, ErrorCard, HalfRing, Ring, Sk, SkCard, chipClass, colorVar, ringVar, useIsPC } from "@/components/ui";
+import { CountUp, Empty, ErrorCard, HalfRing, Ring, Sk, SkCard, Toast, chipClass, colorVar, ringVar, useIsPC, useToast } from "@/components/ui";
 import { LibreCurve } from "@/components/charts";
+import { BankBadge } from "@/components/BankBadge";
 
 export default function HomePage() {
-  const { data, loading, error, refetch } = useQuery(() => api.home(), []);
+  const { data, loading, error, refetch, setData } = useQuery(() => apiHome.home(), []);
   const pc = useIsPC();
+  useEffect(() => { const f = () => { void refetch(); }; window.addEventListener("lb:home", f); return () => window.removeEventListener("lb:home", f); }, [refetch]);
 
   if (error) return <ErrorCard msg={error} retry={refetch} />;
   if (loading || !data) return <HomeSkeleton />;
@@ -33,6 +37,8 @@ export default function HomePage() {
             <LibreCard h={h} />
             <SinPresupuestoCard h={h} />
             <PendientesCard h={h} />
+            <ReporteListoCard h={h} onDone={() => setData({ ...h, report_ready: null })} />
+            <CierreMesCard h={h} onDone={() => setData({ ...h, month_close: null })} />
           </div>
         </div>
       ) : (
@@ -43,8 +49,63 @@ export default function HomePage() {
           <PendientesCard h={h} />
           <PlataCard h={h} />
           <CompromisosCard h={h} />
+          <ReporteListoCard h={h} onDone={() => setData({ ...h, report_ready: null })} />
+          <CierreMesCard h={h} onDone={() => setData({ ...h, month_close: null })} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** R3.2 · "Tu reporte de abril está listo": del 1 al 7 de cada mes, hasta que se abre. */
+function ReporteListoCard({ h, onDone }: { h: Home; onDone: () => void }) {
+  const r = h.report_ready;
+  if (!r) return null;
+  return (
+    <Link href={r.href} className="card" style={{ display: "block", padding: "10px 12px", borderLeft: "4px solid var(--teal)" }}
+      onClick={() => { void apiHome.marcar(`reporte:${r.month}`).catch(() => undefined); onDone(); }}>
+      <div className="row" style={{ border: 0, padding: 0 }}>
+        <span>📋 <b>Tu reporte de {r.label} está listo</b><br /><small className="muted">{r.detail} · solo del 1 al 7</small></span>
+        <b style={{ color: "var(--teal-d)" }}>›</b>
+      </div>
+    </Link>
+  );
+}
+
+/** F5 · Cierre de mes con sobrante: los primeros 3 días del mes, "Mover a meta / Dejarlo". LucaBot sugiere, nunca mueve plata solo. */
+function CierreMesCard({ h, onDone }: { h: Home; onDone: () => void }) {
+  const c = h.month_close;
+  const [busy, setBusy] = useState(false);
+  const [toast, show] = useToast();
+  if (!c) return null;
+  const key = `cierre:${c.month}`;
+  async function dejar() { setBusy(true); try { await apiHome.marcar(key); onDone(); } finally { setBusy(false); } }
+  async function mover() {
+    if (!c?.goal) return;
+    setBusy(true);
+    try {
+      await apiMetas.contribute(c.goal.id, c.sobrante_cents, null);
+      await apiHome.marcar(key);
+      show(`Listo: ${soles(c.sobrante_cents)} a ${c.goal.name}.`);
+      onDone();
+      window.dispatchEvent(new Event("lb:home"));
+    } catch (e) { show(e instanceof Error ? e.message : "No se pudo mover"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
+        <span className="lbl">🧾 Cierre de {c.label}</span>
+        <small className="muted">solo del 1 al 3</small>
+      </div>
+      <div style={{ fontSize: 20, fontWeight: 800, color: "var(--purple)" }}>Te sobraron {soles(c.sobrante_cents)}</div>
+      <small className="muted">Entró {soles(c.income_cents)} · gastaste {soles(c.expense_cents)} · apartaste {soles(c.saving_cents)}. Ese sobrante sigue en tus cuentas: decide tú qué hacer con él.</small>
+      <div style={{ display: "grid", gridTemplateColumns: c.goal ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
+        {c.goal && <button className="btn sm" onClick={mover} disabled={busy}>Mover a {c.goal.emoji} {c.goal.name}</button>}
+        <button className="btn sm ghost" onClick={dejar} disabled={busy}>Dejarlo</button>
+      </div>
+      {!c.goal && <p className="hint" style={{ marginTop: 6 }}>Sin una meta activa no hay a dónde moverlo. <Link href="/metas" className="link">Crear una meta ›</Link></p>}
+      <Toast msg={toast} />
     </div>
   );
 }
@@ -153,12 +214,14 @@ function HoyCard({ h }: { h: Home }) {
 
 function PendientesCard({ h }: { h: Home }) {
   const p = h.pending;
+  const sug = p.suggestions_new ?? 0;
   const vacio = p.por_confirmar === 0 && p.por_clasificar === 0 && !p.card_payment;
+  const total = p.total + sug + (p.card_payment ? 1 : 0);
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 6px" }}>
         <span className="lbl">Pendientes</span>
-        {p.total > 0 ? <span className="chip c-bad">{p.total}</span> : <span className="chip c-ok">al día</span>}
+        {total > 0 ? <span className="chip c-bad">{total}</span> : <span className="chip c-ok">al día</span>}
       </div>
       {vacio ? (
         <small className="muted">Nada por confirmar ni clasificar. Lo que registres por WhatsApp aparece aquí si falta un dato.</small>
@@ -170,25 +233,44 @@ function PendientesCard({ h }: { h: Home }) {
         </div>
       )}
       {p.card_payment && (
-        <Link href="/mas#compromisos" className="row" style={{ border: 0, padding: "8px 0 0" }}>
+        <Link href="/tarjetas" className="row" style={{ border: 0, padding: "8px 0 0" }}>
           <span>💳 <b>Pago {p.card_payment.name} en {p.card_payment.due_in_days} días</b> <small className="muted">{soles(p.card_payment.amount_cents)}</small></span>
-          <span className="link">Compromisos ›</span>
+          <span className="link">Tarjetas ›</span>
         </Link>
       )}
+      {sug > 0 && (
+        <Link href="/asesor" className="row" style={{ border: 0, padding: "6px 0 0" }}>
+          <span>💡 <b>{sug === 1 ? "1 sugerencia nueva" : `${sug} sugerencias nuevas`}</b> <small className="muted">del coach, con cómo se calculó</small></span>
+          <span className="link">Asesor IA ›</span>
+        </Link>
+      )}
+      <Link href="/asesor" className="row" style={{ border: 0, padding: "6px 0 0" }}>
+        <span><small>🧠 Hoy del coach</small></span>
+        <small className="link">ver sugerencias ›</small>
+      </Link>
     </div>
   );
 }
 
 function PlataCard({ h }: { h: Home }) {
   const m = h.money;
+  // R7.9: inicial del banco por cuenta (sin logos), con su saldo, debajo de las tres casillas
+  const accounts = useQuery(() => api.accounts(), []);
+  const cuentas = (accounts.data?.items ?? []).filter((a) => a.type !== "credito" && !a.linked_to).slice(0, 6);
   return (
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
         <Link href="/cuentas" className="tile"><small>💵 Disponible</small><b className="tnum"><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
         <Link href="/metas" className="tile"><small>💎 Ahorrado</small><b className="tnum"><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>en metas</small></Link>
-        <Link href="/cuentas" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>disponible + ahorrado</small></Link>
+        <Link href="/patrimonio" className="tile"><small>💰 Total</small><b className="tnum"><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
       </div>
+      {cuentas.length > 0 && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+          {cuentas.map((a) => <Link key={a.id} href="/cuentas" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={22} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
+        </div>
+      )}
+      <small className="muted" style={{ display: "block", marginTop: 6 }}>El Total no incluye inversiones ni deudas: eso vive en <Link href="/patrimonio" className="link">Patrimonio ›</Link></small>
     </div>
   );
 }
@@ -198,10 +280,10 @@ function CompromisosCard({ h }: { h: Home }) {
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
         <span className="lbl">Compromisos pendientes · {h.month.label}</span>
-        <Link href="/mas#compromisos" className="link">ver todos ›</Link>
+        <Link href="/calendario" className="link">ver todos ›</Link>
       </div>
       {h.commitments.length === 0 ? (
-        <Empty emoji="🧾" title="Sin compromisos este mes" example="Ej.: Alquiler S/. 1,400 el 21. Agrégalos en Más › Compromisos y se descuentan de tu Libre." action={<Link href="/mas#compromisos" className="btn sm ghost">Agregar compromiso</Link>} />
+        <Empty emoji="🧾" title="Sin compromisos este mes" example="Ej.: Alquiler S/. 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre." action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
           <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{k.paid ? <small className="muted"> · pagado</small> : null}</span>

@@ -1,11 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, hoy } from "@/lib/api";
+import { apiHome, reducirImagen } from "@/lib/api.home";
 import { isoLocal } from "@/lib/demo";
 import { colorPct, fechaLarga, soles } from "@/lib/format";
 import type { Account, Budgets, Category, Tx, TxType } from "@/lib/types";
 import { Sk, chipClass, colorVar } from "./ui";
+import { BankBadge } from "./BankBadge";
+
+/** Tasas de referencia (K1.2): el usuario puede poner la que le cobró su banco; se guarda por movimiento en fx_rate. */
+const FX_REF: Record<"USD" | "EUR", number> = { USD: 3.78, EUR: 4.1 };
+type Cur = "PEN" | "USD" | "EUR";
+const CUOTAS = [0, 3, 6, 12, 24];
+
+type SR = { new (): { lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void } };
+function speechApi(): SR | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: SR; webkitSpeechRecognition?: SR };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
 
 const SUGERENCIAS: [RegExp, string][] = [
   [/caf|starbucks|juan valdez/i, "c_comida"], [/almuerzo|menu|menú|pollo|sushi|pizza|burger|cena|desayuno/i, "c_comida"],
@@ -26,7 +40,14 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
 }) {
   const [tab, setTab] = useState<TxType>(initialType);
   const [monto, setMonto] = useState("");
-  const [cur, setCur] = useState<"PEN" | "USD">("PEN");
+  const [cur, setCur] = useState<Cur>("PEN");
+  const [fx, setFx] = useState<string>(String(FX_REF.USD));
+  const [fxEdit, setFxEdit] = useState(false);
+  const [cuotas, setCuotas] = useState(0);
+  const [foto, setFoto] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
+  const [dictando, setDictando] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const hayVoz = useMemo(() => !!speechApi(), []);
   const [fecha, setFecha] = useState(isoLocal(hoy()).slice(0, 10));
   const [desc, setDesc] = useState("");
   const [catId, setCatId] = useState<string | null>(null);
@@ -56,16 +77,50 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const catEfectiva = catTouched ? catId : (sugerida?.id ?? catId);
   const catObj = catsKind.find((c) => c.id === catEfectiva);
   const cents = Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100);
-  const centsHome = cur === "USD" ? Math.round(cents * 3.78) : cents;
+  const fxNum = cur === "PEN" ? 1 : parseFloat(fx.replace(",", ".")) || FX_REF[cur];
+  const centsHome = cur === "PEN" ? cents : Math.round(cents * fxNum);
 
   const impacto = useMemo(() => {
     if (tab !== "gasto" || !budgets || !catObj) return null;
     const b = budgets.items.find((i) => i.category.id === catObj.id);
-    if (!b) return null;
+    if (!b || b.limit_cents <= 0) return null;
     const used = b.used_cents + centsHome;
     const pct = Math.round((used / b.limit_cents) * 100);
-    return { b, used, pct, color: colorPct(pct), left: b.limit_cents - used };
+    // F4: a este ritmo (gasto por día hasta hoy, con este gasto incluido) a fin de mes
+    const d = hoy();
+    const dias = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const ritmo = Math.round(((used / Math.max(1, d.getDate())) * dias / b.limit_cents) * 100);
+    return { b, used, pct, color: colorPct(pct), left: b.limit_cents - used, ritmo, dias };
   }, [budgets, catObj, centsHome, tab]);
+
+  async function subirFoto(file: File) {
+    setFoto({ busy: true, msg: null }); setErr(null);
+    try {
+      const img = await reducirImagen(file);
+      const r = await apiHome.foto({ ...img, caption: desc || null, account_id: accId });
+      setFoto({ busy: false, msg: r.mensaje });
+      if (!otro) onSaved?.(r.tx);
+    } catch (e) { setFoto({ busy: false, msg: null }); setErr(e instanceof Error ? e.message : "No se pudo subir la foto"); }
+    finally { if (fileRef.current) fileRef.current.value = ""; }
+  }
+
+  function dictar() {
+    const Api = speechApi();
+    if (!Api) return;
+    const rec = new Api();
+    rec.lang = "es-PE"; rec.interimResults = false; rec.continuous = false;
+    rec.onresult = (e) => {
+      const t = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
+      // "café doce con yape" no trae número; "café 12" sí: el último número es el monto
+      const m = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:soles|sol|s\/\.?)?\s*$/i) ?? t.match(/(\d+(?:[.,]\d{1,2})?)/);
+      if (m) { setMonto((m[1] ?? "").replace(",", ".")); setDesc(t.replace(m[0], "").replace(/\s+(con|en|por)\s*$/i, "").trim()); }
+      else setDesc(t);
+    };
+    rec.onend = () => setDictando(false);
+    rec.onerror = () => setDictando(false);
+    setDictando(true);
+    rec.start();
+  }
 
   const chipsCat = useMemo(() => {
     const top = catsKind.slice(0, masCats ? catsKind.length : 3);
@@ -90,9 +145,11 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         merchant: desc || null,
         note: nota || null,
         occurred_at: `${fecha}T${isoLocal(new Date()).slice(11, 19)}`,
-      });
+        ...(cur !== "PEN" ? { fx_rate: fxNum } : {}),
+        ...(tab === "gasto" && cuotas > 1 ? { installments_total: cuotas } : {}),
+      } as Parameters<typeof api.createTx>[0]);
       setOk(`Listo: ${desc || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? "transferencia" : "gasto")} ${soles(centsHome)} guardado.`);
-      setMonto(""); setDesc(""); setNota(""); setCatTouched(false); setCatId(null);
+      setMonto(""); setDesc(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0);
       if (!otro) onSaved?.(tx);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -116,7 +173,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
       <div style={{ textAlign: "center", padding: compact ? "6px 0 4px" : "12px 0 6px" }}>
         <label className="lbl" htmlFor="monto">Monto</label>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 8 }}>
-          <span className="kpi" style={{ fontSize: 22, color: "var(--muted)" }}>{cur === "PEN" ? "S/." : "US$"}</span>
+          <span className="kpi" style={{ fontSize: 22, color: "var(--muted)" }}>{cur === "PEN" ? "S/." : cur === "USD" ? "US$" : "€"}</span>
           <input
             id="monto" inputMode="decimal" autoComplete="off" placeholder="0" value={monto}
             onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))}
@@ -125,14 +182,26 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           />
         </div>
         <div className="chips" style={{ justifyContent: "center", marginTop: 8 }}>
-          {(["PEN", "USD"] as const).map((c) => <button key={c} aria-pressed={cur === c} onClick={() => setCur(c)}>{c === "PEN" ? "S/. PEN" : "US$ USD"}</button>)}
+          {(["PEN", "USD", "EUR"] as const).map((c) => <button key={c} aria-pressed={cur === c} onClick={() => { setCur(c); if (c !== "PEN") setFx(String(FX_REF[c])); setFxEdit(false); }}>{c === "PEN" ? "S/. PEN" : c === "USD" ? "US$ USD" : "€ EUR"}</button>)}
           <label className="chip c-line" style={{ cursor: "pointer", minHeight: 32 }}>
             📅 {fecha === isoLocal(hoy()).slice(0, 10) ? "Hoy" : fechaLarga(fecha)} ▾
             <input type="date" value={fecha} max={isoLocal(hoy()).slice(0, 10)} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha" style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
           </label>
         </div>
-        {cur === "USD" && cents > 0 && <p className="hint">≈ {soles(centsHome)} al tipo de cambio 3.78</p>}
       </div>
+
+      {cur !== "PEN" && (
+        <div className="card" style={{ marginTop: 8, borderLeft: "4px solid var(--purple)" }}>
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
+            <span>Tipo de cambio</span>
+            {fxEdit ? (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>S/. <input className="field" inputMode="decimal" aria-label="Tipo de cambio" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 80, minHeight: 32, padding: "4px 8px" }} /> <button className="btn sm ghost" onClick={() => setFxEdit(false)}>Listo</button></span>
+            ) : <b>S/. {fxNum.toFixed(2)} por {cur === "USD" ? "dólar" : "euro"} <button className="link" style={{ background: "none", border: 0, padding: 0, fontSize: 12 }} onClick={() => setFxEdit(true)}>✏️ editar</button></b>}
+          </div>
+          <small className="muted">Tasa de referencia. Si tu banco te cobró otra, tócala y pon la tuya: se guarda con este movimiento.</small>
+          {cents > 0 && <div className="row" style={{ border: 0, padding: "4px 0 0" }}><span>Se guarda como</span><b>{cur === "USD" ? "US$" : "€"} {(cents / 100).toFixed(2)} · {soles(centsHome)}</b></div>}
+        </div>
+      )}
 
       <div className="card" style={{ marginTop: 8 }}>
         <label className="lbl" htmlFor="desc">Descripción</label>
@@ -158,7 +227,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           {accounts ? (
             <div className="chips">
               {accounts.filter((a) => tab !== "ingreso" || a.type !== "credito").map((a) => (
-                <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)}>{a.emoji} {a.name}</button>
+                <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={18} /> {a.name}</button>
               ))}
             </div>
           ) : <Sk h={32} />}
@@ -170,11 +239,21 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
             {accounts ? (
               <div className="chips pur">
                 {accounts.filter((a) => a.id !== accId).map((a) => (
-                  <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)}>{a.emoji} {a.name}{a.purpose === "guardar" ? " · ahorro" : ""}</button>
+                  <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={18} /> {a.name}{a.purpose === "guardar" ? " · ahorro" : ""}</button>
                 ))}
               </div>
             ) : <Sk h={32} />}
             <p className="hint">Entre cuentas tuyas no cambia tu Total: solo cambia de bolsillo. Si va a una cuenta de ahorro, cuenta como Ahorrado.</p>
+          </div>
+        )}
+
+        {tab === "gasto" && (
+          <div style={{ marginTop: 12 }}>
+            <div className="lbl" style={{ marginBottom: 6 }}>En cuotas</div>
+            <div className="chips">
+              {CUOTAS.map((n) => <button key={n} aria-pressed={cuotas === n} onClick={() => setCuotas(n)}>{n === 0 ? "Sin cuotas" : `${n} cuotas`}</button>)}
+            </div>
+            {cuotas > 1 && <p className="hint">El monto de arriba es el de <b>cada cuota</b>: se registra la cuota 1 de {cuotas} y las siguientes las anotas cuando te las cobren.</p>}
           </div>
         )}
 
@@ -195,10 +274,18 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
             <b>{impacto.pct} %</b>
           </div>
           <div className="bar"><i style={{ width: `${Math.min(100, impacto.pct)}%`, background: colorVar(impacto.color) }} /></div>
-          <p className="hint">Con este gasto incluido. Lo que ya llevabas: {soles(impacto.b.used_cents)}.</p>
+          <p className="hint">Con este gasto incluido. Lo que ya llevabas: {soles(impacto.b.used_cents)}.{impacto.ritmo > impacto.pct ? <> A este ritmo {impacto.b.category.name} llega a <b style={{ color: impacto.ritmo >= 100 ? "var(--bad)" : impacto.ritmo >= 90 ? "var(--warn-t)" : "inherit" }}>{impacto.ritmo} %</b> a fin de mes{impacto.ritmo >= 100 ? ", ojo." : "."}</> : null}</p>
         </div>
       )}
 
+      {tab === "gasto" && (
+        <div style={{ display: "grid", gridTemplateColumns: hayVoz ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
+          <button className="btn ghost" onClick={() => fileRef.current?.click()} disabled={foto.busy}>{foto.busy ? "Leyendo la foto…" : "📷 Foto del recibo"}</button>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} aria-label="Foto del recibo" onChange={(e) => { const f = e.target.files?.[0]; if (f) void subirFoto(f); }} />
+          {hayVoz && <button className="btn ghost" onClick={dictar} disabled={dictando} aria-pressed={dictando}>{dictando ? "🎙️ Escuchando…" : "🎙️ Dictar"}</button>}
+        </div>
+      )}
+      {foto.msg && <p role="status" style={{ color: "var(--teal-d)", fontSize: 13, margin: "8px 0 0" }}>{foto.msg}</p>}
       {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
       {ok && <p role="status" style={{ color: "var(--ok)", fontSize: 13, margin: "10px 0 0" }}>{ok}</p>}
 
@@ -208,7 +295,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         <input type="checkbox" checked={otro} onChange={(e) => setOtro(e.target.checked)} style={{ width: 20, height: 20, accentColor: "var(--teal)" }} />
       </label>
       {!compact && (
-        <p className="hint" style={{ marginTop: 10 }}>Más rápido por WhatsApp: escríbele a LucaBot "café 12 con yape" o mándale la foto del voucher y aparece aquí.</p>
+        <p className="hint" style={{ marginTop: 10 }}>La foto del recibo se lee con el mismo lector de WhatsApp: si no se entiende, queda Por confirmar para completarla. También puedes escribirle a LucaBot "café 12 con yape".</p>
       )}
     </div>
   );

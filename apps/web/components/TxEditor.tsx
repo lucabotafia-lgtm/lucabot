@@ -13,6 +13,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   tx: Tx | null; onClose: () => void; onSaved: (t: Tx) => void; onDeleted: (id: string) => void;
 }) {
   const [monto, setMonto] = useState("");
+  const [fx, setFx] = useState("");
   const [catId, setCatId] = useState<string | null>(null);
   const [accId, setAccId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
@@ -29,6 +30,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   useEffect(() => {
     if (!tx) return;
     setMonto(String(tx.amount_cents / 100));
+    setFx(tx.currency && tx.currency !== "PEN" && tx.amount_cents ? String(Math.round((tx.amount_home_cents / tx.amount_cents) * 10000) / 10000) : "");
     setCatId(tx.category?.id ?? null);
     setAccId(tx.account?.id ?? null);
     // el API devuelve occurred_at en UTC (Z): fecha y hora se editan en la hora local del navegador
@@ -62,10 +64,13 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     try {
       const cents = Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100);
       if (!cents) throw new Error("El monto no puede ser 0.");
+      const enMoneda = tx.currency && tx.currency !== "PEN";
+      const fxNum = enMoneda ? parseFloat(fx.replace(",", ".")) : NaN;
+      if (enMoneda && !(fxNum > 0)) throw new Error("Pon el tipo de cambio (mayor a 0).");
       const t = await api.patchTx(tx.id, {
         amount_cents: cents, category_id: catId, account_id: accId, merchant: desc || null, note: nota || null,
-        occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...extra,
-      });
+        occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...(enMoneda ? { currency: tx.currency, fx_rate: fxNum } : {}), ...extra,
+      } as Parameters<typeof api.patchTx>[1]);
       onSaved(t);
     } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo guardar"); }
     finally { setBusy(false); }
@@ -91,12 +96,22 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div style={{ textAlign: "center", padding: "4px 0 10px" }}>
         <label className="lbl" htmlFor="e-monto">Monto</label>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 8 }}>
-          <span className="kpi" style={{ fontSize: 20, color: "var(--muted)" }}>S/.</span>
+          <span className="kpi" style={{ fontSize: 20, color: "var(--muted)" }}>{tx.currency === "USD" ? "US$" : tx.currency === "EUR" ? "€" : "S/."}</span>
           <input id="e-monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))} className="kpi"
             style={{ fontSize: 38, width: Math.max(2, monto.length + 1) + "ch", maxWidth: 200, border: 0, borderBottom: "3px solid var(--teal)", background: "transparent", textAlign: "center", padding: 0, outline: "none" }} />
         </div>
         <small className="muted">{tx.type === "gasto" ? "Gasto" : tx.type === "ingreso" ? "Ingreso" : "Transferencia"} · {tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? "📥 importado" : "💬 WhatsApp"}</small>
       </div>
+
+      {tx.currency && tx.currency !== "PEN" && (
+        <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: "4px solid var(--purple)" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}>
+            <label htmlFor="e-fx">Tipo de cambio <small className="muted">(S/. por {tx.currency === "USD" ? "dólar" : tx.currency})</small></label>
+            <input id="e-fx" className="field" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 90, minHeight: 32, padding: "4px 8px" }} />
+          </div>
+          <small className="muted">Se guarda como {soles(Math.round((parseFloat(monto.replace(",", ".")) || 0) * 100 * (parseFloat(fx.replace(",", ".")) || 0)))}. Si tu banco cobró otra tasa, ponla aquí.</small>
+        </div>
+      )}
 
       <label className="lbl" htmlFor="e-desc">Descripción</label>
       <input id="e-desc" className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
