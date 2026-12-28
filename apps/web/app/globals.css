@@ -367,3 +367,9 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 13px; }
 :root[data-letra="grande"] body { zoom: 1.12; }
 :root[data-letra="grande"] .sheet, :root[data-letra="grande"] .toast { zoom: 1.12; }
 .nt-plan ul, .nt-planes ul { list-style: disc; }
+
+/* === calendario === */
+.mt-heat.cal-heat52 { grid-template-columns: repeat(52, 1fr); gap: 2px; }
+.mt-heat i.r1 { background: color-mix(in srgb, var(--purple) 35%, var(--line)); } .mt-heat i.r2 { background: color-mix(in srgb, var(--purple) 65%, var(--line)); } .mt-heat i.r3 { background: var(--purple); }
+.cal-svg text { font: 10px var(--body); fill: var(--muted); }
+.cal-opt-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
