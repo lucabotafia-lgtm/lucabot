@@ -40,6 +40,7 @@ function Configuracion() {
           <span>{i} {n}</span><span className="muted" style={{ fontSize: 12 }}>{resumen(k, data)} ›</span>
         </div>
       ))}
+      <Link href="/configuracion/asistente" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>🤖 Asistente</span><span className="muted" style={{ fontSize: 12 }}>qué hace solo ›</span></Link>{/* módulo asistente (R7.8) */}
     </div>
   );
   const cabecera = (
