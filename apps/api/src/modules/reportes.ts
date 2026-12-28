@@ -4,8 +4,10 @@ import {
   resumenReportes, reporteHormiga, exportarCsv, repRange, patrimonio, createNetWorthItem, updateNetWorthItem, deleteNetWorthItem, emojiPorTipo,
   listAdvisorMessages, addAdvisorMessage, contextoAsesor, asesorSystemPrompt, generarSugerencias, setSuggestionStatus, listSuggestions,
   simularCompra, simulacionTexto, contextoSimulacion, createDecision, listDecisions, setDecisionStatus, findDecision, ENFRIAMIENTO_HORAS,
-  vistaDiagnostico, guardarDiagnostico, todayYmd, type Simulation
+  vistaDiagnostico, guardarDiagnostico, todayYmd, type Simulation,
+  reporteAnual, listTx, periodRange, dayLabel, timeLabel, monthLabel, listAccounts, type Tx, type TxFilter
 } from '@lucabot/core';
+import { pdfTransacciones, pdfResumenMensual, type PdfTxRow } from '../services/pdf.js';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 
@@ -70,6 +72,57 @@ export async function register(app: FastifyInstance): Promise<void> {
       const u = currentUser(req);
       const q = parse(z.object({ period: z.enum(['hoy', '7dias', 'mes', 'anio']).default('7dias'), ref: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), account: uuid.optional() }), req.query);
       return reporteHormiga(app.db, u, q.period, new Date(), q.account ?? null, q.ref);
+    });
+    r.get('/api/reportes/anual', async (req) => {
+      const u = currentUser(req); const q = parse(z.object({ year: z.string().regex(/^\d{4}$/).optional() }), req.query);
+      return reporteAnual(app.db, u, q.year ?? todayYmd(new Date(), u.timezone).slice(0, 4), new Date());
+    });
+    // R7.10 · PDF del resumen mensual (mismo contenido que las pestañas de Reportes para ese mes)
+    r.get('/api/reportes/pdf', async (req, reply) => {
+      const u = currentUser(req);
+      const q = parse(z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/).optional(), account: uuid.optional() }), req.query);
+      const mes = q.mes ?? todayYmd(new Date(), u.timezone).slice(0, 7);
+      const [res, horm] = await Promise.all([resumenReportes(app.db, u, 'mes', mes, new Date(), q.account ?? null), reporteHormiga(app.db, u, 'mes', new Date(), q.account ?? null, `${mes}-01`)]);
+      const buf = await pdfResumenMensual(u.name, res, horm);
+      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Disposition', `attachment; filename="lucabot_reporte_${mes}.pdf"`);
+      return reply.send(buf);
+    });
+    // R7.10 · PDF del listado de Transacciones con los mismos filtros de la lista (periodo, from/to, tipo, medio, categoría, búsqueda)
+    const txPdfQ = z.object({
+      period: z.enum(['hoy', '7dias', 'mes', 'anio', 'custom', 'todo']).optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      type: z.enum(['todo', 'gasto', 'ingreso', 'transferencia']).optional(), account: uuid.optional(), category: uuid.optional(), q: z.string().max(100).optional(),
+      status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional()
+    });
+    r.get('/api/transacciones.pdf', async (req, reply) => {
+      const u = currentUser(req);
+      const q = parse(txPdfQ, req.query);
+      const MAX = 1500;
+      const f: TxFilter = { ...q, period: q.period ?? 'mes', limit: 500 };
+      const items: Tx[] = []; let count = 0; let cursor: string | undefined;
+      do {
+        const page = await listTx(app.db, u.id, u.timezone, { ...f, cursor });
+        count = page.count; items.push(...page.items); cursor = page.next_cursor;
+      } while (cursor && items.length < MAX);
+      const rows: PdfTxRow[] = items.slice(0, MAX).map((t) => {
+        const d = new Date(t.occurred_at);
+        const medio = t.type === 'transferencia' ? `${t.account?.name ?? '—'} → ${t.to_account?.name ?? '—'}` : t.account?.name ?? '—';
+        const cat = t.category ? (t.category.parent_name ? `${t.category.parent_name} › ${t.category.name}` : t.category.name) : (t.status === 'por_clasificar' ? 'Por clasificar' : '—');
+        return { fecha: dayLabel(todayYmd(d, u.timezone)), hora: timeLabel(d, u.timezone), tipo: t.type, descripcion: [t.merchant ?? t.category?.name ?? 'Movimiento', t.note].filter(Boolean).join(' · '), categoria: cat, medio, monto_cents: t.amount_home_cents, estado: t.status };
+      });
+      const sum = (tp: Tx['type']) => items.filter((t) => t.type === tp).reduce((s, t) => s + t.amount_home_cents, 0);
+      const { from, to } = periodRange({ ...f, now: new Date() }, u.timezone);
+      const per = f.period === 'custom' || f.period === 'todo' ? (from && to ? `${dayLabel(todayYmd(from, u.timezone))} al ${dayLabel(todayYmd(new Date(to.getTime() - 1), u.timezone))}` : 'todo el historial')
+        : f.period === 'hoy' ? `hoy, ${dayLabel(todayYmd(new Date(), u.timezone))}` : f.period === '7dias' ? 'últimos 7 días' : f.period === 'anio' ? todayYmd(new Date(), u.timezone).slice(0, 4) : monthLabel(todayYmd(new Date(), u.timezone).slice(0, 7));
+      const filtros: string[] = [];
+      if (q.type && q.type !== 'todo') filtros.push(q.type === 'gasto' ? 'solo gastos' : q.type === 'ingreso' ? 'solo ingresos' : 'solo transferencias');
+      if (q.account) { const a = (await listAccounts(app.db, u.id, true)).find((x) => x.id === q.account); if (a) filtros.push(`medio: ${a.name}`); }
+      if (q.q) filtros.push(`búsqueda: "${q.q}"`);
+      if (q.status) filtros.push(q.status === 'por_clasificar' ? 'por clasificar' : q.status === 'por_confirmar' ? 'por confirmar' : 'confirmadas');
+      const buf = await pdfTransacciones({ usuario: u.name, periodo: per, filtros, rows, count, truncado: count > rows.length, gastos_cents: sum('gasto'), ingresos_cents: sum('ingreso'), transferencias_cents: sum('transferencia') });
+      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Disposition', `attachment; filename="lucabot_transacciones_${(f.period ?? 'mes')}.pdf"`);
+      return reply.send(buf);
     });
     r.get('/api/reportes/export.csv', async (req, reply) => {
       const u = currentUser(req);

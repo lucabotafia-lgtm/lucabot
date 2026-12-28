@@ -55,6 +55,49 @@ export async function sumExpenseByAccount(db: Db, userId: string, f: RepFilter):
   return many<AccountAgg>(db, `select t.account_id, sum(t.amount_home_cents) as amount_cents, count(*)::int as count from transactions t where ${where} group by 1 order by 2 desc`, vals);
 }
 
+export interface MerchantAgg { merchant: string; amount_cents: number; count: number }
+
+/** Gasto por comercio ("Dónde se te va"): agrupa sin mayúsculas ni espacios de más, excluye salidas que no son gasto (`excludeCategoryIds`) */
+export async function sumExpenseByMerchant(db: Db, userId: string, f: RepFilter, excludeCategoryIds: string[], limit = 10): Promise<MerchantAgg[]> {
+  const vals: unknown[] = [];
+  const where = baseWhere(userId, f, 'gasto', vals);
+  vals.push(excludeCategoryIds); const ex = `$${vals.length}::uuid[]`;
+  vals.push(limit);
+  return many<MerchantAgg>(
+    db,
+    `select min(trim(t.merchant)) as merchant, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
+     from transactions t where ${where} and t.merchant is not null and trim(t.merchant) <> '' and not (coalesce(t.category_id, '00000000-0000-0000-0000-000000000000'::uuid) = any(${ex}))
+     group by lower(trim(t.merchant)) order by 2 desc limit $${vals.length}`,
+    vals
+  );
+}
+
+/** Pagos de préstamos que debo (cuotas devueltas) entre [from, to): "deuda pagada" del resumen anual */
+export async function loanPaymentsBetween(db: Db, userId: string, from: Date, to: Date): Promise<{ total_cents: number; count: number; people: string[] }> {
+  const r = await one<{ total_cents: number; count: number; people: string[] }>(
+    db,
+    `select coalesce(sum(p.amount_cents), 0) as total_cents, count(*)::int as count, coalesce(array_agg(distinct l.person), '{}') as people
+     from loan_payments p join loans l on l.id = p.loan_id where l.user_id = $1 and l.direction = 'debo' and p.paid_at >= $2 and p.paid_at < $3`,
+    [userId, from, to]
+  );
+  return r ?? { total_cents: 0, count: 0, people: [] };
+}
+
+/** Días con al menos un movimiento en [from, to] (Ymd), para la racha de registro y el mapa de 12 meses */
+export async function registeredDaysBetween(db: Db, userId: string, tz: string, from: Date, to: Date): Promise<string[]> {
+  const rows = await many<{ day: string }>(db, `select distinct to_char(occurred_at at time zone $2, 'YYYY-MM-DD') as day from transactions where user_id = $1 and occurred_at >= $3 and occurred_at < $4 order by 1`, [userId, tz, from, to]);
+  return rows.map((r) => r.day);
+}
+
+/** Racha de registro: días seguidos con algún movimiento contando hacia atrás desde `today` (o desde ayer si hoy aún no hay nada) */
+export function registroStreak(days: string[], today: string, addDay: (d: string, n: number) => string): number {
+  const set = new Set(days);
+  let d = set.has(today) ? today : addDay(today, -1);
+  let n = 0;
+  while (set.has(d)) { n++; d = addDay(d, -1); }
+  return n;
+}
+
 export interface WeekdayAgg { dow: number; amount_cents: number; count: number; days: number }
 
 /** Gasto por día de la semana (0 = domingo … 6 = sábado) con cuántos días distintos hubo gasto, para el promedio por día */
