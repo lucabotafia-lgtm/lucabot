@@ -624,7 +624,7 @@ describe('revisión v0.1.1 (bot)', () => {
     expect(b.count).toBe(0);
   });
 
-  it('las reglas aprendidas se guardan sin emojis y la meta diaria viene en soles enteros', async () => {
+  it('las reglas aprendidas se guardan sin emojis y la meta diaria viene al céntimo', async () => {
     const r = await say(app, BRANDON, { text: '🍣 Sushi Bar 55 con yape' });
     const cat = r.options.find((o) => o.title === 'Cambiar categoría')!;
     const list = await say(app, BRANDON, { button_id: cat.id, button_title: cat.title });
@@ -636,7 +636,7 @@ describe('revisión v0.1.1 (bot)', () => {
     const dia = await say(app, BRANDON, { text: '/dia' });
     const goal = dia.text.match(/de S\/\. ([\d,]+)(\.\d+)? \(/);
     expect(goal).toBeTruthy();
-    expect(goal![2]).toBe('.00');
+    expect(goal![2]).toMatch(/^\.\d\d$/);
   });
 
   it('"recarga 20 claro" va a Servicios › Recargas y cuenta como variable en Hoy', async () => {

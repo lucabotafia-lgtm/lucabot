@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.17.1 · 28 dic 2026* · Cuánto puedes gastar al día, exacto',
+  '· El monto "al día" y la meta diaria ahora salen al céntimo: S/. 2,380.50 entre 3 días es S/. 793.50.',
+  '· Si la división no termina, bajo al céntimo para que nunca te pases.',
+  '',
   '*v0.17.0 · 28 dic 2026* · Todos los montos con 2 decimales',
   '· S/. 10 ahora sale S/. 10.00 en toda la web, el chat y los PDF, para que los números cuadren uno debajo del otro.',
   '· El PDF ya no quita los céntimos.',

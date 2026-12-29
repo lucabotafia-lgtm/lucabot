@@ -89,7 +89,7 @@ const vacioFull = (b: Budgets): BudgetsFull => ({
   history: { months: [], rows: [], months_with_data: 0 }, exceptions: [], exception_proposals: [], without_budget: [], day: 15, days_in_month: 30,
 });
 
-const enteros = (c: number) => Math.floor(c / 100) * 100;
+const enteros = (c: number) => Math.floor(c);
 const ymd = (x: Date) => isoLocal(x).slice(0, 10);
 
 export const apiHome = {

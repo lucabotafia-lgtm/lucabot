@@ -64,7 +64,7 @@ describe('/api/home', () => {
     expect(['manana', 'tarde', 'noche']).toContain(h.greeting.period);
     expect(h.month.days_left).toBe(h.month.days_in_month - h.month.day + 1);
     expect(typeof h.month.libre_cents).toBe('number');
-    expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left / 100) * 100);
+    expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left));
     expect(h.month.curve.length).toBe(h.month.day);
     expect(h.month.curve[h.month.curve.length - 1].libre_cents).toBe(h.month.libre_cents);
     expect(h.month.curve_forecast[0].day).toBe(h.month.day);
@@ -303,13 +303,12 @@ describe('revisión v0.1.1 (API)', () => {
     const p = await app.inject({ method: 'PATCH', url: '/api/transactions/' + (await app.inject({ method: 'GET', url: '/api/transactions?limit=1', headers: auth(sB) })).json().items[0].id, headers: auth(sB), payload: { to_account_id: ahorroA.id } });
     expect(p.statusCode).toBe(400);
   });
-  it('/api/home: libre_used_color, income_total_cents, compromisos pendientes primero y montos redondeados a soles', async () => {
+  it('/api/home: libre_used_color, income_total_cents, compromisos pendientes primero y montos al céntimo', async () => {
     const h = (await app.inject({ method: 'GET', url: '/api/home', headers: H })).json();
     expect(['verde', 'amarillo', 'rojo']).toContain(h.month.libre_used_color);
     expect(typeof h.month.income_total_cents).toBe('number');
-    expect(h.month.libre_per_day_cents % 100).toBe(0);
-    expect(h.today.goal_cents % 100).toBe(0);
-    expect(Math.abs(h.today.left_cents % 100)).toBe(0);
+    expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left));
+    expect(Number.isInteger(h.today.goal_cents)).toBe(true);
     const paidIdx = h.commitments.findIndex((c: { paid: boolean }) => c.paid);
     const pendingAfterPaid = paidIdx >= 0 && h.commitments.slice(paidIdx).some((c: { paid: boolean }) => !c.paid);
     expect(pendingAfterPaid).toBe(false);

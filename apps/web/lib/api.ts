@@ -60,7 +60,7 @@ const d = async <T,>(v: T, ms = 220): Promise<T> => { await wait(ms); return v; 
 const ymd = (x: Date) => isoLocal(x).slice(0, 10);
 
 /** Soles enteros: redondea hacia abajo a múltiplos de 100 céntimos (metas y "al día" se muestran sin céntimos). */
-const enteros = (c: number) => Math.floor(c / 100) * 100;
+const enteros = (c: number) => Math.floor(c);
 
 /** Pendientes primero (por fecha), pagados después, aunque el API los mande en otro orden. */
 export function ordenarCompromisos<T extends { paid: boolean; due_date: string }>(xs: T[]): T[] {
@@ -71,8 +71,8 @@ export function ordenarCompromisos<T extends { paid: boolean; due_date: string }
 function normalizarHome(h: Home): Home {
   return {
     ...h,
-    month: { ...h.month, libre_per_day_cents: enteros(h.month.libre_per_day_cents) },
-    today: { ...h.today, goal_cents: enteros(h.today.goal_cents), left_cents: Math.trunc(h.today.left_cents / 100) * 100 },
+    month: { ...h.month, libre_per_day_cents: h.month.libre_per_day_cents },
+    today: { ...h.today, goal_cents: h.today.goal_cents, left_cents: h.today.left_cents },
     commitments: ordenarCompromisos(h.commitments),
   };
 }

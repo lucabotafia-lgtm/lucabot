@@ -190,8 +190,8 @@ describe('revisión v0.1.1', () => {
     const t2 = await createTx(db, uid, { type: 'transferencia', amount_cents: 15000, account_id: bcp, to_account_id: ahorro });
     s = await monthSummary(db, user, new Date());
     expect(s.goals_pending_cents).toBe(0);
-    expect(Math.abs(s.libre_per_day_cents % 100)).toBe(0);
-    expect(Math.abs(s.today.goal_cents % 100)).toBe(0);
+    expect(s.libre_per_day_cents).toBe(Math.floor(s.libre_cents / s.info.days_left));
+    expect(Number.isInteger(s.today.goal_cents)).toBe(true);
     expect(await deleteTx(db, uid, t1.id)).toBe(true); expect(await deleteTx(db, uid, t2.id)).toBe(true);
     await db.query('delete from goals where id = $1', [goal.id]);
   });

@@ -243,7 +243,7 @@ export function demoHome(): Home {
       label: "abril",
       day: 15, days_in_month: 30, days_left: dl,
       libre_cents: libre,
-      libre_per_day_cents: Math.ceil(libre / dl / 100) * 100,
+      libre_per_day_cents: Math.floor(libre / dl),
       libre_month_start_cents: 154400,
       libre_used_pct: 42,
       income_cents: income, expense_cents: expense,

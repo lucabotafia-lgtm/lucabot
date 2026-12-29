@@ -446,7 +446,7 @@ export async function onExpenseRegistered(db: Db, user: UserRow, tx: TxRow | Tx,
       const crossed = pctAfter >= 100 && pctBefore < 100 ? 100 : pctAfter >= r && pctBefore < r ? r : pctAfter >= y && pctBefore < y ? y : null;
       if (crossed) {
         const left = limit - after;
-        const perDay = s.info.days_left > 0 ? Math.floor(left / s.info.days_left / 100) * 100 : 0;
+        const perDay = s.info.days_left > 0 ? Math.floor(left / s.info.days_left) : 0;
         const c = color(pctAfter, user.income_variable);
         const title = crossed === 100 ? `${root.name} superó el tope del mes (${pctAfter} %)` : `${root.name} al ${pctAfter} %`;
         const text = crossed === 100

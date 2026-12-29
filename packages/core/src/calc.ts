@@ -18,9 +18,9 @@ export function colorEmoji(c: Color): string {
   return c === 'verde' ? '🟢' : c === 'amarillo' ? '🟡' : '🔴';
 }
 
-/** Redondea hacia abajo a soles enteros (múltiplo de 100 centavos); lo que ve el usuario nunca lleva céntimos en metas y "por día" */
-export function floorSoles(cents: number): number {
-  return Math.floor(cents / 100) * 100;
+/** Al céntimo y siempre hacia abajo: 2,380.50 ÷ 7 = 340.07. Si se gasta eso cada día, sobra algún céntimo y nunca falta. */
+export function floorCents(cents: number): number {
+  return Math.floor(cents + 1e-6);
 }
 
 // ---------- Libre para gastar ----------
@@ -33,7 +33,7 @@ export interface LibreResult {
 /** Libre = Disponible − compromisos pendientes del mes − aportes a metas pendientes. Por día = Libre ÷ días que faltan (incluye hoy). */
 export function libreParaGastar(disponibleCents: number, compromisosPendientesCents: number, aportesMetasPendientesCents: number, daysLeft: number): LibreResult {
   const libre_cents = disponibleCents - compromisosPendientesCents - aportesMetasPendientesCents;
-  const per_day_cents = daysLeft > 0 ? floorSoles(libre_cents / daysLeft) : libre_cents;
+  const per_day_cents = daysLeft > 0 ? floorCents(libre_cents / daysLeft) : libre_cents;
   return { libre_cents, per_day_cents };
 }
 
@@ -53,7 +53,7 @@ export interface HoyResult {
 export function metaDiaria(presupuestoVariableCents: number, gastadoVariableHastaAyerCents: number, daysLeft: number): number {
   if (daysLeft <= 0) return 0;
   const resto = presupuestoVariableCents - gastadoVariableHastaAyerCents;
-  return Math.max(0, floorSoles(resto / daysLeft));
+  return Math.max(0, floorCents(resto / daysLeft));
 }
 
 export function hoy(presupuestoVariableCents: number, gastadoVariableHastaAyerCents: number, gastadoVariableHoyCents: number, daysLeft: number, incomeVariable = false): HoyResult {
@@ -61,7 +61,7 @@ export function hoy(presupuestoVariableCents: number, gastadoVariableHastaAyerCe
   const spent_cents = gastadoVariableHoyCents;
   const exact = goal_cents > 0 ? (spent_cents / goal_cents) * 100 : spent_cents > 0 ? 100 : 0;
   // el color sale del porcentaje exacto (69.6 % sigue verde); lo que se muestra va redondeado y en soles enteros
-  return { goal_cents, spent_cents, left_cents: floorSoles(goal_cents - spent_cents), pct: Math.round(exact), color: color(exact, incomeVariable), has_goal: presupuestoVariableCents > 0 };
+  return { goal_cents, spent_cents, left_cents: floorCents(goal_cents - spent_cents), pct: Math.round(exact), color: color(exact, incomeVariable), has_goal: presupuestoVariableCents > 0 };
 }
 
 // ---------- curva del Libre ----------
