@@ -53,7 +53,7 @@ function Resumen({ p }: { p: Patrimonio }) {
         <span><span className="lbl">Patrimonio neto · {p.month_label}</span><div className="kpi" style={{ fontSize: 30, color: p.net_cents >= 0 ? "var(--fg)" : "var(--bad)" }}>{soles(p.net_cents)}</div></span>
         {d !== null && <span className={`chip ${d >= 0 ? "c-ok" : "c-bad"}`}>{d >= 0 ? "+" : "−"}{soles(Math.abs(d))} vs mes anterior</span>}
       </div>
-      <div className="rp-grid3" style={{ marginTop: 8 }}>
+      <div className="rp-grid3" style={{ marginTop: 8, gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))" }}>
         <div className="tile"><small>Activos</small><b style={{ color: "var(--teal-d)" }}>{soles(p.assets_cents)}</b></div>
         <div className="tile"><small>Pasivos</small><b style={{ color: "var(--bad)" }}>{soles(p.liabilities_cents)}</b></div>
         <div className="tile"><small>Tendencia</small><b>{p.monthly_trend_cents >= 0 ? "+" : "−"}{soles(Math.abs(p.monthly_trend_cents))}<small style={{ display: "inline" }}> /mes</small></b></div>
