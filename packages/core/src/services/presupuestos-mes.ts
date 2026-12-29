@@ -1,7 +1,7 @@
 // Frente home · Presupuestos como el Preview (P12 v4): repaso del mes anterior con sugerencias, grupos por naturaleza
 // (Necesidades › Obligatorios / Necesarios · Gustos › Discrecionales · Ahorro), "Cómo vienes" (F16), cierre de mes con
 // sobrante (F5) y tarjeta "Reporte listo" (R3.2). Todo sale de los mismos agregados que el resumen del mes.
-import { isSavingDest } from '../db/transactions.js';
+import { savingDelta } from '../db/transactions.js';
 import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
 import { categoryIndex, type CategoryIndex } from '../db/categories.js';
@@ -35,10 +35,8 @@ export async function monthAggregates(db: Db, user: UserRow, months: string[], i
     const m = out.get(monthOf(a.day));
     if (!m) continue;
     if (a.type === 'ingreso') { if (!ix.isNonIncome(a.category_id)) m.income_cents += a.amount_cents; continue; }
-    if (a.type === 'transferencia') {
-      if (isSavingDest(accounts, a.to_account_id)) m.saving_cents += a.amount_cents;
-      continue;
-    }
+    m.saving_cents += savingDelta(accounts, a);
+    if (a.type === 'transferencia') continue;
     if (ix.isNonExpense(a.category_id)) continue;
     m.expense_cents += a.amount_cents;
     const root = ix.root(a.category_id)?.id ?? 'sin';

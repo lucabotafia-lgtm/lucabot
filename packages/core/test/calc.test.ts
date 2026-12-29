@@ -109,7 +109,7 @@ describe('estado del mes', () => {
     const s = monthStatus({ ...base, spentCents: 85000 }); // esperado 100000
     expect(s.color).toBe('verde');
     expect(s.title).toBe('Vas ganando el mes');
-    expect(s.detail).toBe('150.00 bajo presupuesto · a este ritmo ahorras 950.00'); // forecast 255000 → 350000-255000
+    expect(s.detail).toBe('150.00 bajo presupuesto · a este ritmo te sobran 950.00'); // forecast 255000 → 350000-255000
   });
   it('amarillo hasta 15 % sobre el prorrateo', () => {
     expect(monthStatus({ ...base, spentCents: 112000 }).title).toBe('Baja el ritmo');
@@ -120,9 +120,9 @@ describe('estado del mes', () => {
     expect(s.title).toBe('Frena');
     expect(s.detail).toContain('300.00 sobre presupuesto');
   });
-  it('sin ingreso usa el tope como referencia del ahorro', () => {
+  it('sin ingresos registrados no dice cuánto sobra, solo lo gastado', () => {
     const s = monthStatus({ ...base, incomeCents: 0, spentCents: 100000 });
-    expect(s.detail).toBe('0.00 bajo presupuesto · a este ritmo ahorras 0.00');
+    expect(s.detail).toBe('0.00 bajo presupuesto · llevas 1,000.00 gastados');
   });
 });
 

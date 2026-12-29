@@ -43,11 +43,12 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
   const [ref, w] = useWidth();
   const top = Math.max(1, ...curve.map((c) => c.libre_cents), ...forecast.map((c) => c.libre_cents));
   const X = (d: number) => Math.round((d / days) * (w - 44)) + 40;
-  const Y = (v: number) => Math.round(h - 8 - (Math.max(0, v) / top) * (h - 20));
+  const Y = (v: number) => Math.round(h - 8 - (Math.max(0, v) / top) * (h - 32)); // arriba queda sitio para la etiqueta "hoy"
   const path = (pts: { day: number; libre_cents: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${X(p.day)},${Y(p.libre_cents)}`).join(" ");
   const drawn = useDrawn();
   const len = 900;
   const todayPt = curve[curve.length - 1];
+  const alFinal = !!todayPt && X(todayPt.day) > w * 0.5;
   return (
     <div ref={ref}>
       <svg viewBox={`0 0 ${w} ${h}`} style={{ display: "block", width: "100%", height: "auto" }} role="img" aria-label={`Libre que te queda: hoy ${soles(libre)}`}>
@@ -63,7 +64,8 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
           return p ? <circle key={d} cx={X(d)} cy={Y(p.libre_cents)} r="3.5" fill="var(--bad)" /> : null;
         })}
         {todayPt && <circle cx={X(todayPt.day)} cy={Y(todayPt.libre_cents)} r="4.5" fill="var(--teal)" stroke="var(--panel)" strokeWidth="2" />}
-        {todayPt && <text x={X(todayPt.day) > w * 0.6 ? w - 2 : X(todayPt.day) + 6} textAnchor={X(todayPt.day) > w * 0.6 ? "end" : "start"} y={Math.max(12, Y(todayPt.libre_cents) - 9)} fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(Math.round(libre))}</text>}
+        {/* la etiqueta va a un lado de la línea del día: a la izquierda y debajo de la curva, o a la derecha y encima a inicios de mes */}
+        {todayPt && <text x={alFinal ? X(todayPt.day) - 9 : X(todayPt.day) + 9} textAnchor={alFinal ? "end" : "start"} y={alFinal && Y(todayPt.libre_cents) + 20 < h - 14 ? Y(todayPt.libre_cents) + 20 : Math.max(12, Y(todayPt.libre_cents) - 9)} stroke="var(--panel)" strokeWidth="4" paintOrder="stroke" fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(Math.round(libre))}</text>}
         <text x={X(0)} y={h} fontSize="11" fill="var(--muted)">1</text>
         <text x={X(days)} y={h} textAnchor="end" fontSize="11" fill="var(--muted)">{days}</text>
       </svg>

@@ -142,7 +142,7 @@ export async function hormigaAggs(db: Db, userId: string, tz: string, f: RepFilt
 
 export interface MonthTotals { month: string; income_cents: number; expense_cents: number; saving_cents: number }
 
-/** Ingreso, gasto y transferencias a cuentas "para guardar" por mes (para 50/30/20 por mes y forecast del patrimonio). `nonIncomeIds` = categorías que entran pero no son ingreso. */
+/** Ingreso, gasto y ahorro (lo que entró a sus cuentas "para guardar" menos lo que salió) por mes (para 50/30/20 por mes y forecast del patrimonio). `nonIncomeIds` = categorías que entran pero no son ingreso. */
 export async function monthTotals(db: Db, userId: string, tz: string, f: RepFilter, nonIncomeIds: string[]): Promise<MonthTotals[]> {
   const vals: unknown[] = [];
   const where = baseWhere(userId, f, null, vals);
@@ -153,7 +153,10 @@ export async function monthTotals(db: Db, userId: string, tz: string, f: RepFilt
     `select to_char(t.occurred_at at time zone ${tzp}, 'YYYY-MM') as month,
             coalesce(sum(case when t.type = 'ingreso' and not (t.category_id = any(${non})) then t.amount_home_cents end), 0) as income_cents,
             coalesce(sum(case when t.type = 'gasto' then t.amount_home_cents end), 0) as expense_cents,
-            coalesce(sum(case when t.type = 'transferencia' and coalesce(a.kind, 'gastar') <> 'guardar' and (b.kind = 'guardar' or (t.to_account_id is null and exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'aporte'))) then t.amount_home_cents end), 0) as saving_cents
+            coalesce(sum(case when t.type = 'transferencia' then t.amount_home_cents * (
+                (case when b.kind = 'guardar' or (t.to_account_id is null and exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'aporte')) then 1 else 0 end)
+              - (case when a.kind = 'guardar' or exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') then 1 else 0 end))
+              when t.type = 'gasto' and a.kind = 'guardar' then -t.amount_home_cents end), 0)::bigint as saving_cents
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id
      where ${where} group by 1 order by 1`,
     vals

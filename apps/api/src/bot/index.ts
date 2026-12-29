@@ -2,7 +2,7 @@
 import {
   type Db, type UserRow, type Account, type CategoryIndex, type Rule, type TxRow, type TxStatus, type Tx,
   resolveCard, saveCardLabel, expandLast4, findUserByPhone, findUserByWaUserId, logWaMessage, countWaOut, wasWaMessageProcessed, listAccounts, findAccount, categoryIndex, listRules, createRule, bumpRule,
-  createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay,
+  createTx, updateTx, deleteTx, toTx, lastWhatsappTx, findTx, findDuplicates, dedupeHash, listTx, listConfirmedRows, aggregateByDay, savingDelta,
   createPendingAction, getPendingAction, latestPendingAction, deletePendingAction, createLoginToken, monthSummary, type MonthSummary,
   todayYmd, parseDateHint, atTime, dayStart, dayEnd, addDays, timeLabel, formatMoney, color, colorEmoji, parseAmount, matchAccount, principalAccount, toCents, classifyAgg,
   findUserById, entrada, salida, runHome,
@@ -410,7 +410,7 @@ export class Bot {
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
     const fx_rate = currency === 'USD' ? usdRate(ctx.user, this.d.env) : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
-    let account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    let account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? (/ahorr/.test(norm(item.account_hint ?? '')) ? ctx.accounts.find((a) => a.kind === 'guardar' && a.is_active) : null) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
     // cuotas solo con tarjeta de crédito: si no dijo con cuál y tiene una sola, es esa; si pagó con otra cosa, va como un solo pago
     const pideCuotas = item.type === 'gasto' && (item.installments ?? 0) > 1;
     if (pideCuotas && account?.type !== 'credito' && !item.account_hint) { const cr = ctx.accounts.filter((a) => a.type === 'credito' && a.is_active); if (cr.length === 1) account = cr[0]; }
@@ -607,6 +607,8 @@ export class Bot {
     if (tx.type === 'gasto' && tx.status === 'confirmada' && p.category_id) extra.push(...this.impactLines(s, p.category_id, p.amount_cents, ctx.user.income_variable));
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
+    const ah = savingDelta(ctx.accounts, { type: tx.type, account_id: row.account_id, to_account_id: row.to_account_id, amount_cents: row.amount_home_cents });
+    if (ah !== 0 && tx.status !== 'por_confirmar') extra.push(s.saving_cents >= 0 ? `💜 Tu ahorro de ${monthLabel(s.info.month).split(' ')[0]} queda en ${F.S(s.saving_cents)}` : `💜 Este mes retiraste ${F.S(-s.saving_cents)} más de lo que guardaste`);
     if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
     // R7.2 lado chat: pago (parcial o total) a una tarjeta de crédito → saldo que queda, fecha e interés estimado
     let cardButton: Button | null = null;

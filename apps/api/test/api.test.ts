@@ -72,7 +72,7 @@ describe('/api/home', () => {
     expect(h.month.curve_forecast[0].day).toBe(h.month.day);
     expect(h.month.curve_forecast[h.month.curve_forecast.length - 1].day).toBe(h.month.days_in_month);
     expect(['verde', 'amarillo', 'rojo']).toContain(h.month.status.color);
-    expect(h.month.status.detail).toMatch(/presupuesto · a este ritmo/);
+    expect(h.month.status.detail).toMatch(/presupuesto · (a este ritmo te (sobran|faltan)|llevas) /);
     expect(h.today.week.length).toBe(7);
     expect(h.today.week.filter((w: { is_today: boolean }) => w.is_today).length).toBe(1);
     expect(h.pending).toMatchObject({ por_confirmar: 1, por_clasificar: 1, total: 2 });

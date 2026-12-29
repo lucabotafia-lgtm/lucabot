@@ -168,7 +168,7 @@ function Tipos({ r, pc }: { r: Resumen; pc: boolean }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ necesarios: true });
   const bars: Bar[] = months.map((m, i) => ({ label: mesCorto(m), value: t.expense_by_month[i] ?? 0 }));
   const hasIncome = t.income_total_cents > 0;
-  const fmtCell = (v: number) => (v ? num(v) : "—");
+  const fmtCell = (v: number) => (v ? `${v < 0 ? "−" : ""}${num(v)}` : "—"); // el ahorro puede bajar
   const Row = ({ l, sub = false }: { l: TipoLine; sub?: boolean }) => (
     <tr className={sub ? "rp-sub" : "rp-group"} onClick={() => !sub && l.children?.length && setOpen((o) => ({ ...o, [l.key]: !o[l.key] }))} style={{ cursor: !sub && l.children?.length ? "pointer" : "default" }}>
       <td style={{ whiteSpace: "nowrap", paddingLeft: sub ? 24 : 8 }}>
@@ -209,7 +209,7 @@ function Tipos({ r, pc }: { r: Resumen; pc: boolean }) {
               </tbody>
             </table>
           </div>
-          <p className="hint" style={{ padding: "0 12px" }}>Toca un tipo para abrir sus categorías. {anual ? "Roja: 15 % arriba de su promedio · verde: 15 % abajo. " : ""}{hasIncome ? "% ing. = sobre tu ingreso real. " : ""}Ahorro = transferencias a tus cuentas para guardar. Se filtra con el medio de pago.{t.sin_tipo_cents > 0 ? ` Sin naturaleza: ${soles(t.sin_tipo_cents)} (se cuentan como Necesarios; clasifícalas en Categorías).` : ""}</p>
+          <p className="hint" style={{ padding: "0 12px" }}>Toca un tipo para abrir sus categorías. {anual ? "Roja: 15 % arriba de su promedio · verde: 15 % abajo. " : ""}{hasIncome ? "% ing. = sobre tu ingreso real. " : ""}Ahorro = lo que pasaste a tus cuentas para guardar menos lo que retiraste. Se filtra con el medio de pago.{t.sin_tipo_cents > 0 ? ` Sin naturaleza: ${soles(t.sin_tipo_cents)} (se cuentan como Necesarios; clasifícalas en Categorías).` : ""}</p>
         </div>
       )}
       {g.other_lines.length > 0 && (
@@ -310,7 +310,7 @@ function TuAnio({ year, pc }: { year: string; pc: boolean }) {
           </div>
         </div>
       )}
-      <p className="hint">Ahorro = transferencias a tus cuentas para guardar. Patrimonio compara la primera y la última foto mensual del año. {a.months_with_data} {a.months_with_data === 1 ? "mes" : "meses"} con datos.</p>
+      <p className="hint">Ahorro = lo que pasaste a tus cuentas para guardar menos lo que retiraste. Patrimonio compara la primera y la última foto mensual del año. {a.months_with_data} {a.months_with_data === 1 ? "mes" : "meses"} con datos.</p>
     </div>
   );
 }
@@ -443,14 +443,14 @@ function Medios({ r }: { r: Resumen }) {
 function Regla({ r }: { r: Resumen }) {
   const g = r.regla;
   const col: Record<"necesidad" | "gusto" | "ahorro", string> = { necesidad: "var(--purple)", gusto: "var(--warn)", ahorro: "var(--teal)" };
-  const bars: Bar[] = g.parts.map((p) => ({ label: p.name, value: p.real_pct, goal: p.goal_pct, color: col[p.key] }));
+  const bars: Bar[] = g.parts.map((p) => ({ label: p.name, value: Math.max(0, p.real_pct), goal: p.goal_pct, color: col[p.key] }));
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">50 / 30 / 20 · {r.gastos.range.label}</span><small className="muted">sobre {soles(g.income_cents)}{g.months > 1 ? ` (${g.months} meses)` : ""}</small></div>
       {g.parts.map((p) => (
         <div key={p.key} style={{ margin: "4px 0 8px" }}>
           <div className="row" style={{ border: 0, padding: "0 0 2px" }}><span>{p.name} <small className="muted">meta {p.goal_pct} %</small></span><b style={{ color: p.ok ? "var(--ok)" : "var(--bad)" }}>{p.real_pct} % <small className="muted" style={{ fontWeight: 400 }}>· {soles(p.amount_cents)}</small></b></div>
-          <div className="bar" style={{ height: 10 }}><i style={{ width: `${Math.min(100, p.real_pct)}%`, background: col[p.key] }} /></div>
+          <div className="bar" style={{ height: 10 }}><i style={{ width: `${Math.max(0, Math.min(100, p.real_pct))}%`, background: col[p.key] }} /></div>
         </div>
       ))}
       <Bars bars={bars} h={130} fmt={(v) => `${v}`} unit="%" goalLabel="meta" />

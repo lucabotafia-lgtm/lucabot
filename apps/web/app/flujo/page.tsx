@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { api, hoy } from "@/lib/api";
 import { apiHome, MEDIOS, type CierreHoy, type FlowExtra as Flow, type Medio } from "@/lib/api.home";
-import { etiquetaDia, num, semaforoEmoji, soles } from "@/lib/format";
+import { conSigno, etiquetaDia, num, numSigno, semaforoEmoji, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { Bars, CAT_COLORS, DayTimeline, Donut, LibreCurve, type Bar } from "@/components/charts";
 import { CountUp, Empty, ErrorCard, HalfRing, PageTitle, PeriodBar, SkCard, chipClass, colorVar, ringVar, useIsPC, type Per } from "@/components/ui";
@@ -166,7 +166,7 @@ function Estado({ f, cmp }: { f: Flow; cmp: boolean }) {
         <div style={{ display: "flex", gap: 14, fontSize: 12 }}>
           <span><small className="muted">Entró</small><br /><b style={{ color: "var(--ok)" }}>+{soles(f.totals.income_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.income_cents)}</small></>}</span>
           <span><small className="muted">Salió</small><br /><b style={{ color: "var(--bad)" }}>−{soles(f.totals.expense_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.expense_to_date_cents)}</small></>}</span>
-          <span><small className="muted">Ahorro</small><br /><b style={{ color: "var(--purple)" }}>{soles(f.totals.saving_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.saving_cents)}</small></>}</span>
+          <span><small className="muted">Ahorro</small><br /><b style={{ color: "var(--purple)" }}>{conSigno(f.totals.saving_cents)}</b>{cmp && p && <><br /><small className="muted">antes {numSigno(p.totals.saving_cents)}</small></>}</span>
         </div>
       </div>
       {(f.totals.expense_other_cents ?? 0) > 0 && <small className="muted">Además prestaste o devolviste {soles(f.totals.expense_other_cents!)} (no cuenta como gasto).</small>}
@@ -254,7 +254,7 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
             <tbody>
               <tr><td>Entró</td>{semanas.detalle.map((d) => <td key={d.label} className="tnum" style={{ textAlign: "right", color: "var(--ok)" }}>{d.in ? num(d.in) : "—"}</td>)}</tr>
               <tr><td>Salió</td>{semanas.detalle.map((d) => <td key={d.label} className="tnum" style={{ textAlign: "right", color: "var(--bad)" }}>{d.out ? num(d.out) : "—"}</td>)}</tr>
-              <tr><td>Ahorro</td>{semanas.detalle.map((d) => <td key={d.label} className="tnum" style={{ textAlign: "right", color: "var(--purple)" }}>{d.sav ? num(d.sav) : "—"}</td>)}</tr>
+              <tr><td>Ahorro</td>{semanas.detalle.map((d) => <td key={d.label} className="tnum" style={{ textAlign: "right", color: "var(--purple)" }}>{d.sav ? numSigno(d.sav) : "—"}</td>)}</tr>
             </tbody>
           </table>
         </div>
@@ -273,13 +273,13 @@ function Principal({ f, period, cmp }: { f: Flow; period: Per; cmp: boolean }) {
 
   const bars: Bar[] = f.series.map((s) => ({ label: s.label, value: s.income_cents, value2: s.expense_cents, today: s.is_today }));
   let acumAh = 0;
-  const ahorroAcum = f.series.map((s) => (acumAh += s.saving_cents));
+  const ahorroAcum = f.series.map((s) => Math.max(0, acumAh += s.saving_cents));
   const overlay = cmp && f.prev ? { pts: f.prev.series, color: "#A0AEC0", label: `gasto ${f.prev.label}` } : { pts: ahorroAcum, color: "var(--purple)", label: "ahorro acumulado" };
   return (
     <div className="card">
-      <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Ingresos, gastos y ahorro por mes · {f.label}</span><b>ahorro {soles(f.totals.saving_cents)}</b></div>
+      <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Ingresos, gastos y ahorro por mes · {f.label}</span><b>ahorro {conSigno(f.totals.saving_cents)}</b></div>
       <Bars bars={bars} overlay={overlay} legend={[{ color: "var(--teal)", text: "Ingresos" }, { color: "var(--bad)", text: "Gastos" }]} />
-      <small className="muted">Ahorro por mes: {f.series.filter((s) => s.saving_cents > 0).map((s) => `${s.label} ${num(s.saving_cents)}`).join(" · ") || "todavía nada apartado este año"}.</small>
+      <small className="muted">Ahorro por mes: {f.series.filter((s) => s.saving_cents !== 0).map((s) => `${s.label} ${numSigno(s.saving_cents)}`).join(" · ") || "todavía nada apartado este año"}.</small>
     </div>
   );
 }
@@ -347,9 +347,9 @@ function Ahorro({ f, period }: { f: Flow; period: Per }) {
         <small className="muted">No moviste nada a ahorro en este periodo. Ej.: "pasé 200 a ahorro bcp" y se cuenta aquí.{meta > 0 ? ` Tu 20 % ${unidad} serían ${soles(meta)}.` : ""}</small>
       ) : (
         <>
-          <b style={{ color: "var(--purple)", fontSize: 15 }}>Apartaste {soles(f.totals.saving_cents)} · {pct} % del ingreso</b>
-          <div className="bar" style={{ margin: "8px 0 4px" }}><i style={{ width: `${Math.min(100, pct * 5)}%`, background: pct >= 20 ? "var(--purple)" : "var(--warn)" }} /></div>
-          <small className="muted">{pct >= 20 ? "Cumpliste el 20 %. " : meta > 0 ? `Te faltan ${soles(Math.max(0, meta - f.totals.saving_cents))} para el 20 %. ` : ""}Dinero que pasó a una cuenta "para guardar". No entra al gasto.</small>
+          <b style={{ color: "var(--purple)", fontSize: 15 }}>{f.totals.saving_cents < 0 ? "Retiraste de tu ahorro" : "Apartaste"} {soles(Math.abs(f.totals.saving_cents))}{f.totals.income_cents > 0 ? ` · ${Math.abs(pct)} % del ingreso` : ""}</b>
+          <div className="bar" style={{ margin: "8px 0 4px" }}><i style={{ width: `${Math.max(0, Math.min(100, pct * 5))}%`, background: pct >= 20 ? "var(--purple)" : "var(--warn)" }} /></div>
+          <small className="muted">{pct >= 20 ? "Cumpliste el 20 %. " : meta > 0 ? `Te faltan ${soles(Math.max(0, meta - f.totals.saving_cents))} para el 20 %. ` : ""}Lo que pasó a tus cuentas "para guardar" menos lo que retiraste.</small>
         </>
       )}
     </div>
@@ -389,7 +389,7 @@ function Regla({ f }: { f: Flow }) {
       {filas.map(([n, m, v, c, mal]) => (
         <div key={n}>
           <div className="row" style={{ border: 0, padding: "3px 0 2px", fontSize: 12 }}><span>{n} <small className="muted">meta {m} %</small></span><b style={{ color: mal ? "var(--bad)" : "var(--ok)" }}>{v} %</b></div>
-          <div className="bar" style={{ height: 6 }}><i style={{ width: `${Math.min(100, v)}%`, background: c }} /></div>
+          <div className="bar" style={{ height: 6 }}><i style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: c }} /></div>
           {n === "Necesidades" && r.necesidad_fija_pct !== undefined && <small className="muted" style={{ fontSize: 11 }}>Obligatorios {r.necesidad_fija_pct} % · Necesarios {r.necesidad_variable_pct} %</small>}
         </div>
       ))}

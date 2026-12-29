@@ -86,7 +86,7 @@ export function mesText(s: MonthSummary, extra?: { hormiga?: HormigaReport | nul
     `📊 *${capital(monthLabel(s.info.month))}* · día ${s.info.day} de ${s.info.days_in_month}`,
     `Ingresos: ${S(s.income_cents)}`,
     `Gastos: ${S(s.expense_cents)}`,
-    `Ahorro: ${S(s.income_cents - s.expense_cents)}`,
+    `Ahorro: ${S(s.saving_cents)}${s.saving_out_cents > 0 ? ` (guardaste ${S(s.saving_in_cents)}, retiraste ${S(s.saving_out_cents)})` : ''}`,
     ...(s.income_other_cents > 0 ? [`Entró además ${S(s.income_other_cents)} que no es ingreso (préstamo recuperado / deuda)`] : []),
     ...(s.expense_other_cents > 0 ? [`Además prestaste o devolviste ${S(s.expense_other_cents)} (no cuenta como gasto)`] : []),
     `Libre que te queda: *${S(s.libre_cents)}* (${S(s.libre_per_day_cents)} por día)`,
@@ -97,7 +97,7 @@ export function mesText(s: MonthSummary, extra?: { hormiga?: HormigaReport | nul
     s.budget_total_cents > 0 ? `Presupuesto usado: ${Math.round((s.expense_cents / s.budget_total_cents) * 100)} % (${S(s.expense_cents)} de ${S(s.budget_total_cents)})` : 'Aún no tienes presupuesto. Ponlo en la web (Presupuestos).',
     ...(s.expense_cents > 0 ? [`💳 Con tarjeta: ${credit} % de lo gastado`] : []),
     ...(h && h.count ? [`🐜 Hormiga: ${S(h.total_cents)} en ${h.count} gastos chicos (${h.pct_of_expense} %)`] : []),
-    ...(s.info.days_left > 0 && s.income_cents > 0 ? [`🔮 A este ritmo cierras con ${S(f.libre_end_cents)} libres y ahorras ${S(f.saving_projected_cents)}`] : []),
+    ...(s.info.days_left > 0 && s.income_cents > 0 ? [`🔮 A este ritmo cierras con ${S(f.libre_end_cents)} libres y ${f.saving_projected_cents >= 0 ? 'te sobran' : 'te faltan'} ${S(Math.abs(f.saving_projected_cents))} de tu ingreso`] : []),
     ...(top.length ? ['', 'Top 3:', ...top] : [])
   ].join('\n');
 }
@@ -173,7 +173,7 @@ export function forecastText(s: MonthSummary): string {
     `Ritmo actual: ${S(f.ritmo_per_day_cents)} por día en gasto variable (día ${s.info.day} de ${s.info.days_in_month})`,
     `Gasto proyectado: *${S(f.expense_projected_cents)}*${s.budget_total_cents > 0 ? ` de ${S(s.budget_total_cents)} de presupuesto (${Math.round((f.expense_projected_cents / s.budget_total_cents) * 100)} %)` : ''}`,
     `Libre al cierre: *${S(f.libre_end_cents)}*${f.libre_end_cents < 0 ? ' 🔴 te pasarías' : f.libre_end_cents < s.libre_per_day_cents * 3 ? ' 🟡 justo' : ' 🟢'}`,
-    s.income_cents > 0 ? `Ahorro proyectado: ${S(f.saving_projected_cents)} (${Math.round((f.saving_projected_cents / s.income_cents) * 100)} % del ingreso)` : 'Aún no registras ingresos este mes.'
+    s.income_cents > 0 ? `${f.saving_projected_cents >= 0 ? 'Te sobrarían' : 'Te faltarían'} ${S(Math.abs(f.saving_projected_cents))} de tu ingreso (${Math.round((Math.abs(f.saving_projected_cents) / s.income_cents) * 100)} %)` : 'Aún no registras ingresos este mes.'
   ];
   if (f.libre_end_cents < 0) lines.push('', `Para cerrar en cero: baja a ${S(Math.max(0, Math.round((s.libre_cents) / Math.max(1, s.info.days_left))))} por día desde hoy.`);
   return lines.join('\n');
@@ -325,3 +325,11 @@ export function capital(s: string): string {
 }
 
 export { N };
+
+/** Cómo va el ahorro del mes: "En diciembre llevas S/. 300.00 ahorrados: guardaste 500.00 y retiraste 200.00." */
+export function ahorroText(label: string, inn: number, out: number): string {
+  const neto = inn - out;
+  const detalle = out > 0 ? `: guardaste ${S(inn)} y retiraste ${S(out)}` : '';
+  if (inn === 0 && out === 0) return `${label} no moviste nada a tus ahorros.`;
+  return neto >= 0 ? `${label} ahorraste *${S(neto)}*${detalle}.` : `${label} tu ahorro bajó *${S(-neto)}*${detalle}.`;
+}

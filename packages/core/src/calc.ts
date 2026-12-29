@@ -148,22 +148,22 @@ export function streak(colors: Color[]): number {
 export interface MonthStatusInput {
   budgetTotalCents: number;   // tope total del mes
   spentCents: number;         // gastos del mes hasta hoy
-  incomeCents: number;        // ingresos del mes o, si aún no hay, el ingreso mensual aproximado del usuario (si 0, se usa el tope)
+  incomeCents: number;        // ingresos registrados en el periodo (0 = todavía ninguno: no se dice cuánto sobra)
   day: number;                // día de hoy
   daysInMonth: number;
 }
 
 /**
  * "🟢 Vas ganando el mes" / "🟡 Baja el ritmo" / "🔴 Frena" comparando el gasto real contra el tope prorrateado a hoy.
- * Detalle: "150 bajo presupuesto · a este ritmo ahorras 320" (forecast lineal al ritmo actual).
+ * Detalle: "150 bajo presupuesto · a este ritmo te sobran 320" (forecast lineal al ritmo actual).
+ * Sin ingresos registrados no se proyecta nada: solo "llevas 374.70 gastados".
  */
 export function monthStatus(i: MonthStatusInput): MonthStatus & { forecast_spent_cents: number; expected_to_date_cents: number; diff_cents: number } {
   const day = Math.max(1, i.day);
   const expected = Math.round((i.budgetTotalCents * day) / i.daysInMonth);
   const diff = expected - i.spentCents; // positivo = bajo presupuesto
   const forecast = Math.round((i.spentCents / day) * i.daysInMonth);
-  const base = i.incomeCents > 0 ? i.incomeCents : i.budgetTotalCents;
-  const saving = base - forecast;
+  const saving = i.incomeCents - forecast; // lo que le sobraría de su ingreso (no es ahorro)
   const ratio = expected > 0 ? i.spentCents / expected : i.spentCents > 0 ? 2 : 0;
   let c: Color;
   let title: string;
@@ -175,10 +175,10 @@ export function monthStatus(i: MonthStatusInput): MonthStatus & { forecast_spent
   if (i.budgetTotalCents <= 0) {
     const con = i.incomeCents > 0;
     return { color: con && saving < 0 ? 'amarillo' : 'verde', title: !con ? 'Aún sin presupuesto' : saving < 0 ? 'Vas a gastar más de lo que ganas' : 'Gastas menos de lo que ganas',
-      detail: con ? (saving >= 0 ? `a este ritmo ahorras ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`) : `llevas ${soles(i.spentCents)} gastados`, forecast_spent_cents: forecast, expected_to_date_cents: 0, diff_cents: 0 };
+      detail: con ? (saving >= 0 ? `a este ritmo te sobran ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`) : `llevas ${soles(i.spentCents)} gastados`, forecast_spent_cents: forecast, expected_to_date_cents: 0, diff_cents: 0 };
   }
   const part1 = diff >= 0 ? `${soles(diff)} bajo presupuesto` : `${soles(-diff)} sobre presupuesto`;
-  const part2 = saving >= 0 ? `a este ritmo ahorras ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`;
+  const part2 = i.incomeCents <= 0 ? `llevas ${soles(i.spentCents)} gastados` : saving >= 0 ? `a este ritmo te sobran ${soles(saving)}` : `a este ritmo te faltan ${soles(-saving)}`;
   return { color: c, title, detail: `${part1} · ${part2}`, forecast_spent_cents: forecast, expected_to_date_cents: expected, diff_cents: diff };
 }
 
@@ -191,7 +191,7 @@ export interface Rule503020 { necesidad_pct: number; gusto_pct: number; ahorro_p
  * Si no hay ingreso, se usa la suma de las tres partes como base.
  */
 export function rule503020(byNature: Record<Nature, number>, incomeCents: number): Rule503020 {
-  const base = incomeCents > 0 ? incomeCents : byNature.necesidad + byNature.gusto + byNature.ahorro;
+  const base = incomeCents > 0 ? incomeCents : byNature.necesidad + byNature.gusto + Math.max(0, byNature.ahorro);
   const p = (v: number) => (base > 0 ? Math.round((v / base) * 100) : 0);
   return { necesidad_pct: p(byNature.necesidad), gusto_pct: p(byNature.gusto), ahorro_pct: p(byNature.ahorro) };
 }

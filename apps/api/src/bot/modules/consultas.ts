@@ -2,7 +2,7 @@
 // o, peor, se anotaban como gasto ("mi saldo en yape es 350", "recuérdame pagar la luz el 5", "cambia el corte de la black al 25").
 // Va antes que los demás módulos: nada de lo que atiende crea un gasto.
 import type { BotModule, BotCtx, BotApi } from './index.js';
-import { listTx, matchAccount, updateAccount, createCategory, monthSummary, formatMoney, normalizeText, addDays, addMonths, monthOf, monthFirstDay, monthLastDay, weekMonday, dayLabel, reporteHormiga, setPrefs, updateTx, lastWhatsappTx, findTx, type Account, type TxRow } from '@lucabot/core';
+import { aggregateByDay, savingDelta, dayStart, dayEnd, listTx, matchAccount, updateAccount, createCategory, monthSummary, formatMoney, normalizeText, addDays, addMonths, monthOf, monthFirstDay, monthLastDay, weekMonday, dayLabel, reporteHormiga, setPrefs, updateTx, lastWhatsappTx, findTx, type Account, type TxRow } from '@lucabot/core';
 import { norm, stripSymbols } from '../rules-parser.js';
 import { categorize, dosCuentas } from '../categorize.js';
 import { setBalanceByText } from '../onboarding.js';
@@ -89,9 +89,11 @@ export const module: BotModule = {
     const atajo = ATAJOS.find(([re]) => re.test(t)); if (atajo) return comoSi(ctx, api, atajo[1]);
     if (/^(?:cuanto (?:he ahorrado|ahorre|llevo ahorrado)|cuanto tengo ahorrado)/.test(t)) {
       const p = periodoDe(t, today); const s = await monthSummary(db, ctx.user, api.now());
-      if (!p || p.label === 'este mes') return say(`💜 Tienes *${S(s.money.ahorrado_cents)}* en cuentas para guardar.\nEste mes entró ${S(s.income_cents)} y gastaste ${S(s.expense_cents)}: te quedó ${S(s.income_cents - s.expense_cents)}.`);
+      if (!p || p.label === 'este mes') return say(`💜 Tienes *${S(s.money.ahorrado_cents)}* en cuentas para guardar.\n${F.ahorroText('Este mes', s.saving_in_cents, s.saving_out_cents)}`);
       const g = suma(await rows(ctx, api, p)); const i = suma((await listTx(db, ctx.user.id, ctx.tz, { period: 'custom', from: p.from, to: p.to, type: 'ingreso', limit: 2000 })).rows.filter((x) => !ctx.idx.isNonIncome(x.category_id)));
-      return say(`💜 ${capital(p.label)} entró ${S(i)} y gastaste ${S(g)}: te quedó *${S(i - g)}*.\nHoy tienes ${S(s.money.ahorrado_cents)} en cuentas para guardar.`);
+      let inn = 0, out = 0;
+      for (const a of await aggregateByDay(db, ctx.user.id, ctx.tz, dayStart(p.from, ctx.tz), dayEnd(p.to, ctx.tz))) { const d = savingDelta(ctx.accounts, a); if (d > 0) inn += d; else out -= d; }
+      return say(`💜 ${F.ahorroText(capital(p.label), inn, out)}\nEntró ${S(i)} y gastaste ${S(g)}.\nHoy tienes ${S(s.money.ahorrado_cents)} en cuentas para guardar.`);
     }
     m = t.match(/^cuanto me debe[n]?\s+(.+)$/);
     if (m) {

@@ -40,7 +40,7 @@ function lineOf(id: string, name: string, emoji: string, n: number): RepLine {
 
 function finish(lines: RepLine[], months: string[], grand: number): RepLine[] {
   for (const l of lines) {
-    const active = l.by_month.filter((v) => v > 0).length || 1;
+    const active = l.by_month.filter((v) => v !== 0).length || 1;
     l.avg_cents = Math.round(l.total_cents / (months.length > 1 ? active : 1));
     l.pct = grand > 0 ? Math.round((l.total_cents / grand) * 100) : 0;
     if (l.children) l.children = finish(l.children, months, grand).sort((a, b) => b.total_cents - a.total_cents);
@@ -319,14 +319,14 @@ export async function reporteTipos(db: Db, user: UserRow, range: RepRange, accou
   }
   const ah = groups.get('ahorro')!;
   const savingTotal = saving.reduce((a, b) => a + b, 0);
-  if (savingTotal > 0) {
+  if (saving.some((v) => v !== 0)) {
     const line: TipoLine = { ...lineOf('ahorro:transferencias', 'A cuentas para guardar e inversiones', '💜', n), key: 'ahorro', color: ah.color, pct_income: 0 };
     line.by_month = [...saving]; line.total_cents = savingTotal; line.count = 0;
     ah.children!.push(line);
     for (let i = 0; i < n; i++) ah.by_month[i] += saving[i];
     ah.total_cents += savingTotal;
   }
-  const out = [...groups.values()].filter((grp) => grp.total_cents > 0 || grp.key !== 'ahorro');
+  const out = [...groups.values()].filter((grp) => grp.total_cents !== 0 || grp.children!.length > 0 || grp.key !== 'ahorro');
   const grand = g.total_cents;
   for (const grp of out) {
     finish([grp], range.months, grand);
@@ -434,8 +434,8 @@ export function calcularAnual(i: AnualInputs): AnualReport {
   const kpis: AnualKpi[] = [
     { key: 'ingreso', title: 'Ingresaste', value: fmtS(income), detail: `${withData} ${withData === 1 ? 'mes' : 'meses'} con movimientos` },
     { key: 'gasto', title: 'Gastaste', value: fmtS(expense), detail: pctIng !== null ? `${pctIng} % del ingreso` : 'sin ingreso registrado' },
-    { key: 'ahorro', title: 'Ahorro y metas', value: fmtS(saving), detail: rate !== null ? `${rate} %, meta 20 %` : 'pasa plata a tus cuentas para guardar' },
-    { key: 'mejor_mes', title: 'Mejor mes', value: best ? best.label.split(' ')[0].replace(/^\w/, (c) => c.toUpperCase()) : '—', detail: best ? `ahorraste ${best.rate_pct} %` : 'todavía sin un mes con ingreso' },
+    { key: 'ahorro', title: 'Ahorro y metas', value: fmtS(saving), detail: saving < 0 ? 'retiraste más de lo que guardaste' : rate !== null ? `${rate} %, meta 20 %` : 'pasa plata a tus cuentas para guardar' },
+    { key: 'mejor_mes', title: 'Mejor mes', value: best ? best.label.split(' ')[0].replace(/^\w/, (c) => c.toUpperCase()) : '—', detail: best ? (best.rate_pct < 0 ? `retiraste el ${-best.rate_pct} % de lo que ganaste` : `ahorraste ${best.rate_pct} %`) : 'todavía sin un mes con ingreso' },
     { key: 'hormiga', title: 'Hormiga', value: fmtS(i.hormiga.total_cents), detail: `${i.hormiga.count} gastos chicos` },
     { key: 'racha', title: 'Racha más larga', value: `${i.streak_record} ${i.streak_record === 1 ? 'día' : 'días'}`, detail: 'en verde' },
     { key: 'patrimonio', title: 'Patrimonio', value: nwDelta === null ? '—' : `${nwDelta >= 0 ? '+' : '−'}${fmtS(Math.abs(nwDelta))}`, detail: nwDelta === null ? 'se ve desde el segundo mes' : `desde ${monthLabel(snaps[0].month)}` },

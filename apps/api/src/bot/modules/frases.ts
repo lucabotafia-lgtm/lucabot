@@ -504,7 +504,7 @@ export const module: BotModule = {
       const pctIng = (v: number) => (income > 0 ? ` · ${Math.round((v / income) * 100)} % del ingreso${s.income_cents > 0 ? '' : ' declarado'}` : '');
       const lines = [`📊 *Tipos y categorías · ${range.label}* · ${S(g.total_cents)}${pctIng(g.total_cents)}`];
       for (const l of g.lines.slice(0, 10)) lines.push(`· ${l.emoji} ${l.name}: ${S(l.total_cents)} (${l.pct} %)${l.children?.length ? ` → ${l.children.slice(0, 3).map((k) => `${k.name} ${S(k.total_cents)}`).join(', ')}` : ''}`);
-      if (income > 0) lines.push('', `${s.income_cents > 0 ? 'Ingreso real' : 'Ingreso declarado'}: ${S(income)} · Tasa de ahorro: ${Math.round(((income - g.total_cents) / income) * 100)} %`);
+      if (income > 0) lines.push('', `${s.income_cents > 0 ? 'Ingreso real' : 'Ingreso declarado'}: ${S(income)} · ${income >= g.total_cents ? 'Te quedó' : 'Gastaste de más'} el ${Math.round((Math.abs(income - g.total_cents) / income) * 100)} %`);
       await api.reply(ctx, { text: lines.join('\n') });
       return;
     }
@@ -529,7 +529,7 @@ export const module: BotModule = {
       const saving = r.ingresos.total_cents - r.gastos.total_cents;
       const lines = [
         `🎉 *Tu ${year}*`,
-        `Entró ${S(r.ingresos.total_cents)} · Salió ${S(r.gastos.total_cents)} · ${saving >= 0 ? `Ahorraste *${S(saving)}*` : `Gastaste *${S(-saving)}* más de lo que entró`}${r.ingresos.total_cents > 0 && saving >= 0 ? ` (${Math.round((saving / r.ingresos.total_cents) * 100) } %)` : ''}`,
+        `Entró ${S(r.ingresos.total_cents)} · Salió ${S(r.gastos.total_cents)} · ${saving >= 0 ? `Te quedó *${S(saving)}*` : `Gastaste *${S(-saving)}* más de lo que entró`}${r.ingresos.total_cents > 0 && saving >= 0 ? ` (${Math.round((saving / r.ingresos.total_cents) * 100) } %)` : ''}`,
         ...(max ? [`Mes más caro: ${capital(MESES[max.i])} (${S(max.v)})${min!.i !== max.i ? ` · más tranquilo: ${capital(MESES[min!.i])} (${S(min!.v)})` : ''}`] : []),
         ...(r.gastos.top3.length ? ['Top 3 del año:', ...r.gastos.top3.map((c, i) => `${i + 1}. ${c.emoji} ${c.name} ${S(c.total_cents)} (${c.pct} %)`)] : []),
         r.medios.items[0] ? `💳 ${r.medios.tip}` : '',

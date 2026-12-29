@@ -248,7 +248,7 @@ export function demoHome(): Home {
       libre_used_pct: 42,
       income_cents: income, expense_cents: expense, saving_cents: 50000,
       budget_total_cents: budgetTotal, budget_used_cents: budgetUsed, budget_pct: Math.round((budgetUsed / budgetTotal) * 100),
-      status: { color: "verde", title: "Vas ganando el mes", detail: "150 bajo presupuesto · a este ritmo ahorras 320" },
+      status: { color: "verde", title: "Vas ganando el mes", detail: "150 bajo presupuesto · a este ritmo te sobran 320" },
       curve, curve_forecast: fc, red_days: [3, 8, 11],
     },
     today: {
@@ -468,7 +468,7 @@ export function demoFlow(period: Period, offset = 0, account?: string): Flow {
   const statusByPeriod: Record<Period, Flow["status"]> = {
     hoy: { color: colorPct(Math.round((sum(txs, "gasto") / dailyBudget) * 100)), title: sum(txs, "gasto") >= dailyBudget * 0.9 ? (sum(txs, "gasto") > dailyBudget ? "Te pasaste hoy" : "Al límite de hoy") : sum(txs, "gasto") >= dailyBudget * 0.7 ? "Cerca de la meta" : "Dentro de meta", detail: `${soles(sum(txs, "gasto"))} de ${soles(dailyBudget)} · te quedan ${soles(Math.max(0, dailyBudget - sum(txs, "gasto")))} hoy` },
     "7dias": { color: "verde", title: "Semana tranquila", detail: `${soles(sum(txs, "gasto"))} en 7 días · promedio ${soles(Math.round(sum(txs, "gasto") / 7))} al día · meta ${soles(dailyBudget)}` },
-    mes: { color: "verde", title: "Vas ganando el mes", detail: "Llevas S/. 150 bajo presupuesto · a este ritmo ahorras S/. 320" },
+    mes: { color: "verde", title: "Vas ganando el mes", detail: "Llevas S/. 150 bajo presupuesto · a este ritmo te sobran S/. 320" },
     anio: { color: "verde", title: "Año en positivo", detail: `Ahorro del año ${soles(totals.saving_cents)} · tasa ${Math.round((totals.saving_cents / (totals.income_cents || 1)) * 100)} %` },
   };
 

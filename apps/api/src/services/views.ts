@@ -4,7 +4,7 @@ import {
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
   effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays, cardDueByAccount,
   type Account, type Goal,
-  isSavingDest,
+  savingDelta,
   // frente home
   listSuggestions, countUnread, hasHomeMark, reporteListo, cierreMes, repasoMesAnterior, comoVienes, agruparPresupuesto, excepcionesPorMes, proponerExcepciones,
   effectiveBudgetsDetail, sharedPartForMonth, weekdayOf, formatMoney, countByStatus, weekdayLetter as letraDia, type DayAgg, type GroupInput
@@ -184,6 +184,9 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
   const seenDays = new Set<Ymd>();
   for (const a of filtered) {
     const s = byKey.get(keyOf(a.day));
+    // ahorro = lo que entró a sus cuentas "para guardar" menos lo que salió de ellas
+    const ah = savingDelta(accounts, a);
+    saving_transfers += ah; if (s) s.saving_cents += ah;
     if (a.type === 'ingreso') {
       const k = a.category_id ?? 'sin';
       byIncomeType.set(k, (byIncomeType.get(k) ?? 0) + a.amount_cents);
@@ -193,11 +196,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
       if (s) s.income_cents += a.amount_cents;
       continue;
     }
-    if (a.type === 'transferencia') {
-      // ahorro = plata que pasó a una cuenta "para guardar" (no es gasto)
-      if (isSavingDest(accounts, a.to_account_id)) { saving_transfers += a.amount_cents; if (s) s.saving_cents += a.amount_cents; }
-      continue;
-    }
+    if (a.type === 'transferencia') continue;
     if (idx.isNonExpense(a.category_id)) { expenseOther += a.amount_cents; continue; }
     expense += a.amount_cents;
     if (s) s.expense_cents += a.amount_cents;
@@ -283,8 +282,9 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
     for (const d of prevDays) prevKeys.set(keyOf(d), 0);
     let pIncome = 0, pExpense = 0, pSaving = 0;
     for (const a of prevAggs) {
+      pSaving += savingDelta(accounts, a);
       if (a.type === 'ingreso') { if (!idx.isNonIncome(a.category_id)) pIncome += a.amount_cents; continue; }
-      if (a.type === 'transferencia') { if (isSavingDest(accounts, a.to_account_id)) pSaving += a.amount_cents; continue; }
+      if (a.type === 'transferencia') continue;
       if (idx.isNonExpense(a.category_id)) continue;
       pExpense += a.amount_cents;
       const k = keyOf(a.day);

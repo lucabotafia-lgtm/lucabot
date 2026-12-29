@@ -145,7 +145,7 @@ function ReglaCard({ v }: { v: BudgetsFull }) {
       {v.income_cents === 0 ? <small className="muted">Sin ingreso este mes todavía. Cuando registres el sueldo, aquí ves cuánto va a necesidades, gustos y ahorro.</small> : filas.map(([n, m, val, c, malo]) => (
         <div key={n}>
           <div className="row" style={{ border: 0, padding: "3px 0 2px", fontSize: 12 }}><span>{n} <small className="muted">meta {m} %</small></span><b style={{ color: malo ? "var(--bad)" : "var(--ok)" }}>{val} %</b></div>
-          <div className="bar" style={{ height: 6 }}><i style={{ width: `${Math.min(100, val)}%`, background: c }} /></div>
+          <div className="bar" style={{ height: 6 }}><i style={{ width: `${Math.max(0, Math.min(100, val))}%`, background: c }} /></div>
         </div>
       ))}
       {v.income_cents > 0 && <p className="hint" style={{ marginBottom: 0 }}>{mal.length === 0 ? "Vas dentro de la regla este mes." : mal.includes("Ahorro") && mal.length === 1 ? `Ahorro ${20 - r.ahorro_pct} puntos abajo: si bajas un poco de gustos, llegas al 20 %.` : `${mal.join(" y ")} por encima de la meta: ahí está la plata que no llega al ahorro.`}</p>}

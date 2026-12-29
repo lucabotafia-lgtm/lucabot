@@ -27,6 +27,16 @@ export function num(cents: number): string {
   return (Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Ahorro con su signo siempre a la vista: "+S/. 300.00" si guardó, "−S/. 300.00" si retiró más de lo que guardó. */
+export function conSigno(cents: number): string {
+  return `${cents < 0 ? "" : "+"}${soles(cents)}`;
+}
+
+/** Como `num`, con el signo: "+300.00", "−300.00". */
+export function numSigno(cents: number): string {
+  return `${cents < 0 ? "−" : "+"}${num(cents)}`;
+}
+
 /** Número corto para ejes y barras de gráficos, donde no hay espacio: "407", "61.5". */
 export function numEje(cents: number): string {
   const n = Math.abs(cents) / 100;

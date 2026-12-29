@@ -283,7 +283,7 @@ export async function countByStatus(db: Db, userId: string): Promise<{ por_confi
   return r!;
 }
 
-export interface DayAgg { day: Ymd; type: TxType; category_id: string | null; account_id: string | null; to_account_id: string | null; amount_cents: number; count: number; min_cents: number }
+export interface DayAgg { day: Ymd; type: TxType; category_id: string | null; account_id: string | null; to_account_id: string | null; amount_cents: number; count: number; min_cents: number; from_investment?: boolean }
 
 /** Agregado por día local, tipo, categoría y cuenta entre [from, to). Entran las confirmadas y las "por clasificar"
  *  (ya son gasto, solo les falta categoría); las "por confirmar" no cuentan hasta que el usuario las confirme. */
@@ -295,13 +295,24 @@ export function isSavingDest(accounts: { id: string; kind: string }[], destId: s
   return destId === INVESTMENT_DEST || accounts.find((a) => a.id === destId)?.kind === 'guardar';
 }
 
+/** Cuánto cambia el ahorro con ese movimiento: + si la plata entra a sus ahorros, − si sale (retiro o pago directo desde la cuenta), 0 si solo cambia de una cuenta de ahorro a otra.
+ *  La misma regla está en SQL en `monthTotals` (db/reportes.ts). */
+export function savingDelta(accounts: { id: string; kind: string }[], t: { type: TxType; account_id: string | null; to_account_id: string | null; amount_cents: number; from_investment?: boolean }): number {
+  if (t.type === 'ingreso') return 0;
+  const sale = !!t.from_investment || accounts.find((a) => a.id === t.account_id)?.kind === 'guardar';
+  if (t.type === 'gasto') return sale ? -t.amount_cents : 0;
+  const entra = isSavingDest(accounts, t.to_account_id);
+  return entra === sale ? 0 : entra ? t.amount_cents : -t.amount_cents;
+}
+
 export async function aggregateByDay(db: Db, userId: string, tz: string, from: Date, to: Date): Promise<DayAgg[]> {
   return many<DayAgg>(
     db,
     `select to_char(t.occurred_at at time zone $4, 'YYYY-MM-DD') as day, t.type, t.category_id, t.account_id, ${DEST_SQL} as to_account_id,
-            sum(t.amount_home_cents) as amount_cents, count(*)::int as count, min(t.amount_home_cents) as min_cents
+            sum(t.amount_home_cents) as amount_cents, count(*)::int as count, min(t.amount_home_cents) as min_cents,
+            exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') as from_investment
      from transactions t where t.user_id = $1 and t.status in ('confirmada', 'por_clasificar') and t.occurred_at >= $2 and t.occurred_at < $3
-     group by 1,2,3,4,5 order by 1`,
+     group by 1,2,3,4,5,9 order by 1`,
     [userId, from, to, tz]
   );
 }

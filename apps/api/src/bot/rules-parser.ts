@@ -206,6 +206,9 @@ function parseByRulesInner(input: string): Understanding {
   // transferencia / ahorro / pago de tarjeta / cajero / yapeé a alguien
   m = text.match(/^(?:saque|retire)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?(?:\s+(?:del|en el|en|de la|de)\s+(?:cajero|atm|banco|agente)(?:\s+(?:del?\s+)?(\w+))?)?$/);
   if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: 'Retiro de cajero', to_account_hint: 'efectivo', account_hint: m[2] ?? 'debito' }] });
+  // "saqué 200 de mi ahorro" · "retiré 200 de mis ahorros a yape": sale del ahorro y llega a la cuenta que dijo, o a la principal
+  m = text.match(/^(?:saque|retire|agarre|tome|use)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de|del|desde)\s+(?:mis?\s+|el\s+|la\s+|los\s+)?(?:cuenta\s+(?:de\s+)?)?ahorros?(?:\s+(?:a|al|para)\s+(?:la\s+|el\s+|mi\s+)?(.+))?$/);
+  if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: null, to_account_hint: m[2]?.trim() ?? 'principal', account_hint: 'ahorro' }] });
   // "pasé 100 de efectivo a yape" · "transferí 300 de sueldo a bcp": las dos puntas son cuentas
   m = text.match(/^(?:pase|transferi|movi|mande)\s+(?:s\/\.?\s*)?([\d.,]+)(?:\s*soles)?\s+(?:de|del|desde)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+)?(.+?)\s+(?:a|al|para)\s+(?:la\s+|el\s+|mi\s+)?(.+)$/);
   if (m) return u({ intent: 'registrar', items: [{ type: 'transferencia', amount: parseAmount(m[1]), currency: 'PEN', merchant: null, to_account_hint: m[3].trim(), account_hint: m[2].trim() }] });

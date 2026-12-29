@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, hoy } from "@/lib/api";
 import { apiHome, type HomeExtra as Home } from "@/lib/api.home";
 import { apiMetas } from "@/lib/api.metas";
-import { capitalizar, diaSemanaNum, dolares, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
+import { capitalizar, conSigno, diaSemanaNum, dolares, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { CountUp, Empty, ErrorCard, HalfRing, Ring, Sk, SkCard, Toast, chipClass, colorVar, ringVar, useIsPC, useToast } from "@/components/ui";
 import { LibreCurve } from "@/components/charts";
@@ -100,7 +100,7 @@ function CierreMesCard({ h, onDone }: { h: Home; onDone: () => void }) {
         <small className="muted">solo del 1 al 3</small>
       </div>
       <div style={{ fontSize: 20, fontWeight: 800, color: "var(--purple)" }}>Te sobraron {soles(c.sobrante_cents)}</div>
-      <small className="muted">Entró {soles(c.income_cents)} · gastaste {soles(c.expense_cents)} · apartaste {soles(c.saving_cents)}. Ese sobrante sigue en tus cuentas: decide tú qué hacer con él.</small>
+      <small className="muted">Entró {soles(c.income_cents)} · gastaste {soles(c.expense_cents)} · {c.saving_cents < 0 ? "retiraste de tu ahorro" : "apartaste"} {soles(Math.abs(c.saving_cents))}. Ese sobrante sigue en tus cuentas: decide tú qué hacer con él.</small>
       <div style={{ display: "grid", gridTemplateColumns: c.goal ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
         {c.goal && <button className="btn sm" onClick={mover} disabled={busy}>Mover a {c.goal.emoji} {c.goal.name}</button>}
         <button className="btn sm ghost" onClick={dejar} disabled={busy}>Dejarlo</button>
@@ -164,10 +164,10 @@ function LibreCard({ h }: { h: Home }) {
           <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.2 }}>del Libre del mes<br />ya usado</div>
         </div>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${Math.max(m.income_cents, m.expense_cents, m.saving_cents ?? 0) >= 1000000 ? 118 : 92}px, 1fr))`, gap: 8, margin: "10px 0 8px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${Math.max(m.income_cents, m.expense_cents, Math.abs(m.saving_cents ?? 0)) >= 1000000 ? 118 : 92}px, 1fr))`, gap: 8, margin: "10px 0 8px" }}>
         <Link href="/flujo?p=mes" className="tile"><small>Ingresos de {m.label}</small><b style={{ color: "var(--ok)" }}>+{soles(m.income_cents)}</b></Link>
         <Link href="/flujo?p=mes" className="tile"><small>Gastos de {m.label}</small><b style={{ color: "var(--bad)" }}>−{soles(m.expense_cents)}</b></Link>
-        <Link href="/flujo?p=mes" className="tile"><small>Ahorro de {m.label}</small><b style={{ color: "var(--purple)" }}>{soles(m.saving_cents ?? 0)}</b></Link>
+        <Link href="/flujo?p=mes" className="tile"><small>Ahorro de {m.label}</small><b style={{ color: "var(--purple)" }}>{conSigno(m.saving_cents ?? 0)}</b>{(m.saving_cents ?? 0) < 0 && <small>retiraste de tu ahorro</small>}</Link>
       </div>
       <Link href="/flujo?p=mes" style={{ display: "block" }}>
         <LibreCurve curve={m.curve} forecast={m.curve_forecast} redDays={m.red_days} days={m.days_in_month} today={m.day} libre={m.libre_cents}

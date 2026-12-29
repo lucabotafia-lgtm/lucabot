@@ -248,6 +248,7 @@ export function pickToAccount(item: Item, accounts: Account[]): Account | null {
   const hint = item.to_account_hint ?? '';
   const direct = matchAccount(accounts, hint);
   if (direct) return direct;
+  if (hint === 'principal') return principalAccount(accounts);
   if (/ahorr|guardar|meta|fondo/.test(norm(hint))) return savingsAccount(accounts);
   return null;
 }
