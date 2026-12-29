@@ -86,3 +86,25 @@ describe('Movimiento entre mis cuentas', () => {
     expect(t).toEqual({ de: 'Sueldo', a: deb.name });
   });
 });
+
+describe('Yape a una persona', () => {
+  const yape = (merchant = 'Santiago Ter', to_person: boolean | null = true): GeminiClient => ({ async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: 10, currency: 'PEN', merchant, to_person, category_hint: 'Comida › Supermercado', account_hint: 'BCP', operation_number: String(Math.random()).slice(2, 10) }] } : null; } });
+  it.each([
+    ['Pan con queso antojos comida', 'Pan con queso', 'Antojos'], ['Pan con queso', 'Pan con queso', 'Supermercado'], ['almuerzo con yape', 'Almuerzo', 'Almuerzo trabajo'],
+    ['antojos', 'Antojos', 'Antojos'], ['comida de perro', 'Comida de perro', 'Mascotas'], [undefined, 'Santiago Ter', null]
+  ])('"%s" → %s · %s', async (text, nombre, cat) => {
+    await reseed(); const app = await makeApp({ gemini: yape() });
+    await say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
+    const t = await ultimo(); expect(t).toMatchObject({ merchant: nombre, cat }); expect(t.note).toContain('Pago a Santiago Ter');
+    await app.close();
+  });
+  it('no aprende la categoría con el nombre de la persona, ni usa la que ya había aprendido', async () => {
+    await reseed(); const app = await makeApp({ gemini: yape('Santiago Ter*', null) }); const db = getPool();
+    await say(app, BRANDON, { image_base64: foto, mime: 'image/png' });
+    const r = await say(app, BRANDON, { text: 'era antojos' }); expect((await ultimo()).cat).toBe('Antojos'); expect(r.text).not.toMatch(/La próxima vez/);
+    await db.query("insert into rules (user_id, match_kind, match_value, category_id) select $1,'comercio','Santiago Ter', id from categories where name='Transporte' limit 1", [await uid()]);
+    await db.query("update transactions set occurred_at = occurred_at - interval '1 hour'");
+    await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'pan con queso' }); expect((await ultimo()).cat).toBe('Supermercado');
+    await app.close();
+  });
+});

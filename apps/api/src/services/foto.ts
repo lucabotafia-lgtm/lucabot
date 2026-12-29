@@ -34,7 +34,7 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   const context = { categories: idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c)).map((c) => idx.label(c.id)), accounts: accounts.map((a) => a.name), today };
   if (input.caption) input = { ...input, caption: entrada(input.caption, user) };
   const u = await gemini.understand({ text: input.caption ?? undefined, image: { data: input.data, mime: input.mime } }, context);
-  const item = u?.intent === 'registrar' ? transferenciaPorTexto(withCaption(u.items, input.caption), input.caption, accounts).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
+  const item = u?.intent === 'registrar' ? transferenciaPorTexto(withCaption(u.items, input.caption, idx), input.caption, accounts).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
   if (!item) return pendiente(input.caption ? `Foto: ${input.caption}` : 'Foto de voucher (no se pudo leer)', 'No logré leer el voucher. Lo dejé Por confirmar: ponle el monto y el comercio.');
 
   const amount_cents = toCents(item.amount!);

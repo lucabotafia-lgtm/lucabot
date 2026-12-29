@@ -12,7 +12,7 @@ const KEYWORDS: [RegExp, string][] = [
   [/\b(rappi|pedidosya|pedidos ya|didi food|delivery)\b/, 'Delivery'],
   [/\b(netflix|spotify|disney|hbo|max|prime video|amazon prime|youtube premium|apple music|icloud|google one|chatgpt|claude|crunchyroll|suscripcion|suscripciones|paramount|deezer|canva|office 365|microsoft 365|gym|gimnasio|smart fit)\b/, 'Suscripciones'],
   [/\b(metro|tottus|plaza vea|plazavea|wong|vivanda|makro|mass|supermercado|super|mercado|bodega|minimarket|tambo|oxxo|listo|minimarket|verduras|frutas|pollo|carne|pan|huevos|leche|arroz)\b/, 'Comida › Supermercado'],
-  [/\b(almuerzo|almorzar|menu|almuerzos|lonche|desayuno|comida|menu del dia)\b/, 'Comida › Almuerzo trabajo'],
+  [/\b(almuerzo|almorzar|menu|almuerzos|lonche|desayuno|comida(?! (?:de|para) (?:mi |el |la )?(?:perr|gat|mascot))|menu del dia)\b/, 'Comida › Almuerzo trabajo'],
   [/\b(cena|cenar|chifa|polleria|pollo a la brasa|ceviche|cevicheria|sanguche|sandwich|hamburguesa|pizza|bembos|kfc|mcdonalds|mc donalds|burger king|popeyes|papa johns|dominos|tanta|pardos|norkys|rokys|la lucha)\b/, 'Comida › Restaurantes'],
   [/\b(restaurante|restaurant|cumpleanos en|salida a comer|brunch|parrilla|sushi|makis|nikkei|comida con)\b/, 'Comida › Restaurantes'],
   [/\b(antojo|antojos|helado|heladeria|chocolate|galleta|galletas|gaseosa|coca cola|inca kola|snack|snacks|dulce|dulces|golosinas|chicle|caramelo|donut|donas|churro|churros|cupcake|pastel|torta|keke)\b/, 'Comida › Antojos'],
@@ -44,35 +44,82 @@ const INCOME_KEYWORDS: [RegExp, string][] = [
   [/\b(prestamo|me prestaron|me presto|credito|desembolso)\b/, 'Deuda contraída']
 ];
 
-/** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota */
-export function withCaption(items: Item[], caption?: string | null): Item[] {
+const rx = (name: string) => norm(name).replace(/[^a-z0-9ñ ]/g, ' ').trim().replace(/ +/g, ' ').replace(/s$/, 's?');
+
+/** Categoría que la persona escribió con su nombre dentro del texto: "pan con queso antojos comida" → Antojos. La subcategoría manda; la principal solo cuenta al final ("comida de perro" no es Comida). */
+export function categoriaEscrita(text: string, idx: CategoryIndex, kind: Category['kind'] = 'gasto'): Category | null {
+  const t = norm(text).replace(/[^a-z0-9ñ ]/g, ' ').replace(/ +/g, ' ').trim();
+  const todas = idx.all.filter((c) => c.kind === kind && !idx.isHidden(c) && rx(c.name).length >= 4);
+  const hijas = todas.filter((c) => c.parent_id && new RegExp(`(^| )${rx(c.name)}( |$)`).test(t));
+  const raiz = todas.find((c) => !c.parent_id && new RegExp(`(^| )${rx(c.name)}$`).test(t)) ?? null;
+  if (hijas.length) return hijas.find((c) => raiz && c.parent_id === raiz.id) ?? hijas.sort((a, b) => b.name.length - a.name.length)[0];
+  return raiz;
+}
+
+/** Lo que se compró, sin las categorías del final ni el medio de pago: "Pan con queso antojos comida" → "Pan con queso" */
+function tituloDe(caption: string, idx: CategoryIndex): string {
+  let t = caption.replace(/\s+/g, ' ').trim();
+  const nombres = idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c) && rx(c.name).length >= 4).map((c) => rx(c.name)).sort((a, b) => b.length - a.length);
+  for (let n = 0; n < 6; n++) {
+    const words = t.split(' ');
+    let corte = /^(con|por) (yape|plin)$/.test(norm(words.slice(-2).join(' '))) ? 2 : 0;
+    for (const nm of corte ? [] : nombres) {
+      const k = nm.split(' ').length;
+      if (k < words.length && new RegExp(`^${nm}$`).test(norm(words.slice(-k).join(' ')).replace(/[^a-z0-9ñ ]/g, '').trim())) { corte = k; break; }
+    }
+    if (!corte || corte >= words.length) break;
+    const resto = words.slice(0, -corte).join(' ').replace(/[\s,.;:·>›/-]+$/, '');
+    if (!resto || /(^| )(de|del|para|con|en|y|a|la|el|mi)$/i.test(resto)) break; // "torta de antojos" se queda completo
+    t = resto;
+  }
+  return t.charAt(0).toUpperCase() + t.slice(1, 80);
+}
+
+const PAGO_A = 'Pago a ';
+/** El nombre del movimiento es solo a quién se le pagó: no sirve para aprender su categoría */
+export const esPagoAPersona = (merchant: string | null, note: string | null): boolean => !!merchant && norm(note ?? '').includes(norm(PAGO_A + merchant));
+
+/** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota.
+ *  Si el voucher es a una persona, el movimiento se llama como lo que se compró y la persona pasa a la nota. */
+export function withCaption(items: Item[], caption: string | null | undefined, idx: CategoryIndex): Item[] {
   const c = caption?.trim().slice(0, 200);
-  if (!c || items.length !== 1) return items;
-  const it = items[0];
-  const note = it.note && norm(it.note).includes(norm(c)) ? it.note : [c, it.note].filter(Boolean).join(' · ');
-  return [{ ...it, caption: c, note }];
+  const solo = !!c && items.length === 1;
+  return items.map((it) => {
+    const persona = it.type === 'gasto' && it.merchant && (it.to_person || /\*\s*$/.test(it.merchant)) ? it.merchant.replace(/[*\s]+$/, '') : null;
+    if (persona) {
+      const titulo = solo && /[a-zñáéíóú0-9]/i.test(c!) ? tituloDe(c!, idx) : null;
+      const note = [solo && titulo !== c ? c : null, PAGO_A + persona, it.note && !norm(it.note).includes(norm(c ?? persona)) ? it.note : null].filter(Boolean).join(' · ');
+      return { ...it, to_person: true, merchant: titulo || persona, note, caption: solo ? c : null, category_hint: solo ? it.category_hint : null };
+    }
+    if (!solo) return it;
+    return { ...it, caption: c, note: it.note && norm(it.note).includes(norm(c!)) ? it.note : [c, it.note].filter(Boolean).join(' · ') };
+  });
 }
 
 export interface CategorizeResult { category: Category | null; via: 'regla' | 'palabras' | 'gemini' | 'ninguna'; rule?: Rule }
 
 export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): CategorizeResult {
   const kind = item.type === 'ingreso' ? 'ingreso' : 'gasto';
-  const text = norm(`${item.merchant ?? ''} ${item.note ?? ''}`);
+  // a quién se le pagó no dice qué se compró: con una persona solo cuenta lo que escribió el usuario
+  const text = norm(item.to_person ? item.caption ?? '' : `${item.merchant ?? ''} ${item.note ?? ''}`);
   // 0) lo que el usuario escribió junto a la foto manda sobre el comercio: Metro + "Regalo mamá" → Regalos
   if (item.caption) {
     const cap = norm(item.caption);
     const rule = rules.find((r) => r.match_kind === 'texto' && norm(r.match_value) && cap.includes(norm(r.match_value)) && idx.get(r.category_id)?.kind === kind);
     if (rule) return { category: idx.get(rule.category_id)!, via: 'regla', rule };
     const named = cap.trim().length >= 3 ? idx.byName(cap.replace(/[›>/]/g, ' ').trim(), kind) : null;
-    if (named) return { category: named, via: 'palabras' };
+    if (named && rx(named.name).startsWith(rx(cap).replace(/s\?$/, ''))) return { category: named, via: 'palabras' }; // "comida de perro" empieza como Comida, pero no es Comida
     if (kind === 'gasto' && /\b(regalo|regalos|obsequio)\b/.test(cap)) {
       const c = idx.byName('Regalos', kind);
       if (c) return { category: c, via: 'palabras' };
     }
+    const escrita = categoriaEscrita(item.caption, idx, kind);
+    if (escrita?.parent_id) return { category: escrita, via: 'palabras' };
     for (const [re, label] of kind === 'ingreso' ? INCOME_KEYWORDS : KEYWORDS) {
       const c = re.test(cap) ? idx.byName(label, kind) : null;
-      if (c) return { category: c, via: 'palabras' };
+      if (c && (!escrita || idx.root(c.id)?.id === escrita.id)) return { category: c, via: 'palabras' };
     }
+    if (escrita) return { category: escrita, via: 'palabras' };
   }
   // 1) reglas del usuario
   for (const r of rules) {
@@ -85,6 +132,8 @@ export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): Categ
   // 2) palabras clave
   const table = kind === 'ingreso' ? INCOME_KEYWORDS : KEYWORDS;
   if (text) {
+    const escrita = categoriaEscrita(text, idx, kind);
+    if (escrita?.parent_id) return { category: escrita, via: 'palabras' };
     for (const [re, label] of table) {
       if (re.test(text)) {
         const c = idx.byName(label, kind);

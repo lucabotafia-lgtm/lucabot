@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.14.2 · 28 dic 2026* · Tu texto manda en las fotos',
+  '· Si mandas un Yape con texto, el gasto se llama como lo que compraste ("Pan con queso") y la persona queda en la nota.',
+  '· Si escribes la categoría junto a la foto ("antojos"), va directo ahí.',
+  '· Ya no aprendo categorías con el nombre de una persona.',
+  '',
   '*v0.14.1 · 28 dic 2026* · Cuotas y movimientos entre tus cuentas',
   '· Las cuotas solo aparecen si pagas con tarjeta de crédito, y eliges cualquier número de 2 a 48. Pones el precio total y yo lo reparto por mes.',
   '· Si mandas un voucher y escribes "movimiento de BBVA a BCP", entra como movimiento entre tus cuentas y no como gasto. Si las dos son del mismo banco, uso los 4 últimos números; si las llevas como una sola, no anoto nada.',

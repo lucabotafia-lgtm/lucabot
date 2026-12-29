@@ -23,7 +23,7 @@ import { emparejar } from '../services/billetera.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm, isConfigPhrase, NO_GASTO_RE } from './rules-parser.js';
-import { categorize, pickAccount, pickToAccount, looksLikePerson, withCaption, transferenciaPorTexto } from './categorize.js';
+import { categorize, pickAccount, pickToAccount, looksLikePerson, esPagoAPersona, withCaption, transferenciaPorTexto } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
@@ -344,7 +344,7 @@ export class Bot {
       if (l) return this.reply(ctx, await proponerLeidas(ctx, this.moduleApi(), emparejar(l, ctx.accounts)));
       return this.reply(ctx, { text: 'No encontré cuentas con saldo en esa captura 😕 Prueba con la pantalla donde salen todas tus cuentas, o agrégala a mano.', buttons: [{ id: 'bill:mano', title: 'A mano' }, { id: 'bill:captura', title: 'Otra captura' }] });
     }
-    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, transferenciaPorTexto(withCaption(u.items, img.caption), img.caption, ctx.accounts)), 'whatsapp_foto');
+    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, transferenciaPorTexto(withCaption(u.items, img.caption, ctx.idx), img.caption, ctx.accounts)), 'whatsapp_foto');
     await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
     return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
   }
@@ -718,7 +718,8 @@ export class Bot {
     if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
     let learned = false;
     // un regalo depende de la ocasión, no del comercio: no se aprende "Metro = Regalos"
-    if (row.merchant && norm(cat.name) !== 'regalos') {
+    // ni la persona a la que se le yapeó: hoy fue pan, mañana puede ser otra cosa
+    if (row.merchant && norm(cat.name) !== 'regalos' && !esPagoAPersona(row.merchant, row.note)) {
       const clean = stripSymbols(row.merchant);
       const existing = ctx.rules.find((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(clean));
       if (clean && !existing) { await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id }); learned = true; }
