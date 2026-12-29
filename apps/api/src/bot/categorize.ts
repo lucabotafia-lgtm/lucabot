@@ -75,7 +75,7 @@ function tituloDe(caption: string, idx: CategoryIndex): string {
   return t.charAt(0).toUpperCase() + t.slice(1, 80);
 }
 
-const PAGO_A = 'Pago a ';
+export const PAGO_A = 'Pago a ';
 /** El nombre del movimiento es solo a quién se le pagó: no sirve para aprender su categoría */
 export function esPagoAPersona(merchant: string | null, note: string | null, source?: string | null): boolean {
   if (!merchant) return false;
@@ -88,6 +88,16 @@ export function esPagoAPersona(merchant: string | null, note: string | null, sou
 /** "Lucabot" u "oye luca bot, pan" es hablarle al bot, no lo que se compró */
 const sinSaludo = (t: string): string => t.replace(/(^|[\s,])(?:(?:hola|oye|hey)[\s,]+)?luca\s?bot(?=$|[\s,.!:])[\s,.!:]*/gi, '$1').replace(/^[\s,]+|[\s,]+$/g, '');
 
+const RELLENO = 'alla|ah|ay|ya|si|no|ok|bueno|eso|esto|este|ese|era|eran|fue|fueron|es|son|de|del|por|para|mi|mis|un|una|unos|unas|el|la|los|las|lo|ponlo|pon|en|gaste|pague|compre|categoria|cambialo|cambia|a|mejor|pues|creo|que|como';
+/** Lo que se compró, dicho después: "Allá, eso fue de mi pasaje, este, Luca Bot" → "Pasaje". null si es una frase larga o no dice nada. */
+export function tituloDicho(text: string, idx: CategoryIndex): string | null {
+  const words = sinSaludo(text).replace(/[.,;:!¡¿?"]/g, ' ').trim().split(/\s+/);
+  const es = (w: string | undefined) => !!w && new RegExp(`^(${RELLENO})$`).test(norm(w));
+  while (words.length && es(words[0])) words.shift();
+  while (words.length && es(words[words.length - 1])) words.pop();
+  return words.length && words.length <= 6 && !/\d/.test(words.join('')) ? tituloDe(words.join(' '), idx) || null : null;
+}
+
 /** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota.
  *  Si el voucher es a una persona, el movimiento se llama como lo que se compró y la persona pasa a la nota. */
 export function withCaption(items: Item[], caption: string | null | undefined, idx: CategoryIndex): Item[] {
@@ -97,7 +107,7 @@ export function withCaption(items: Item[], caption: string | null | undefined, i
     const persona = it.type === 'gasto' && it.merchant && (it.to_person || /\*\s*$/.test(it.merchant)) ? it.merchant.replace(/[*\s]+$/, '') : null;
     if (persona) {
       const titulo = solo && /[a-zñáéíóú0-9]/i.test(c!) ? tituloDe(c!, idx) : null;
-      const note = [solo && titulo !== c ? c : null, PAGO_A + persona, it.note && !norm(it.note).includes(norm(c ?? persona)) ? it.note : null].filter(Boolean).join(' · ');
+      const note = [solo && titulo !== c ? c : null, PAGO_A + persona + (/^\d{3}$/.test(it.phone_last3 ?? '') ? ` (…${it.phone_last3})` : ''), it.note && !norm(it.note).includes(norm(c ?? persona)) ? it.note : null].filter(Boolean).join(' · ');
       return { ...it, to_person: true, merchant: titulo || persona, note, caption: solo ? c : null, category_hint: solo ? it.category_hint : null };
     }
     if (!solo) return it;

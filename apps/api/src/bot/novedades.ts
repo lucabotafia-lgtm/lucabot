@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.15.0 · 28 dic 2026* · Te sugiero la categoría',
+  '· Si mandas solo la captura de un Yape a alguien a quien ya le pagaste, te propongo la categoría de antes: tocas Sí u Otra.',
+  '· Distingo a dos personas con el mismo nombre por los 3 últimos números de su celular.',
+  '· Si escribes qué compraste, manda tu texto y no pregunto.',
+  '· Si luego me dices "eso fue de mi pasaje", el gasto pasa a llamarse Pasaje y la persona queda en la nota.',
+  '',
   '*v0.14.4 · 28 dic 2026* · Personas y tiendas',
   '· Tampoco aprendo con los Yapes a personas que anotaste antes ("Melissa Car").',
   '· Si junto a la foto solo escribes "Lucabot", entiendo que me hablas a mí, no que eso compraste.',

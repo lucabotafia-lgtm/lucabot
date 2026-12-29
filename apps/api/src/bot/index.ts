@@ -23,7 +23,8 @@ import { emparejar } from '../services/billetera.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm, isConfigPhrase, NO_GASTO_RE } from './rules-parser.js';
-import { categorize, pickAccount, pickToAccount, looksLikePerson, esPagoAPersona, withCaption, transferenciaPorTexto } from './categorize.js';
+import { sugerirPorPersona } from './sugerir.js';
+import { categorize, pickAccount, pickToAccount, looksLikePerson, esPagoAPersona, tituloDicho, PAGO_A, withCaption, transferenciaPorTexto } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
@@ -619,6 +620,11 @@ export class Bot {
     const text = prefix ? F.registeredText(tx, p.label, F.hoyLine(s), extra).replace(/^✅ /, prefix) : F.registeredText(tx, p.label, F.hoyLine(s), extra);
     // el comprobante va a su propio nombre: casi seguro es plata entre sus cuentas
     const propio = ctx.user.name.length > 2 && norm(row.merchant ?? '').split(' ')[0] === norm(ctx.user.name).split(' ')[0];
+    const antes = tx.type === 'gasto' && tx.status === 'por_clasificar' && !propio ? await sugerirPorPersona(this.d.db, ctx.user.id, row, ctx.idx) : null;
+    if (antes) return this.reply(ctx, {
+      text: `${text.split('\n')[0]}\n¿Es ${antes.nombre && norm(antes.nombre) !== norm(antes.cat.name) ? `*${antes.nombre}* (${ctx.idx.label(antes.cat.id)})` : `*${ctx.idx.label(antes.cat.id)}*`}, como cuando le pagaste antes?${extra.length ? `\n${extra.join('\n')}` : ''}`,
+      buttons: [{ id: `setcat:${tx.id}:${antes.cat.id}:g:s`, title: 'Sí' }, { id: `cat:${tx.id}`, title: 'Otra' }, { id: `undo:${tx.id}`, title: 'Deshacer' }]
+    });
     if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text: propio ? `${text}\n🔄 ¿Era entre tus cuentas? Escribe *era transferencia* y lo cambio.` : text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
@@ -711,15 +717,18 @@ export class Bot {
   }
 
   /** Aplica la categoría a un gasto, aprende la regla por comercio y responde */
-  private async applyCategory(ctx: Ctx, row0: TxRow, categoryId: string): Promise<void> {
+  private async applyCategory(ctx: Ctx, row0: TxRow, categoryId: string, nombre: string | null = null): Promise<void> {
     const db = this.d.db;
     const cat = ctx.idx.get(categoryId);
-    const row = cat ? await updateTx(db, ctx.user.id, row0.id, { category_id: cat.id }) : null;
+    // si el gasto solo tenía el nombre de la persona, pasa a llamarse como lo que se compró y la persona queda en la nota
+    const persona = esPagoAPersona(row0.merchant, row0.note, row0.source) ? row0.merchant! : null;
+    const renombra = persona && nombre ? { merchant: nombre, note: norm(row0.note ?? '').includes(norm(PAGO_A + persona)) ? row0.note : [PAGO_A + persona, row0.note].filter(Boolean).join(' · ') } : {};
+    const row = cat ? await updateTx(db, ctx.user.id, row0.id, { category_id: cat.id, ...renombra }) : null;
     if (!row || !cat) return this.reply(ctx, { text: 'No pude cambiar la categoría.' });
     let learned = false;
     // un regalo depende de la ocasión, no del comercio: no se aprende "Metro = Regalos"
     // ni la persona a la que se le yapeó: hoy fue pan, mañana puede ser otra cosa
-    if (row.merchant && norm(cat.name) !== 'regalos' && !esPagoAPersona(row.merchant, row.note, row.source)) {
+    if (row.merchant && norm(cat.name) !== 'regalos' && !persona) {
       const clean = stripSymbols(row.merchant);
       const existing = ctx.rules.find((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(clean));
       if (clean && !existing) { await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id }); learned = true; }
@@ -727,7 +736,7 @@ export class Bot {
     }
     const s = await monthSummary(db, ctx.user, this.now());
     const label = ctx.idx.label(cat.id);
-    return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} → ${label}.${learned ? ` La próxima vez "${stripSymbols(row.merchant!)}" va directo a ${label}.` : ''}\n${F.hoyLine(s)}` });
+    return this.reply(ctx, { text: `✅ ${row.merchant ?? 'Gasto'} → ${label}.${learned ? ` La próxima vez "${stripSymbols(row.merchant!)}" va directo a ${label}.` : ''}${persona && nombre ? ` En la nota quedó que le pagaste a ${persona}.` : ''}\n${F.hoyLine(s)}` });
   }
 
   /** Texto que es solo una categoría ("antojos", "ponlo en antojos", "era comida"): la aplica al último gasto por clasificar */
@@ -747,7 +756,7 @@ export class Bot {
       await this.reply(ctx, { text: `${cat.emoji} ${cat.name}. ¿Cuál exactamente?`, list: { button: 'Elegir', rows: [...kids.slice(0, 9).map((c) => ({ id: `setcat:${last.id}:${c.id}`, title: `${c.emoji} ${c.name}` })), { id: `setcat:${last.id}:${cat.id}:g`, title: `${cat.emoji} ${cat.name} en general` }] } });
       return true;
     }
-    await this.applyCategory(ctx, last, cat.id);
+    await this.applyCategory(ctx, last, cat.id, tituloDicho(text, ctx.idx));
     return true;
   }
 
@@ -814,7 +823,8 @@ export class Bot {
           ] }
         });
       }
-      return this.applyCategory(ctx, row0, cat.id);
+      const antes = id.split(':')[4] === 's' ? await sugerirPorPersona(db, ctx.user.id, row0, ctx.idx) : null; // tocó "Sí" a la sugerencia
+      return this.applyCategory(ctx, row0, cat.id, antes?.cat.id === cat.id ? antes.nombre : null);
     }
     if (kind === 'acc' && a === 'add') {
       const bank = bankByKey(b);
@@ -952,6 +962,11 @@ export class Bot {
   /** "sí" / "no" escritos sin botón: aplican a la última acción pendiente */
   private async confirmByText(ctx: Ctx, confirm: 'si' | 'no'): Promise<void> {
     const pa = await latestPendingAction<Record<string, unknown>>(this.d.db, ctx.user.id);
+    if (!pa && confirm === 'si') { // "sí" escrito a "¿Es Transporte, como cuando le pagaste antes?"
+      const last = await lastWhatsappTx(this.d.db, ctx.user.id, 2);
+      const antes = last?.type === 'gasto' && last.status === 'por_clasificar' ? await sugerirPorPersona(this.d.db, ctx.user.id, last, ctx.idx) : null;
+      if (last && antes) return this.applyCategory(ctx, last, antes.cat.id, antes.nombre);
+    }
     if (!pa) return this.reply(ctx, confirm === 'si' ? { text: '👍' } : { text: 'Ok. Si quieres cambiar algo, dime por ejemplo "no, eran 30" o "deshacer".' });
     if (pa.kind === 'registrar_multi') return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, confirm === 'si' ? 'si' : 'despues');
     if (pa.kind === 'duplicado') return this.resolvePending(ctx, pa.id, pa.kind, pa.payload, confirm === 'si' ? 'otro' : 'mismo');
@@ -989,7 +1004,7 @@ export class Bot {
       const cat = ctx.idx.byName(c.value, row.type === 'ingreso' ? 'ingreso' : 'gasto') ?? categorize({ type: row.type, amount: null, currency: 'PEN', merchant: c.value }, ctx.idx, ctx.rules).category;
       if (row.type === 'ingreso' && !ctx.idx.byName(c.value, 'ingreso')) return this.reply(ctx, { text: `Lo último que anotaste es un ingreso (${row.merchant ?? 'Ingreso'} ${F.S(row.amount_home_cents)}). Si era un gasto, escribe *deshacer* y anótalo de nuevo, por ejemplo "${c.value} ${Math.round(row.amount_home_cents / 100)}".` });
       if (!cat) return this.reply(ctx, { text: `No encontré la categoría "${c.value}". Elígela de la lista.`, list: this.categoryList(ctx, row, 0) });
-      if (row.type === 'gasto') return this.applyCategory(ctx, row, cat.id);
+      if (row.type === 'gasto') return this.applyCategory(ctx, row, cat.id, tituloDicho(ctx.msg.text ?? '', ctx.idx));
       updated = await updateTx(db, ctx.user.id, row.id, { category_id: cat.id });
       what = `ahora es ${ctx.idx.label(cat.id)}`;
     } else if (c.field === 'account') {

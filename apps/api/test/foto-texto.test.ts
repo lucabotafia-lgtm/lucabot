@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { makeApp, reseed, say, BRANDON } from './helpers.js';
-import { getPool, closePool } from '@lucabot/core';
+import { tituloDicho } from '../src/bot/categorize.js';
+import { getPool, closePool, categoryIndex } from '@lucabot/core';
 import type { GeminiClient } from '../src/bot/gemini.js';
 
 const lector = (merchant: string, amount: number): GeminiClient => ({
@@ -114,5 +115,37 @@ describe('Yape a una persona', () => {
       const r = await say(app, BRANDON, { text: 'era transporte' }); expect(/La próxima vez/.test(r.text), nombre).toBe(aprende);
       await app.close();
     }
+  });
+});
+
+describe('Sugerir por lo que ya le pagaste', () => {
+  const v = { amount: 1.5, phone: '706' as string | null };
+  const g: GeminiClient = { async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: v.amount, currency: 'PEN', merchant: 'Melissa Car', to_person: true, phone_last3: v.phone, account_hint: 'BCP', operation_number: String(Math.random()).slice(2, 10) }] } : null; } };
+  const n = async () => (await getPool().query(`select t.status, t.merchant, c.name cat, t.note from transactions t left join categories c on c.id=t.category_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
+  it('propone, no pone; por celular y monto; el texto claro no pregunta; "sí" lo aplica', async () => {
+    await reseed(); const app = await makeApp({ gemini: g });
+    const yape = async (amount: number, phone: string | null, text?: string) => {
+      await getPool().query("update transactions set occurred_at = occurred_at - interval '1 hour'"); Object.assign(v, { amount, phone });
+      return say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
+    };
+    let r = await yape(1.5, '706'); expect(r.text).toContain('¿En qué categoría va?');          // persona nueva
+    await say(app, BRANDON, { text: 'eso fue de mi pasaje' }); expect(await n()).toMatchObject({ cat: 'Transporte', merchant: 'Pasaje' }); expect((await n()).note).toContain('Pago a Melissa Car (…706)');
+    r = await yape(2, '706'); expect(r.text).toContain('¿Es *Pasaje* (Transporte)'); expect(await n()).toMatchObject({ status: 'por_clasificar', cat: null });
+    await say(app, BRANDON, { text: 'sí' }); expect(await n()).toMatchObject({ status: 'confirmada', cat: 'Transporte', merchant: 'Pasaje' });
+    r = await yape(25, '706', 'almuerzo'); expect(r.text).not.toContain('¿Es'); expect((await n()).cat).toBe('Almuerzo trabajo'); // manda el texto
+    r = await yape(24, '706'); expect(r.text).toContain('Almuerzo trabajo');                     // monto parecido
+    r = await yape(1.8, '706', 'lo de ayer'); expect(r.text).toContain('¿Es *Pasaje* (Transporte)');      // texto que no dice qué fue
+    r = await yape(1.5, '515'); expect(r.text).not.toContain('¿Es');                             // otra Melissa
+    r = await yape(1.5, null); expect(r.text).toContain('¿Es *Pasaje* (Transporte)');                    // sin celular: por nombre
+    const id = (r as { options?: { id: string; title: string }[] }).options?.find((o) => o.title === 'Sí')?.id; expect(id).toMatch(/^setcat:/);
+    expect((await n()).note).toContain('Pago a Melissa Car');
+    await say(app, BRANDON, { button_id: id } as never); expect(await n()).toMatchObject({ cat: 'Transporte', merchant: 'Pasaje' });
+    await app.close();
+  });
+});
+
+describe('tituloDicho', () => {
+  it.each([['Allá, eso fue de mi pasaje, este, Luca Bot.', 'Pasaje'], ['era antojos', 'Antojos'], ['ponlo en transporte', 'Transporte'], ['fue pan con queso', 'Pan con queso'], ['no', null], ['fue algo que compramos ayer con mi hermano en el centro', null]])('%s → %s', async (t, r) => {
+    const idx = await categoryIndex(getPool(), await uid()); expect(tituloDicho(t, idx)).toBe(r);
   });
 });

@@ -22,6 +22,7 @@ export const ItemSchema = z.object({
   looks_like_person: z.boolean().nullable().optional(),      // destino de transferencia que parece una persona ("a mi mamá")
   note: z.string().nullable().optional(),
   to_person: z.boolean().nullable().optional(),             // voucher a una persona (Yape/Plin): merchant es a quién se le pagó, no qué se compró
+  phone_last3: z.string().nullable().optional(),            // 3 últimos números del celular de esa persona, si el voucher los muestra
   own_transfer: z.boolean().nullable().optional(),          // el voucher dice que es entre cuentas del mismo titular
   caption: z.string().nullable().optional()                  // texto que el usuario escribió junto a la foto (lo pone el bot, no Gemini)
 });

@@ -5,6 +5,7 @@ import { matchAccount, entrada, categoryIndex, listAccounts, listRules, createTx
 import { usdRate } from '../env.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import { categorize, pickAccount, withCaption, transferenciaPorTexto } from '../bot/categorize.js';
+import { sugerirPorPersona } from '../bot/sugerir.js';
 import { stripSymbols } from '../bot/rules-parser.js';
 
 let cached: { key: string; client: GeminiClient | null } | null = null;
@@ -59,5 +60,6 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
     type, amount_cents, currency, fx_rate, account_id: account?.id ?? fallbackAccount?.id ?? null, category_id: cat.category?.id ?? null,
     merchant, note, occurred_at: occurred, status: cat.category || type === 'ingreso' ? 'por_confirmar' : 'por_clasificar', source: 'whatsapp_foto'
   });
-  return { tx, leida: true, mensaje: `Leí ${merchant ?? 'el voucher'}: ${currency === 'USD' ? 'US$' : 'S/.'} ${(amount_cents / 100).toFixed(2)}${cat.category ? ` · ${idx.label(cat.category.id)}` : ' · sin categoría'}. Revisa y confirma.` };
+  const antes = type === 'gasto' && !cat.category ? await sugerirPorPersona(db, user.id, tx, idx) : null;
+  return { tx, leida: true, mensaje: `Leí ${merchant ?? 'el voucher'}: ${currency === 'USD' ? 'US$' : 'S/.'} ${(amount_cents / 100).toFixed(2)}${cat.category ? ` · ${idx.label(cat.category.id)}` : antes ? ` · la vez pasada fue ${idx.label(antes.cat.id)}` : ' · sin categoría'}. Revisa y confirma.` };
 }
