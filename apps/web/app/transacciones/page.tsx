@@ -209,7 +209,7 @@ function Transacciones() {
                 <tr key={t.id} onClick={() => setSel(t)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(t)}>
                   <td className="tnum muted">{period === "hoy" ? hora(t.occurred_at) : `${fechaNum(t.occurred_at)} · ${hora(t.occurred_at)}`}</td>
                   <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
-                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? (t.payee ? "" : nombreTx(t))}</b>{t.note && <small className="muted"> · {t.note}</small>}</td>
+                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? (t.payee ? "" : nombreTx(t))}</b></td>
                   <td className="muted">{t.payee ?? ""}</td>
                   <td>{t.type === "transferencia" ? <span className="chip c-pur">Transferencia</span> : t.status === "por_clasificar" ? <span className="chip c-warn">Por clasificar</span> : <span className="chip c-line">{t.category?.name ?? "—"}</span>}</td>
                   <td className="muted"><Medio t={t} /></td>

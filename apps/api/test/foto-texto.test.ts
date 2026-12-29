@@ -166,3 +166,9 @@ describe('Descripción y pagado a', () => {
     await app.close();
   });
 });
+
+it('la recarga del Metropolitano es Transporte, no Recargas', async () => {
+  await reseed(); const app = await makeApp({ gemini: lector('Metropolitano y Corredores', 30) });
+  await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'Recarga metropolitano' });
+  expect(await ultimo()).toMatchObject({ cat: 'Transporte', merchant: 'Recarga metropolitano', payee: 'Metropolitano y Corredores' }); await app.close();
+});

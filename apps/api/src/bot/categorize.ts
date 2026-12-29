@@ -5,6 +5,7 @@ import type { Item } from './understanding.js';
 
 // [patrón, etiqueta de categoría]
 const KEYWORDS: [RegExp, string][] = [
+  [/\b(metropolitano|lima pass|linea 1|corredor(es)?)\b/, 'Transporte'], // "recarga metropolitano" es pasaje, no saldo de celular
   [/\brecargas?\b/, 'Servicios › Recargas'],
   [/\b(cuota del gym|cuota del gimnasio|gym|gimnasio|smart fit|bodytech)\b/, 'Suscripciones'],
   [/\b(uber|taxi|cabify|didi|indriver|beat|bus|combi|micro|metropolitano|metro de lima|tren|corredor|pasaje|pasajes|gasolina|grifo|primax|repsol|peaje|estacionamiento|parking|cochera|peru rail|moto)\b/, 'Transporte'],
@@ -49,7 +50,8 @@ const rx = (name: string) => norm(name).replace(/[^a-z0-9ñ ]/g, ' ').trim().rep
 /** Categoría que la persona escribió con su nombre dentro del texto: "pan con queso antojos comida" → Antojos. La subcategoría manda; la principal solo cuenta al final ("comida de perro" no es Comida). */
 export function categoriaEscrita(text: string, idx: CategoryIndex, kind: Category['kind'] = 'gasto'): Category | null {
   const t = norm(text).replace(/[^a-z0-9ñ ]/g, ' ').replace(/ +/g, ' ').trim();
-  const todas = idx.all.filter((c) => c.kind === kind && !idx.isHidden(c) && rx(c.name).length >= 4);
+  const pasaje = /\b(metropolitano|lima pass|linea 1|corredor(es)?)\b/.test(t);
+  const todas = idx.all.filter((c) => c.kind === kind && !idx.isHidden(c) && rx(c.name).length >= 4 && !(pasaje && norm(c.name) === 'recargas'));
   const hijas = todas.filter((c) => c.parent_id && new RegExp(`(^| )${rx(c.name)}( |$)`).test(t));
   const raiz = todas.find((c) => !c.parent_id && new RegExp(`(^| )${rx(c.name)}$`).test(t)) ?? null;
   if (hijas.length) return hijas.find((c) => raiz && c.parent_id === raiz.id) ?? hijas.sort((a, b) => b.name.length - a.name.length)[0];

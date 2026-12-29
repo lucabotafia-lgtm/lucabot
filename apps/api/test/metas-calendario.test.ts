@@ -73,8 +73,8 @@ describe('R7.3 · compromisos recurrentes con alcance', () => {
     const r = await app.inject({ method: 'PATCH', url: `/api/calendario/compromisos/${netflixId}`, headers: H, payload: { scope: 'solo_este', until: addDays(today, -1) } });
     expect(r.statusCode).toBe(400);
     await send('PATCH', `/api/calendario/compromisos/${netflixId}`, { scope: 'solo_este', until: addDays(today, 3) });
-    const cal = await get(`/api/metas/calendario?mes=${monthOf(today)}`);
-    const occ = cal.days.flatMap((d: { payments: { id: string; due: string; postponed: boolean }[] }) => d.payments).find((p: { id: string }) => p.id === netflixId);
+    const cal = await get(`/api/metas/calendario?mes=${monthOf(addDays(today, 3))}`); // a fin de mes, la nueva fecha cae en el mes siguiente
+    const occ = cal.days.flatMap((d: { payments: { id: string; due: string; postponed: boolean }[] }) => d.payments).find((p: { id: string; postponed: boolean }) => p.id === netflixId && p.postponed);
     expect(occ).toMatchObject({ due: addDays(today, 3), postponed: true });
   });
   it('pausar solo este mes lo salta; pausar desde ahora lo apaga hasta reanudar', async () => {
