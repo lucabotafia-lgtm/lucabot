@@ -124,6 +124,9 @@ small { font-size: 12px; }
 .chips.pur > button[aria-pressed="true"] { background: var(--purple); border-color: var(--purple); }
 
 .field { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font-size: 14px; background: var(--panel-2); color: var(--fg); min-height: 44px; }
+/* iPhone les pone su propio ancho a fecha y hora y se montan sobre lo de al lado */
+input[type="date"].field, input[type="time"].field { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input[type="date"].field::-webkit-date-and-time-value, input[type="time"].field::-webkit-date-and-time-value { text-align: left; }
 .field:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal); }
 .field::placeholder { color: var(--muted); }
 label.lbl { display: block; margin-bottom: 6px; }

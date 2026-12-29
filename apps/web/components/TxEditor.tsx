@@ -150,7 +150,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div style={{ marginTop: 12 }}>
         <div className="lbl" style={{ marginBottom: 6 }}>{tipo === "transferencia" ? "Salió de" : "Cuenta"}</div>
         <div className="chips">
-          {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>) : <Sk h={32} />}
+          {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}{a.last4 && !a.name.includes(a.last4) ? ` ·${a.last4}` : ""}</button>) : <Sk h={32} />}
         </div>
       </div>
 
@@ -158,9 +158,9 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
         <div style={{ marginTop: 12 }}>
           <div className="lbl" style={{ marginBottom: 6 }}>Llegó a</div>
           <div className="chips pur">
-            {accounts ? accounts.filter((a) => a.id !== accId).map((a) => <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>) : <Sk h={32} />}
+            {accounts ? accounts.filter((a) => a.id !== accId).map((a) => <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}{a.last4 && !a.name.includes(a.last4) ? ` ·${a.last4}` : ""}</button>) : <Sk h={32} />}
           </div>
-          <p className="hint">Es la misma plata cambiando de cuenta: no cuenta como gasto ni como ingreso.</p>
+          <p className="hint">Es la misma plata cambiando de cuenta: no cuenta como gasto ni como ingreso. ¿Falta una de tus cuentas? <a className="link" href="/billetera">Agrégala en Mi billetera</a>.</p>
         </div>
       )}
 

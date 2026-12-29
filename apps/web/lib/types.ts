@@ -141,6 +141,7 @@ export type Account = {
   balance_cents: number;
   currency: string;
   linked_to?: string | null; // módulo cuentas: cuenta madre (Yape → Débito BCP)
+  last4?: string | null;
 };
 
 export type Category = {

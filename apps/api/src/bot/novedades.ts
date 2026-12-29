@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.14.3 · 28 dic 2026* · Arreglos al editar un movimiento',
+  '· En iPhone, Fecha y Hora ya no se montan una sobre otra.',
+  '· Tus cuentas salen con sus 4 últimos números, para distinguir dos del mismo banco.',
+  '· Si te falta una cuenta al corregir un movimiento, hay un enlace para agregarla en Mi billetera.',
+  '',
   '*v0.14.2 · 28 dic 2026* · Tu texto manda en las fotos',
   '· Si mandas un Yape con texto, el gasto se llama como lo que compraste ("Pan con queso") y la persona queda en la nota.',
   '· Si escribes la categoría junto a la foto ("antojos"), va directo ahí.',
