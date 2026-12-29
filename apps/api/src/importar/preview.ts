@@ -22,7 +22,7 @@ function itemToRow(item: Item, base: { date: string; time: string | null; author
   const time = item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint) ? item.time_hint.padStart(5, '0') : base.time;
   return {
     i, date: day, time, type: item.type, amount_cents: amount, currency: 'PEN',
-    description: clean(item.merchant ? stripSymbols(item.merchant) : '') || (base.image ? 'Voucher' : ''),
+    description: clean(stripSymbols([item.merchant, item.payee].filter(Boolean).join(' en '))) || (base.image ? 'Voucher' : ''),
     note: [item.note, usd ? `US$ ${item.amount}` : null].filter(Boolean).join(' · ') || null,
     category_id: cat?.id ?? null, category_label: cat ? ctx.idx.label(cat.id) : null,
     account_id: account?.id ?? null, author: base.author ?? null, source_line: base.source_line ?? null, image: base.image ?? null,

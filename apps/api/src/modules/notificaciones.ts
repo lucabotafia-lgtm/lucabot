@@ -146,7 +146,7 @@ export async function register(app: FastifyInstance): Promise<void> {
   app.get('/api/configuracion/exportar', { preHandler: authed }, async (req, reply) => {
     const u = currentUser(req);
     const rows = await exportAllRows(app.db, u.id);
-    const cols = ['fecha', 'tipo', 'monto', 'moneda', 'monto_soles', 'cuenta', 'cuenta_destino', 'categoria', 'comercio', 'nota', 'estado', 'origen', 'persona'];
+    const cols = ['fecha', 'tipo', 'monto', 'moneda', 'monto_soles', 'cuenta', 'cuenta_destino', 'categoria', 'descripcion', 'pagado_a', 'nota', 'estado', 'origen', 'persona'];
     const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     for (const r of rows as Record<string, unknown>[]) if (r.moneda === 'PEN') r.moneda = u.currency;
     const cab = u.currency === 'PEN' ? cols : cols.map((c) => (c === 'monto_soles' ? `monto_${u.currency.toLowerCase()}` : c));

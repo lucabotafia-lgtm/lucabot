@@ -340,7 +340,7 @@ export async function exportAllRows(db: Db, userId: string): Promise<Record<stri
   return many(
     db,
     `select t.occurred_at::text as fecha, t.type as tipo, t.amount_cents / 100.0 as monto, t.currency as moneda, t.amount_home_cents / 100.0 as monto_soles,
-            a.name as cuenta, b.name as cuenta_destino, coalesce(p.name || ' › ', '') || coalesce(c.name, '') as categoria, t.merchant as comercio, t.note as nota, t.status as estado, t.source as origen, t.person_tag as persona
+            a.name as cuenta, b.name as cuenta_destino, coalesce(p.name || ' › ', '') || coalesce(c.name, '') as categoria, t.merchant as descripcion, t.payee as pagado_a, t.note as nota, t.status as estado, t.source as origen, t.person_tag as persona
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id left join categories c on c.id = t.category_id left join categories p on p.id = c.parent_id
      where t.user_id = $1 order by t.occurred_at`,
     [userId]

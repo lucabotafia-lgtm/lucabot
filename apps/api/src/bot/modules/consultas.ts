@@ -177,7 +177,7 @@ export const module: BotModule = {
         if (d) return pasarATransferencia(ctx, api, row, d.from, d.to);
         const otras = ctx.accounts.filter((a) => a.is_active && a.id !== row.account_id && !a.linked_to).slice(0, 10);
         const de = ctx.accounts.find((a) => a.id === row.account_id);
-        return say(`🔄 ${row.merchant ?? 'El movimiento'} de ${S(row.amount_home_cents)} salió de *${de?.name ?? 'tu cuenta'}*. ¿A cuál de tus cuentas llegó?\nSi salió de otra, escríbeme "era transferencia de bbva a bcp".`, { list: { button: 'Elegir cuenta', rows: otras.map((a) => ({ id: `cons:tr:${row.id}:${a.id}`, title: a.name.slice(0, 24) })) } });
+        return say(`🔄 ${row.merchant ?? row.payee ?? 'El movimiento'} de ${S(row.amount_home_cents)} salió de *${de?.name ?? 'tu cuenta'}*. ¿A cuál de tus cuentas llegó?\nSi salió de otra, escríbeme "era transferencia de bbva a bcp".`, { list: { button: 'Elegir cuenta', rows: otras.map((a) => ({ id: `cons:tr:${row.id}:${a.id}`, title: a.name.slice(0, 24) })) } });
       }
     }
 
@@ -190,10 +190,10 @@ export const module: BotModule = {
         const d = m[2] === 'hoy' ? 0 : m[2] === 'ayer' ? -1 : -2; const base = new Date(row.occurred_at); const cur = new Intl.DateTimeFormat('en-CA', { timeZone: ctx.tz }).format(base);
         const dif = (Date.parse(addDays(today, d)) - Date.parse(cur)) / 864e5;
         await updateTx(db, ctx.user.id, row.id, { occurred_at: new Date(base.getTime() + dif * 864e5) });
-        return say(`✏️ ${row.merchant ?? 'El gasto'} quedó con fecha de ${m[2]}.`);
+        return say(`✏️ ${row.merchant ?? row.payee ?? 'El gasto'} quedó con fecha de ${m[2]}.`);
       }
-      if (row && acc && !cat) { await updateTx(db, ctx.user.id, row.id, { account_id: acc.id }); const s = await monthSummary(db, ctx.user, api.now()); return say(`✏️ ${row.merchant ?? 'El gasto'} ahora salió de *${acc.name}*.\n${s.libre_cents < 0 ? '🔴' : '🟢'} Libre para gastar: ${S(s.libre_cents)}.`); }
-      if (row && cat) { await updateTx(db, ctx.user.id, row.id, { category_id: cat.id }); return say(`✏️ ${row.merchant ?? 'El gasto'} ahora es ${cat.emoji} *${ctx.idx.label(cat.id)}*.`); }
+      if (row && acc && !cat) { await updateTx(db, ctx.user.id, row.id, { account_id: acc.id }); const s = await monthSummary(db, ctx.user, api.now()); return say(`✏️ ${row.merchant ?? row.payee ?? 'El gasto'} ahora salió de *${acc.name}*.\n${s.libre_cents < 0 ? '🔴' : '🟢'} Libre para gastar: ${S(s.libre_cents)}.`); }
+      if (row && cat) { await updateTx(db, ctx.user.id, row.id, { category_id: cat.id }); return say(`✏️ ${row.merchant ?? row.payee ?? 'El gasto'} ahora es ${cat.emoji} *${ctx.idx.label(cat.id)}*.`); }
       if (!row && (acc || cat)) return say(`No encuentro un movimiento reciente de "${m[1].trim()}". Mira los últimos con /movimientos.`);
     }
 
@@ -220,7 +220,7 @@ export const module: BotModule = {
       const acc = /\bcon\b/.test(q[1]) || /^(yape|plin|efectivo|black|visa)\b/.test(que) ? matchAccount(ctx.accounts, que) : null;
       const n = normalizeText(que);
       const cat = acc ? null : ctx.idx.byName(que, 'gasto');
-      const porNombre = todas.filter((r) => normalizeText(`${r.merchant ?? ''} ${r.note ?? ''}`).includes(n.replace(/s$/, '')));
+      const porNombre = todas.filter((r) => normalizeText(`${r.merchant ?? ''} ${r.payee ?? ''} ${r.note ?? ''}`).includes(n.replace(/s$/, '')));
       const cat2 = cat ?? (porNombre.length || acc ? null : categorize({ type: 'gasto', amount: null, currency: 'PEN', merchant: que }, ctx.idx, ctx.rules).category);
       const hijos = cat2 ? new Set(ctx.idx.all.filter((c) => c.id === cat2.id || c.parent_id === cat2.id).map((c) => c.id)) : null;
       const sel = acc ? todas.filter((r) => r.account_id === acc.id) : hijos ? todas.filter((r) => r.category_id && hijos.has(r.category_id)) : porNombre;
@@ -273,7 +273,7 @@ async function comoSi(ctx: BotCtx, api: BotApi, texto: string): Promise<boolean>
 }
 
 async function pasarATransferencia(ctx: BotCtx, api: BotApi, row: TxRow, from: Account, to: Account): Promise<boolean> {
-  await updateTx(api.db, ctx.user.id, row.id, { type: 'transferencia', account_id: from.id, to_account_id: to.id, merchant: null });
+  await updateTx(api.db, ctx.user.id, row.id, { type: 'transferencia', account_id: from.id, to_account_id: to.id, merchant: null, payee: null });
   const s = await monthSummary(api.db, ctx.user, api.now());
   await api.reply(ctx, { text: `🔄 Listo, lo cambié: ${S(row.amount_home_cents)} de *${from.name}* a *${to.name}*. Ya no cuenta como gasto.\nDisponible ${S(s.money.disponible_cents)} · Ahorrado ${S(s.money.ahorrado_cents)}`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] });
   return true;

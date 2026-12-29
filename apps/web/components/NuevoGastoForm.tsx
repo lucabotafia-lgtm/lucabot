@@ -55,6 +55,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   useEffect(() => { setHayVoz(!!speechApi()); }, []);
   const [fecha, setFecha] = useState(isoLocal(hoy()).slice(0, 10));
   const [desc, setDesc] = useState("");
+  const [quien, setQuien] = useState("");
   const [catId, setCatId] = useState<string | null>(null);
   const [catTouched, setCatTouched] = useState(false);
   const [accId, setAccId] = useState<string | null>(null);
@@ -151,14 +152,15 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         account_id: accId,
         to_account_id: tab === "transferencia" ? toId : null,
         category_id: tab === "transferencia" ? null : catEfectiva,
-        merchant: desc || null,
+        merchant: desc.trim() || null,
+        payee: tab === "transferencia" ? null : quien.trim() || null,
         note: nota || null,
         occurred_at: `${fecha}T${isoLocal(new Date()).slice(11, 19)}`,
         ...(cur !== "PEN" ? { fx_rate: fxNum } : {}),
         ...(cuotasOk ? { installments_total: cuotas } : {}),
       } as Parameters<typeof api.createTx>[0]);
-      setOk(`Listo: ${desc || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? "transferencia" : "gasto")} ${soles(centsHome)} guardado.`);
-      setMonto(""); setDesc(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0); setCuotasOtro(false);
+      setOk(`Listo: ${desc || quien || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? "transferencia" : "gasto")} ${soles(centsHome)} guardado.`);
+      setMonto(""); setDesc(""); setQuien(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0); setCuotasOtro(false);
       if (!otro) onSaved?.(tx);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -215,6 +217,10 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
       <div className="card" style={{ marginTop: 8 }}>
         <label className="lbl" htmlFor="desc">Descripción</label>
         <input id="desc" className="field" placeholder={tab === "ingreso" ? "Sueldo, venta, reintegro…" : tab === "transferencia" ? "Pasé a ahorro, pago de tarjeta…" : "Café, taxi, almuerzo…"} value={desc} onChange={(e) => setDesc(e.target.value)} />
+        {tab !== "transferencia" && <>
+          <label className="lbl" htmlFor="quien" style={{ marginTop: 10, display: "block" }}>{tab === "ingreso" ? "Recibido de" : "Pagado a"} <small className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>(opcional)</small></label>
+          <input id="quien" className="field" placeholder={tab === "ingreso" ? "Persona o empresa" : "Tienda o persona"} value={quien} onChange={(e) => setQuien(e.target.value)} />
+        </>}
 
         {tab !== "transferencia" && (
           <div style={{ marginTop: 12 }}>

@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.16.0 · 28 dic 2026* · Qué compraste y a quién le pagaste',
+  '· Cada movimiento separa Descripción (Pasaje) de Pagado a (Melissa Car). La nota vuelve a ser solo tuya.',
+  '· Si no dices qué compraste, la descripción queda vacía: no pongo el nombre de la persona en su lugar.',
+  '· Puedes llenar o cambiar los dos en la web, y buscarlos por cualquiera.',
+  '· Reportes y Excel también los muestran por separado.',
+  '',
   '*v0.15.0 · 28 dic 2026* · Te sugiero la categoría',
   '· Si mandas solo la captura de un Yape a alguien a quien ya le pagaste, te propongo la categoría de antes: tocas Sí u Otra.',
   '· Distingo a dos personas con el mismo nombre por los 3 últimos números de su celular.',

@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './money.js';
 export * from './moneda.js';
+export * from './tiendas.js';
 export * from './dates.js';
 export * from './calc.js';
 export * from './db/index.js';

@@ -88,7 +88,7 @@ async function shareByText(ctx: BotCtx, api: BotApi, text: string): Promise<OutM
   // último gasto con ese comercio (o el último gasto si dice "último")
   const rows = await many<TxRow>(api.db, `select * from transactions where user_id = $1 and type = 'gasto' and status <> 'por_confirmar' and amount_cents > 0 order by occurred_at desc limit 60`, [ctx.user.id]);
   const isLast = /^(ultimo|el ultimo|ese|eso|este)$/.test(target);
-  const tx = isLast ? rows[0] : rows.find((r) => normalizeMerchant(r.merchant).includes(normalizeMerchant(target)) || normalizeMerchant(target).includes(normalizeMerchant(r.merchant) || '\u0000'));
+  const tx = isLast ? rows[0] : rows.find((r) => normalizeMerchant(r.merchant ?? r.payee).includes(normalizeMerchant(target)) || normalizeMerchant(target).includes(normalizeMerchant(r.merchant ?? r.payee) || '\u0000'));
   if (!tx) return { text: `No encontré un gasto reciente de "${target}". Si es nuevo, regístralo primero ("${target} 50") y luego me dices "comparte el gasto de ${target} con ${who}".` };
   const me = members.find((x) => x.user_id === ctx.user.id);
   const others = members.filter((x) => x.user_id !== ctx.user.id);
@@ -103,7 +103,7 @@ async function shareByText(ctx: BotCtx, api: BotApi, text: string): Promise<OutM
   const already = await findSpaceExpenseByTx(api.db, tx.id);
   const e = await shareExpense(api.db, space.id, ctx.user.id, { id: tx.id, amount_home_cents: tx.amount_home_cents }, split);
   const myPart = partCents(e.amount_cents, split.find((p) => p.user_id === ctx.user.id)?.pct ?? 0);
-  const lines = [`${already ? 'Actualicé' : 'Listo'} 👥 *${tx.merchant ?? 'Gasto'}* ${S(tx.amount_home_cents)} va a *${space.name}*.`,
+  const lines = [`${already ? 'Actualicé' : 'Listo'} 👥 *${tx.merchant ?? tx.payee ?? 'Gasto'}* ${S(tx.amount_home_cents)} va a *${space.name}*.`,
     `Reparto: ${split.filter((p) => p.pct > 0).map((p) => `${members.find((x) => x.user_id === p.user_id)?.name.split(' ')[0]} ${p.pct} %`).join(' · ')} → tu parte ${S(myPart)}${me ? '' : ''}.`,
     `Lo pagaste tú, así que ${others.map((x) => x.name.split(' ')[0]).join(' y ')} te ${others.length > 1 ? 'deben' : 'debe'} ${S(e.amount_cents - myPart)}.`];
   return { text: lines.join('\n'), buttons: [{ id: `compartidos:quitar:${e.id}:${space.id}`, title: 'Deshacer' }, { id: 'compartidos:ver', title: 'Ver espacio' }] };
@@ -231,7 +231,7 @@ export const module: BotModule = {
 /** Convierte un gasto ya registrado en consumo de la tarjeta adicional: borra el original y lo vuelve a crear según el modo. */
 async function applyCardToTx(ctx: BotCtx, api: BotApi, tx: TxRow, card: NonNullable<Awaited<ReturnType<typeof findAdditionalCard>>>, mode: 'yo_asumo' | 'me_devuelve') {
   const db = api.db;
-  const r = await registerCardConsumo(db, ctx.user, card, { amount_cents: tx.amount_home_cents, merchant: tx.merchant, category_id: tx.category_id, occurred_at: tx.occurred_at, mode, note: tx.note, wa_message_id: tx.wa_message_id });
+  const r = await registerCardConsumo(db, ctx.user, card, { amount_cents: tx.amount_home_cents, merchant: tx.merchant ?? tx.payee, category_id: tx.category_id, occurred_at: tx.occurred_at, mode, note: tx.note, wa_message_id: tx.wa_message_id });
   if (r.needs_choice) return;
   await db.query(`delete from transactions where id = $1 and user_id = $2`, [tx.id, ctx.user.id]);
   const text = mode === 'yo_asumo'

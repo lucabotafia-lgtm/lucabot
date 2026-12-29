@@ -23,6 +23,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   const [horaS, setHoraS] = useState("");
   const [nota, setNota] = useState("");
   const [desc, setDesc] = useState("");
+  const [quien, setQuien] = useState("");
   const [q, setQ] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     setFecha(local.slice(0, 10));
     setHoraS(local.slice(11, 16));
     setNota(tx.note ?? "");
-    setDesc(tx.merchant ?? "");
+    setDesc(tx.merchant ?? ""); setQuien(tx.payee ?? "");
     setQ(""); setConfirmDel(false); setErr(null);
     void api.accounts().then((r) => setAccounts(r.items));
   }, [tx]);
@@ -77,7 +78,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       if (tipo === "transferencia" && !aFuera && (!accId || !toId || accId === toId)) throw new Error("Elige de qué cuenta salió y a cuál llegó.");
       const t = await api.patchTx(tx.id, {
         ...(tipo !== tx.type ? { type: tipo } : {}), ...(aFuera ? {} : tipo === "transferencia" ? { to_account_id: toId } : tx.type === "transferencia" ? { to_account_id: null } : {}),
-        amount_cents: cents, category_id: tipo === "transferencia" ? null : catId, account_id: accId, merchant: desc || null, note: nota || null,
+        amount_cents: cents, category_id: tipo === "transferencia" ? null : catId, account_id: accId, merchant: desc.trim() || null, payee: tipo === "transferencia" ? null : quien.trim() || null, note: nota || null,
         occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...(enMoneda ? { currency: tx.currency, fx_rate: fxNum } : {}), ...extra,
       } as Parameters<typeof api.patchTx>[1]);
       onSaved(t);
@@ -99,7 +100,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     <Sheet open={!!tx} onClose={onClose} title={tx.status === "por_confirmar" ? "Confirmar movimiento" : tx.status === "por_clasificar" ? "Clasificar movimiento" : "Editar movimiento"}>
       {pend && (
         <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: `4px solid ${tx.status === "por_confirmar" ? "var(--warn)" : "var(--purple)"}` }}>
-          <small>{tx.status === "por_confirmar" ? (tx.amount_cents ? "💬 LucaBot lo entendió de tu mensaje. Revisa y confirma." : `💬 LucaBot no entendió "${tx.note ?? tx.merchant ?? ""}". Ponle monto y categoría para registrarlo, o elimínalo.`) : "📥 Ya cuenta en tu Libre para gastar. Ponle categoría y queda ordenado."}</small>
+          <small>{tx.status === "por_confirmar" ? (tx.amount_cents ? "💬 LucaBot lo entendió de tu mensaje. Revisa y confirma." : `💬 LucaBot no entendió "${tx.note ?? tx.merchant ?? tx.payee ?? ""}". Ponle monto y categoría para registrarlo, o elimínalo.`) : "📥 Ya cuenta en tu Libre para gastar. Ponle categoría y queda ordenado."}</small>
         </div>
       )}
       <div style={{ textAlign: "center", padding: "4px 0 10px" }}>
@@ -127,7 +128,13 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       )}
 
       <label className="lbl" htmlFor="e-desc">Descripción</label>
-      <input id="e-desc" className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
+      <input id="e-desc" className="field" placeholder={tipo === "gasto" ? "¿Qué compraste?" : tipo === "ingreso" ? "¿De qué fue?" : "Opcional"} value={desc} onChange={(e) => setDesc(e.target.value)} />
+      {tipo !== "transferencia" && (
+        <div style={{ marginTop: 12 }}>
+          <label className="lbl" htmlFor="e-quien">{tipo === "ingreso" ? "Recibido de" : "Pagado a"}</label>
+          <input id="e-quien" className="field" placeholder="Tienda o persona" value={quien} onChange={(e) => setQuien(e.target.value)} />
+        </div>
+      )}
 
       {tipo !== "transferencia" && (
         <div style={{ marginTop: 12 }}>
@@ -172,6 +179,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div style={{ marginTop: 12 }}>
         <label className="lbl" htmlFor="e-nota">Nota</label>
         <input id="e-nota" className="field" placeholder="Opcional" value={nota} onChange={(e) => setNota(e.target.value)} />
+        {tx.operation && <small className="muted" style={{ display: "block", marginTop: 4 }}>N.º de operación {tx.operation}</small>}
       </div>
 
       {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
@@ -184,7 +192,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
           <button className="btn ghost" onClick={() => setConfirmDel(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}>🗑️ Eliminar</button>
         ) : (
           <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
-            <b>¿Eliminar "{desc || "este movimiento"}" de {soles(tx.amount_cents)}?</b>
+            <b>¿Eliminar "{desc || quien || "este movimiento"}" de {soles(tx.amount_cents)}?</b>
             <p className="hint" style={{ margin: "2px 0 10px" }}>No se puede deshacer. Si fue un error de monto, mejor edítalo.</p>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8 }}>
               <button className="btn sm ghost" onClick={() => setConfirmDel(false)}>No, volver</button>

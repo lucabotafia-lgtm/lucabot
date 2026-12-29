@@ -288,7 +288,7 @@ export function demoTransactions(q: TxQuery = {}): TxList {
   if (q.account) items = items.filter((t) => t.account?.id === q.account || t.to_account?.id === q.account);
   if (q.q) {
     const s = q.q.toLowerCase();
-    items = items.filter((t) => [t.merchant, t.note, t.category?.name, t.account?.name].some((x) => x?.toLowerCase().includes(s)));
+    items = items.filter((t) => [t.merchant, t.payee, t.note, t.category?.name, t.account?.name].some((x) => x?.toLowerCase().includes(s)));
   }
   const total = items.filter((t) => t.type === "gasto").reduce((s, t) => s + t.amount_home_cents, 0);
   return { items, total_cents: total, count: items.length };
@@ -308,6 +308,7 @@ export function demoCreateTx(b: TxInput): Tx {
     to_account: to ? ref(to) : null,
     category: c ? cref(c) : null,
     merchant: b.merchant ?? null,
+    payee: b.payee ?? null,
     note: b.note ?? null,
     occurred_at: b.occurred_at ?? isoLocal(DEMO_TODAY),
     status: b.status ?? "confirmada",
@@ -336,6 +337,7 @@ export function demoPatchTx(id: string, b: Partial<TxInput>): Tx {
     ...(b.account_id !== undefined ? { account: account ? ref(account) : null } : {}),
     ...(b.category_id !== undefined ? { category: c ? cref(c) : null } : {}),
     ...(b.merchant !== undefined ? { merchant: b.merchant } : {}),
+    ...(b.payee !== undefined ? { payee: b.payee } : {}),
     ...(b.note !== undefined ? { note: b.note } : {}),
     ...(b.occurred_at ? { occurred_at: b.occurred_at } : {}),
     ...(b.status ? { status: b.status } : {}),

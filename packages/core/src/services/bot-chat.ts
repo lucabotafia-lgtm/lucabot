@@ -49,7 +49,7 @@ export interface SmallExpenseRow { id: string; merchant: string | null; cat_name
 export async function smallExpenses(db: Db, userId: string, from: Date, to: Date, maxCents: number, limit = 30): Promise<{ rows: SmallExpenseRow[]; total_cents: number; count: number }> {
   const rows = await many<SmallExpenseRow>(
     db,
-    `select t.id, t.merchant, c.name as cat_name, t.amount_home_cents, t.occurred_at from transactions t left join categories c on c.id = t.category_id
+    `select t.id, coalesce(t.merchant, t.payee) as merchant, c.name as cat_name, t.amount_home_cents, t.occurred_at from transactions t left join categories c on c.id = t.category_id
      where t.user_id = $1 and t.type = 'gasto' and t.status in ('confirmada', 'por_clasificar') and t.occurred_at >= $2 and t.occurred_at < $3 and t.amount_home_cents > 0 and t.amount_home_cents <= $4
      order by t.occurred_at desc limit $5`,
     [userId, from, to, maxCents, limit]

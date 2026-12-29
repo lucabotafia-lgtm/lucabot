@@ -193,7 +193,7 @@ export const module: BotModule = {
       else { let name = `${bank} ${last4}`; for (let n = 2; all.some((x) => normalizeText(x.name) === normalizeText(name)); n++) name = `${bank} ${last4} (${n})`; acc = await createAccount(db, ctx.user.id, { name, bank, type: 'debito', kind: 'gastar', last4, sort_order: all.length + 1 }); }
       const tx = await findTx(db, ctx.user.id, tx_id);
       if (tx && acc) await updateTx(db, ctx.user.id, tx.id, { account_id: acc.id });
-      return say({ text: `✅ Listo: ·${last4} es *${acc?.name}*.${tx ? ` ${tx.merchant ?? 'Tu gasto'} ${S(tx.amount_home_cents)} quedó ahí.` : ''}${acc && acc.id !== base.id ? `\nPonle su saldo cuando puedas: "saldo ${acc.name.toLowerCase()} 350".` : ''}` });
+      return say({ text: `✅ Listo: ·${last4} es *${acc?.name}*.${tx ? ` ${tx.merchant ?? tx.payee ?? 'Tu gasto'} ${S(tx.amount_home_cents)} quedó ahí.` : ''}${acc && acc.id !== base.id ? `\nPonle su saldo cuando puedas: "saldo ${acc.name.toLowerCase()} 350".` : ''}` });
     }
     return false;
   }

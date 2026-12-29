@@ -13,7 +13,7 @@ const lector = (merchant: string, amount: number): GeminiClient => ({
 });
 const foto = Buffer.alloc(300, 1).toString('base64');
 const uid = async () => (await getPool().query('select id from users where phone=$1', [BRANDON])).rows[0].id as string;
-const ultimo = async () => (await getPool().query(`select c.name cat, t.note, t.merchant from transactions t left join categories c on c.id=t.category_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
+const ultimo = async () => (await getPool().query(`select c.name cat, t.note, t.merchant, t.payee, t.payee_person from transactions t left join categories c on c.id=t.category_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
 
 describe('Texto junto a la foto', () => {
   let app: FastifyInstance;
@@ -26,7 +26,7 @@ describe('Texto junto a la foto', () => {
     const t = await ultimo();
     expect(r.text).toContain('Metro');
     expect(t.cat).toBe(cat);
-    if (caption) expect(t.note).toContain(caption);
+    expect(t).toMatchObject({ payee: 'Metro', payee_person: false, merchant: caption && caption !== '🎁' ? caption[0].toUpperCase() + caption.slice(1) : null, note: caption === '🎁' ? '🎁' : null });
     await app.close();
   });
 
@@ -92,11 +92,11 @@ describe('Yape a una persona', () => {
   const yape = (merchant = 'Santiago Ter', to_person: boolean | null = true): GeminiClient => ({ async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: 10, currency: 'PEN', merchant, to_person, category_hint: 'Comida › Supermercado', account_hint: 'BCP', operation_number: String(Math.random()).slice(2, 10) }] } : null; } });
   it.each([
     ['Pan con queso antojos comida', 'Pan con queso', 'Antojos'], ['Pan con queso', 'Pan con queso', 'Supermercado'], ['almuerzo con yape', 'Almuerzo', 'Almuerzo trabajo'],
-    ['antojos', 'Antojos', 'Antojos'], ['comida de perro', 'Comida de perro', 'Mascotas'], [undefined, 'Santiago Ter', null], ['Lucabot', 'Santiago Ter', null], ['Lucabot, pasaje', 'Pasaje', 'Transporte']
+    ['antojos', null, 'Antojos'], ['comida de perro', 'Comida de perro', 'Mascotas'], [undefined, null, null], ['Lucabot', null, null], ['Lucabot, pasaje', 'Pasaje', 'Transporte']
   ])('"%s" → %s · %s', async (text, nombre, cat) => {
     await reseed(); const app = await makeApp({ gemini: yape() });
     await say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
-    const t = await ultimo(); expect(t).toMatchObject({ merchant: nombre, cat }); expect(t.note).toContain('Pago a Santiago Ter');
+    const t = await ultimo(); expect(t).toMatchObject({ merchant: nombre, cat, payee: 'Santiago Ter', payee_person: true, note: null });
     await app.close();
   });
   it('no aprende la categoría con el nombre de la persona, ni usa la que ya había aprendido', async () => {
@@ -121,7 +121,7 @@ describe('Yape a una persona', () => {
 describe('Sugerir por lo que ya le pagaste', () => {
   const v = { amount: 1.5, phone: '706' as string | null };
   const g: GeminiClient = { async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: v.amount, currency: 'PEN', merchant: 'Melissa Car', to_person: true, phone_last3: v.phone, account_hint: 'BCP', operation_number: String(Math.random()).slice(2, 10) }] } : null; } };
-  const n = async () => (await getPool().query(`select t.status, t.merchant, c.name cat, t.note from transactions t left join categories c on c.id=t.category_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
+  const n = async () => (await getPool().query(`select t.status, t.merchant, t.payee, t.payee_phone, c.name cat, t.note from transactions t left join categories c on c.id=t.category_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
   it('propone, no pone; por celular y monto; el texto claro no pregunta; "sí" lo aplica', async () => {
     await reseed(); const app = await makeApp({ gemini: g });
     const yape = async (amount: number, phone: string | null, text?: string) => {
@@ -129,7 +129,7 @@ describe('Sugerir por lo que ya le pagaste', () => {
       return say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
     };
     let r = await yape(1.5, '706'); expect(r.text).toContain('¿En qué categoría va?');          // persona nueva
-    await say(app, BRANDON, { text: 'eso fue de mi pasaje' }); expect(await n()).toMatchObject({ cat: 'Transporte', merchant: 'Pasaje' }); expect((await n()).note).toContain('Pago a Melissa Car (…706)');
+    await say(app, BRANDON, { text: 'eso fue de mi pasaje' }); expect(await n()).toMatchObject({ cat: 'Transporte', merchant: 'Pasaje' }); expect(await n()).toMatchObject({ payee: 'Melissa Car', payee_phone: '706', note: null });
     r = await yape(2, '706'); expect(r.text).toContain('¿Es *Pasaje* (Transporte)'); expect(await n()).toMatchObject({ status: 'por_clasificar', cat: null });
     await say(app, BRANDON, { text: 'sí' }); expect(await n()).toMatchObject({ status: 'confirmada', cat: 'Transporte', merchant: 'Pasaje' });
     r = await yape(25, '706', 'almuerzo'); expect(r.text).not.toContain('¿Es'); expect((await n()).cat).toBe('Almuerzo trabajo'); // manda el texto
@@ -138,14 +138,31 @@ describe('Sugerir por lo que ya le pagaste', () => {
     r = await yape(1.5, '515'); expect(r.text).not.toContain('¿Es');                             // otra Melissa
     r = await yape(1.5, null); expect(r.text).toContain('¿Es *Pasaje* (Transporte)');                    // sin celular: por nombre
     const id = (r as { options?: { id: string; title: string }[] }).options?.find((o) => o.title === 'Sí')?.id; expect(id).toMatch(/^setcat:/);
-    expect((await n()).note).toContain('Pago a Melissa Car');
     await say(app, BRANDON, { button_id: id } as never); expect(await n()).toMatchObject({ cat: 'Transporte', merchant: 'Pasaje' });
     await app.close();
   });
 });
 
 describe('tituloDicho', () => {
-  it.each([['Allá, eso fue de mi pasaje, este, Luca Bot.', 'Pasaje'], ['era antojos', 'Antojos'], ['ponlo en transporte', 'Transporte'], ['fue pan con queso', 'Pan con queso'], ['no', null], ['fue algo que compramos ayer con mi hermano en el centro', null]])('%s → %s', async (t, r) => {
+  it.each([['Allá, eso fue de mi pasaje, este, Luca Bot.', 'Pasaje'], ['era antojos', null], ['ponlo en transporte', null], ['fue pan con queso', 'Pan con queso'], ['no', null], ['fue algo que compramos ayer con mi hermano en el centro', null]])('%s → %s', async (t, r) => {
     const idx = await categoryIndex(getPool(), await uid()); expect(tituloDicho(t, idx)).toBe(r);
+  });
+});
+
+describe('Descripción y pagado a', () => {
+  it('por texto: la tienda va en pagado a; lo que compró, en descripción; sin tienda queda vacío', async () => {
+    await reseed(); const app = await makeApp();
+    for (const [t, merchant, payee] of [['metro 50', null, 'Metro'], ['cena en metro 41', 'Cena', 'Metro'], ['cena en plaza vea 42', 'Cena', 'Plaza Vea'], ['café 12', 'Café', null]] as const) { const r = await say(app, BRANDON, { text: t }); expect(await ultimo()).toMatchObject({ merchant, payee }); if (payee) expect(r.text).toContain(`en ${payee}`); if (merchant === 'Cena') expect((await ultimo()).cat).toBe('Restaurantes'); }
+    await app.close();
+  });
+  it('la web los edita por separado, los encuentra y salen en reportes y CSV', async () => {
+    const app = await makeApp(); const s = (await app.inject({ method: 'POST', url: '/auth/dev', payload: { phone: BRANDON } })).json().session; const headers = { authorization: `Bearer ${s}` };
+    const q = async (x: string) => (await app.inject({ url: `/api/transactions?period=todo&q=${encodeURIComponent(x)}`, headers })).json().items;
+    const acc = (await app.inject({ url: '/api/accounts', headers })).json().items[0].id;
+    const t = (await app.inject({ method: 'POST', url: '/api/transactions', headers, payload: { type: 'gasto', amount_cents: 777, account_id: acc, merchant: null, payee: 'Doña Pepa' } })).json();
+    expect(t).toMatchObject({ merchant: null, payee: 'Doña Pepa' }); expect((await q('pepa'))[0].id).toBe(t.id);
+    expect((await app.inject({ method: 'PATCH', url: `/api/transactions/${t.id}`, headers, payload: { merchant: 'Turrón', payee: '' } })).json()).toMatchObject({ merchant: 'Turrón' });
+    expect((await app.inject({ method: 'PATCH', url: `/api/transactions/${t.id}`, headers, payload: { type: 'transferencia', to_account_id: (await app.inject({ url: '/api/accounts', headers })).json().items[1].id } })).json().type).toBe('transferencia');
+    await app.close();
   });
 });

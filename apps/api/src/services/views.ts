@@ -323,7 +323,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
         const parts = fmt.formatToParts(r.occurred_at);
         const hh = Number(parts.find((x) => x.type === 'hour')?.value ?? 0) % 24;
         const mm = parts.find((x) => x.type === 'minute')?.value ?? '00';
-        return { time: `${hh}:${mm}`, label: r.merchant ?? r.cat_name ?? r.note ?? 'Gasto', emoji: r.cat_emoji ?? '❔', amount_cents: r.amount_home_cents };
+        return { time: `${hh}:${mm}`, label: r.merchant ?? r.payee ?? r.cat_name ?? r.note ?? 'Gasto', emoji: r.cat_emoji ?? '❔', amount_cents: r.amount_home_cents };
       });
     // Cierre de hoy (F22): solo para el día de hoy, con los mismos números que el semáforo del Home
     if ((ref ?? today) === today && !account && !medioIds) {

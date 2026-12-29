@@ -2,6 +2,7 @@
 import type { Db } from './pool.js';
 import { many, one } from './pool.js';
 import { createTx } from './transactions.js';
+import { esTienda } from '../tiendas.js';
 import type { TxType } from '../types.js';
 import { dayStart, dayEnd, addDays } from '../dates.js';
 
@@ -82,7 +83,7 @@ export async function deleteImportBatch(db: Db, userId: string, id: string): Pro
 export interface ExistingTx { id: string; type: TxType; amount_home_cents: number; day: string; merchant: string | null; account_id: string | null; import_batch_id: string | null }
 
 export async function existingForReconcile(db: Db, userId: string, from: string, to: string, tz: string): Promise<ExistingTx[]> {
-  return many(db, `select id, type, amount_home_cents, to_char(occurred_at at time zone $4, 'YYYY-MM-DD') as day, merchant, account_id, import_batch_id
+  return many(db, `select id, type, amount_home_cents, to_char(occurred_at at time zone $4, 'YYYY-MM-DD') as day, nullif(concat_ws(' ', payee, merchant), '') as merchant, account_id, import_batch_id
     from transactions where user_id = $1 and status <> 'por_confirmar' and amount_cents > 0 and occurred_at between $2 and $3`,
     [userId, dayStart(addDays(from, -1), tz), dayEnd(addDays(to, 1), tz), tz]);
 }
@@ -95,7 +96,7 @@ export async function insertImportRows(db: Db, userId: string, batchId: string, 
     if (!r.include || r.amount_cents <= 0 || r.tx_id) { out.push(r); continue; }
     const row = await createTx(db, userId, {
       type: r.type, amount_cents: r.amount_cents, currency: r.currency || 'PEN', account_id: r.account_id, category_id: r.type === 'gasto' ? r.category_id : (r.category_id ?? null),
-      merchant: r.description || null, note: r.note ?? (r.image ? `Voucher ${r.image}` : null), occurred_at: toInstant(r.date, r.time, tz), source: 'importado',
+      ...(r.type === 'gasto' && esTienda(r.description) ? { payee: r.description } : { merchant: r.description || null }), note: r.note ?? (r.image ? `Voucher ${r.image}` : null), occurred_at: toInstant(r.date, r.time, tz), source: 'importado',
       status: r.type === 'gasto' && !r.category_id ? 'por_clasificar' : 'confirmada'
     });
     await db.query(`update transactions set import_batch_id = $2 where id = $1`, [row.id, batchId]);

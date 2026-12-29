@@ -25,7 +25,7 @@ export default function NuevoPage() {
             <div className="lbl" style={{ marginBottom: 6 }}>Últimos registros</div>
             {!ultimas.data ? <><Sk h={40} /><div style={{ height: 8 }} /><Sk h={40} /></> : ultimas.data.items.slice(0, 6).map((t) => (
               <div className="row" key={t.id}>
-                <span>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? t.category?.name ?? t.note ?? "Movimiento"}<br /><small className="muted">{t.account?.name} · {hora(t.occurred_at)}</small></span>
+                <span>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? t.category?.name ?? t.payee ?? t.note ?? "Movimiento"}<br /><small className="muted">{t.account?.name} · {hora(t.occurred_at)}</small></span>
                 <span className={`amt ${t.type === "gasto" ? "neg" : t.type === "ingreso" ? "pos" : ""}`}>{t.type === "gasto" ? "−" : t.type === "ingreso" ? "+" : "↔ "}{soles(t.amount_cents)}</span>
               </div>
             ))}

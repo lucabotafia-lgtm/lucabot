@@ -93,7 +93,12 @@ export type Tx = {
   account: AccountRef | null;
   to_account: AccountRef | null;
   category: CategoryRef | null;
+  /** qué compró; null si no lo dijo */
   merchant: string | null;
+  /** a quién le pagó (tienda o persona) */
+  payee?: string | null;
+  payee_person?: boolean;
+  operation?: string | null;
   note: string | null;
   occurred_at: string;
   status: TxStatus;
@@ -126,6 +131,7 @@ export type TxInput = {
   to_account_id?: string | null;
   category_id?: string | null;
   merchant?: string | null;
+  payee?: string | null;
   note?: string | null;
   occurred_at?: string;
   status?: TxStatus;

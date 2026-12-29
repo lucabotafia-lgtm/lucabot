@@ -252,7 +252,7 @@ function DondeVa({ r, pc }: { r: Resumen; pc: boolean }) {
     <div style={{ display: "grid", gap: 10 }}>
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc ? "1fr 1fr" : "1fr", alignItems: "start" }}>
         <Ranking titulo={`Top categorías · ${d.label}`} color="var(--purple)" rows={d.categories.slice(0, pc ? 7 : 5)} />
-        <Ranking titulo={`Top comercios · ${d.label}`} color="#D9A520" rows={d.merchants.slice(0, pc ? 7 : 5)} />
+        <Ranking titulo={`Dónde más gastas · ${d.label}`} color="#D9A520" rows={d.merchants.slice(0, pc ? 7 : 5)} />
       </div>
       <div className="card" style={{ padding: "10px 12px", borderLeft: "4px solid var(--teal)" }}><b>Lo que esto te dice:</b> {d.insight}{d.merchants.length === 0 ? " Si registras el comercio (“12 en Tambo”), aquí aparece el ranking de dónde caen." : ""}</div>
     </div>

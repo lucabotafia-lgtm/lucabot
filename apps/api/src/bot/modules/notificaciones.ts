@@ -80,7 +80,7 @@ export const module: BotModule = {
       const due = new Date(api.now().getTime() + 48 * 3600_000);
       await enqueueNotification(api.db, {
         user_id: ctx.user.id, kind: 'regla_48h', due_at: due, dedupe_key: `regla_48h_seg:${ctx.user.id}:${parts[2]}`,
-        payload: { title: `¿Sigues conforme con ${tx ? S(tx.amount_home_cents) : 'ese gasto grande'}?`, text: `⏳ Pasaron 48 h desde ${tx ? `${tx.merchant ?? 'el gasto'} de ${S(tx.amount_home_cents)}` : 'ese gasto grande'}. ¿Sigues conforme o lo devuelves/ajustas? Si fue un error, dime "borra el último" y lo quito.`, emoji: '⏳', href: '/transacciones', options: [{ id: 'notif:ok', title: 'Sigo conforme' }, { id: 'notif:web:/transacciones', title: 'Revisar' }] }
+        payload: { title: `¿Sigues conforme con ${tx ? S(tx.amount_home_cents) : 'ese gasto grande'}?`, text: `⏳ Pasaron 48 h desde ${tx ? `${tx.merchant ?? tx.payee ?? 'el gasto'} de ${S(tx.amount_home_cents)}` : 'ese gasto grande'}. ¿Sigues conforme o lo devuelves/ajustas? Si fue un error, dime "borra el último" y lo quito.`, emoji: '⏳', href: '/transacciones', options: [{ id: 'notif:ok', title: 'Sigo conforme' }, { id: 'notif:web:/transacciones', title: 'Revisar' }] }
       });
       await api.reply(ctx, { text: `⏳ Listo, te escribo el ${dayLabel(todayYmd(due, ctx.tz))} a las ${timeLabel(due, ctx.tz)} para que lo veas con calma.` });
       return true;

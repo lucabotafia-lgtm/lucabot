@@ -1,6 +1,6 @@
 // Categoría y cuenta de un item: reglas del usuario → palabras clave → sugerencia de Gemini → por clasificar
-import { matchAccount, principalAccount, savingsAccount, type Account, type Category, type CategoryIndex, type Rule } from '@lucabot/core';
-import { norm } from './rules-parser.js';
+import { esTienda, matchAccount, principalAccount, savingsAccount, type Account, type Category, type CategoryIndex, type Rule } from '@lucabot/core';
+import { norm, stripSymbols } from './rules-parser.js';
 import type { Item } from './understanding.js';
 
 // [patrón, etiqueta de categoría]
@@ -75,43 +75,51 @@ function tituloDe(caption: string, idx: CategoryIndex): string {
   return t.charAt(0).toUpperCase() + t.slice(1, 80);
 }
 
-export const PAGO_A = 'Pago a ';
-/** El nombre del movimiento es solo a quién se le pagó: no sirve para aprender su categoría */
-export function esPagoAPersona(merchant: string | null, note: string | null, source?: string | null): boolean {
-  if (!merchant) return false;
-  if (norm(note ?? '').includes(norm(PAGO_A + merchant))) return true;
-  // Yape corta el apellido a 3 letras ("Melissa Car*"): sirve para los que se anotaron sin la marca. Plaza Vea y demás tiendas conocidas no cuentan.
-  const m = norm(merchant).trim();
-  return source === 'whatsapp_foto' && /^[a-zñ]{3,}( [a-zñ]+)? [a-zñ]{3}$/.test(m) && !KEYWORDS.some(([re]) => re.test(m));
+/** Separa qué compró de a quién le pagó, justo antes de guardar: "metro 50" → pagado a Metro; "cena en metro" → Cena, pagado a Metro */
+export function quienYQue(item: Item): { merchant: string | null; payee: string | null; payee_person: boolean; payee_phone: string | null } {
+  const limpio = (v?: string | null) => stripSymbols(v ?? '').replace(/[*\s]+$/, '').trim().slice(0, 120) || null;
+  let merchant = limpio(item.merchant); let payee = item.type === 'transferencia' ? null : limpio(item.payee);
+  if (item.type === 'gasto' && !payee && merchant) {
+    const en = merchant.match(/^(.+?) (?:en (?:el |la )?)?(\S+(?: \S+)?)$/i);
+    if (esTienda(merchant)) { payee = merchant; merchant = null; }
+    else if (en && esTienda(en[2])) { payee = en[2].charAt(0).toUpperCase() + en[2].slice(1); merchant = en[1]; }
+  }
+  if (payee && merchant && norm(payee) === norm(merchant)) merchant = null;
+  return { merchant, payee, payee_person: !!payee && !!item.to_person, payee_phone: payee && /^\d{3}$/.test(item.phone_last3 ?? '') ? item.phone_last3! : null };
 }
 
 /** "Lucabot" u "oye luca bot, pan" es hablarle al bot, no lo que se compró */
 const sinSaludo = (t: string): string => t.replace(/(^|[\s,])(?:(?:hola|oye|hey)[\s,]+)?luca\s?bot(?=$|[\s,.!:])[\s,.!:]*/gi, '$1').replace(/^[\s,]+|[\s,]+$/g, '');
 
 const RELLENO = 'alla|ah|ay|ya|si|no|ok|bueno|eso|esto|este|ese|era|eran|fue|fueron|es|son|de|del|por|para|mi|mis|un|una|unos|unas|el|la|los|las|lo|ponlo|pon|en|gaste|pague|compre|categoria|cambialo|cambia|a|mejor|pues|creo|que|como';
+/** "antojos" a secas es la categoría, no lo que compró */
+const esCategoria = (t: string, idx: CategoryIndex): boolean => idx.all.some((c) => rx(c.name).length >= 3 && new RegExp(`^${rx(c.name)}$`).test(norm(t)));
+
 /** Lo que se compró, dicho después: "Allá, eso fue de mi pasaje, este, Luca Bot" → "Pasaje". null si es una frase larga o no dice nada. */
 export function tituloDicho(text: string, idx: CategoryIndex): string | null {
   const words = sinSaludo(text).replace(/[.,;:!¡¿?"]/g, ' ').trim().split(/\s+/);
   const es = (w: string | undefined) => !!w && new RegExp(`^(${RELLENO})$`).test(norm(w));
   while (words.length && es(words[0])) words.shift();
   while (words.length && es(words[words.length - 1])) words.pop();
-  return words.length && words.length <= 6 && !/\d/.test(words.join('')) ? tituloDe(words.join(' '), idx) || null : null;
+  const t = words.length && words.length <= 6 && !/\d/.test(words.join('')) ? tituloDe(words.join(' '), idx) : null;
+  return t && !esCategoria(t, idx) ? t : null;
 }
 
-/** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota.
- *  Si el voucher es a una persona, el movimiento se llama como lo que se compró y la persona pasa a la nota. */
+/** Yape corta el apellido a 3 letras ("Melissa Car*"): si el lector no avisó que era una persona, se nota por eso */
+const yapeCortado = (n: string): boolean => /^[a-zñ]{3,} [a-zñ]{3}$/.test(norm(n).trim()) && !esTienda(n) && !KEYWORDS.some(([re]) => re.test(norm(n)));
+
+/** Lo que sale en el voucher es a quién se le pagó; lo que la persona escribió junto a la foto es qué compró, y manda para la categoría.
+ *  Si no escribió nada, la descripción queda vacía: no se inventa. */
 export function withCaption(items: Item[], caption: string | null | undefined, idx: CategoryIndex): Item[] {
   const c = sinSaludo(caption?.trim() ?? '').slice(0, 200);
   const solo = !!c && items.length === 1;
   return items.map((it) => {
-    const persona = it.type === 'gasto' && it.merchant && (it.to_person || /\*\s*$/.test(it.merchant)) ? it.merchant.replace(/[*\s]+$/, '') : null;
-    if (persona) {
-      const titulo = solo && /[a-zñáéíóú0-9]/i.test(c!) ? tituloDe(c!, idx) : null;
-      const note = [solo && titulo !== c ? c : null, PAGO_A + persona + (/^\d{3}$/.test(it.phone_last3 ?? '') ? ` (…${it.phone_last3})` : ''), it.note && !norm(it.note).includes(norm(c ?? persona)) ? it.note : null].filter(Boolean).join(' · ');
-      return { ...it, to_person: true, merchant: titulo || persona, note, caption: solo ? c : null, category_hint: solo ? it.category_hint : null };
-    }
-    if (!solo) return it;
-    return { ...it, caption: c, note: it.note && norm(it.note).includes(norm(c!)) ? it.note : [c, it.note].filter(Boolean).join(' · ') };
+    if (it.type === 'transferencia') return solo ? { ...it, caption: c, note: it.note && norm(it.note).includes(norm(c)) ? it.note : [c, it.note].filter(Boolean).join(' · ') } : it;
+    const quien = it.payee ?? it.merchant ?? null;
+    const to_person = !!quien && (!!it.to_person || /\*\s*$/.test(quien) || yapeCortado(quien));
+    const letras = /[a-zñáéíóú0-9]/i.test(c);
+    const titulo = solo && letras ? tituloDe(c, idx) : it.payee ? it.merchant ?? null : null;
+    return { ...it, payee: quien, to_person, merchant: titulo && !esCategoria(titulo, idx) ? titulo : null, caption: solo ? c : null, note: solo && !letras ? [c, it.note].filter(Boolean).join(' · ') : it.note, category_hint: to_person && !solo ? null : it.category_hint };
   });
 }
 
@@ -120,7 +128,7 @@ export interface CategorizeResult { category: Category | null; via: 'regla' | 'p
 export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): CategorizeResult {
   const kind = item.type === 'ingreso' ? 'ingreso' : 'gasto';
   // a quién se le pagó no dice qué se compró: con una persona solo cuenta lo que escribió el usuario
-  const text = norm(item.to_person ? item.caption ?? '' : `${item.merchant ?? ''} ${item.note ?? ''}`);
+  const text = norm(`${item.to_person ? '' : item.payee ?? ''} ${item.merchant ?? ''} ${item.note ?? ''}`).replace(/ +/g, ' ').trim();
   // 0) lo que el usuario escribió junto a la foto manda sobre el comercio: Metro + "Regalo mamá" → Regalos
   if (item.caption) {
     const cap = norm(item.caption);
@@ -148,6 +156,9 @@ export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): Categ
     if (r.match_kind === 'texto' && text.includes(norm(r.match_value))) return { category: c, via: 'regla', rule: r };
     if (r.match_kind === 'monto_menor' && item.amount !== null && item.amount < Number(r.match_value) && !text) return { category: c, via: 'regla', rule: r };
   }
+  // lo que compró dice más que la tienda: "cena en metro" es una cena, no supermercado
+  const q = quienYQue(item);
+  if (q.payee && q.merchant && !item.caption) { const d = categorize({ ...item, payee: null, merchant: q.merchant, note: null, category_hint: null }, idx, []); if (d.category && d.via === 'palabras') return d; }
   // 2) palabras clave
   const table = kind === 'ingreso' ? INCOME_KEYWORDS : KEYWORDS;
   if (text) {
@@ -205,7 +216,7 @@ export function transferenciaPorTexto(items: Item[], text: string | null | undef
   if (items.length !== 1 || items[0].type === 'ingreso') return items;
   const it = items[0];
   const a = puntaVoucher(it.account_hint, accounts); const b = puntaVoucher(it.to_account_hint, accounts);
-  const como = (from: Account, to: Account): Item[] => [{ ...it, type: 'transferencia', merchant: null, category_hint: null, account_hint: from.name, to_account_hint: to.name, looks_like_person: null, installments: null }];
+  const como = (from: Account, to: Account): Item[] => [{ ...it, type: 'transferencia', merchant: null, payee: null, to_person: null, category_hint: null, account_hint: from.name, to_account_hint: to.name, looks_like_person: null, installments: null }];
   const d = text ? puntas(text, accounts) : null;
   if (d) return d.from.id === d.to.id && a && b && a.id !== b.id && a.bank === d.from.bank && b.bank === d.from.bank ? como(a, b) : como(d.from, d.to);
   // "transferencia a mi bcp" · "movimiento a yape": el origen es el del voucher

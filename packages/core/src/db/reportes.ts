@@ -56,6 +56,9 @@ export async function sumExpenseByAccount(db: Db, userId: string, f: RepFilter):
   return many<AccountAgg>(db, `select t.account_id, sum(t.amount_home_cents) as amount_cents, count(*)::int as count from transactions t where ${where} group by 1 order by 2 desc`, vals);
 }
 
+/** Cómo agrupar un gasto: por la tienda; si le pagó a una persona, por lo que compró */
+const QUIEN = `case when t.payee_person then coalesce(t.merchant, t.payee) else coalesce(t.payee, t.merchant) end`;
+
 export interface MerchantAgg { merchant: string; amount_cents: number; count: number }
 
 /** Gasto por comercio ("Dónde se te va"): agrupa sin mayúsculas ni espacios de más, excluye salidas que no son gasto (`excludeCategoryIds`) */
@@ -66,9 +69,9 @@ export async function sumExpenseByMerchant(db: Db, userId: string, f: RepFilter,
   vals.push(limit);
   return many<MerchantAgg>(
     db,
-    `select min(trim(t.merchant)) as merchant, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
-     from transactions t where ${where} and t.merchant is not null and trim(t.merchant) <> '' and not (coalesce(t.category_id, '00000000-0000-0000-0000-000000000000'::uuid) = any(${ex}))
-     group by lower(trim(t.merchant)) order by 2 desc limit $${vals.length}`,
+    `select min(trim(${QUIEN})) as merchant, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
+     from transactions t where ${where} and trim(coalesce(${QUIEN}, '')) <> '' and not (coalesce(t.category_id, '00000000-0000-0000-0000-000000000000'::uuid) = any(${ex}))
+     group by lower(trim(${QUIEN})) order by 2 desc limit $${vals.length}`,
     vals
   );
 }
@@ -130,7 +133,7 @@ export async function hormigaAggs(db: Db, userId: string, tz: string, f: RepFilt
   const fmt = bucket === 'day' ? 'YYYY-MM-DD' : bucket === 'month' ? 'YYYY-MM' : 'IYYY-IW';
   const valsSinTz = vals.slice(0, -1); // las consultas sin cubo de tiempo no usan el parámetro de zona
   const [groups, series, tot] = await Promise.all([
-    many<HormigaGroup>(db, `select t.category_id, t.merchant, sum(t.amount_home_cents) as amount_cents, count(*)::int as count from transactions t where ${where} and t.amount_home_cents <= ${thr} group by 1, 2 order by 3 desc limit 60`, valsSinTz),
+    many<HormigaGroup>(db, `select t.category_id, ${QUIEN} as merchant, sum(t.amount_home_cents) as amount_cents, count(*)::int as count from transactions t where ${where} and t.amount_home_cents <= ${thr} group by 1, 2 order by 3 desc limit 60`, valsSinTz),
     many<HormigaBucket>(db, `select to_char(t.occurred_at at time zone ${tzp}, '${fmt}') as bucket, sum(t.amount_home_cents) as amount_cents, count(*)::int as count from transactions t where ${where} and t.amount_home_cents <= ${thr} group by 1 order by 1`, vals),
     one<{ total_cents: number; count: number; all_expense_cents: number }>(db, `select coalesce(sum(case when t.amount_home_cents <= ${thr} then t.amount_home_cents end), 0) as total_cents, count(*) filter (where t.amount_home_cents <= ${thr})::int as count, coalesce(sum(t.amount_home_cents), 0) as all_expense_cents from transactions t where ${where}`, valsSinTz)
   ]);
@@ -157,7 +160,7 @@ export async function monthTotals(db: Db, userId: string, tz: string, f: RepFilt
   );
 }
 
-export interface ExportRow { fecha: string; tipo: string; monto: number; cuenta: string | null; destino: string | null; categoria: string | null; subcategoria: string | null; comercio: string | null; nota: string | null }
+export interface ExportRow { fecha: string; tipo: string; monto: number; cuenta: string | null; destino: string | null; categoria: string | null; subcategoria: string | null; descripcion: string | null; pagado_a: string | null; nota: string | null }
 
 /** Filas para exportar a CSV (tope 20 000, de la más reciente a la más antigua) */
 export async function exportRows(db: Db, userId: string, tz: string, f: RepFilter, type: TxType | null, limit = 20000): Promise<ExportRow[]> {
@@ -168,7 +171,7 @@ export async function exportRows(db: Db, userId: string, tz: string, f: RepFilte
   return many<ExportRow>(
     db,
     `select to_char(t.occurred_at at time zone ${tzp}, 'YYYY-MM-DD HH24:MI') as fecha, t.type as tipo, t.amount_home_cents as monto,
-            a.name as cuenta, b.name as destino, coalesce(p.name, c.name) as categoria, case when p.id is null then null else c.name end as subcategoria, t.merchant as comercio, t.note as nota
+            a.name as cuenta, b.name as destino, coalesce(p.name, c.name) as categoria, case when p.id is null then null else c.name end as subcategoria, t.merchant as descripcion, t.payee as pagado_a, t.note as nota
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id
      left join categories c on c.id = t.category_id left join categories p on p.id = c.parent_id
      where ${where} order by t.occurred_at desc limit $${vals.length}`,

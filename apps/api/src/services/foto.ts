@@ -4,9 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { matchAccount, entrada, categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
 import { usdRate } from '../env.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
-import { categorize, pickAccount, withCaption, transferenciaPorTexto } from '../bot/categorize.js';
+import { categorize, quienYQue, pickAccount, withCaption, transferenciaPorTexto } from '../bot/categorize.js';
 import { sugerirPorPersona } from '../bot/sugerir.js';
-import { stripSymbols } from '../bot/rules-parser.js';
 
 let cached: { key: string; client: GeminiClient | null } | null = null;
 export function geminiFor(app: FastifyInstance): GeminiClient | null {
@@ -46,20 +45,20 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   const cat = item.type === 'transferencia' ? { category: null } : categorize(item, idx, rules);
   const day = parseDateHint(item.date_hint, today) ?? today;
   const occurred = item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint) ? atTime(day, item.time_hint, tz) : day === today ? now : atTime(day, '12:00', tz);
-  const merchant = item.merchant ? stripSymbols(item.merchant).trim().slice(0, 120) || null : null;
-  const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
+  const q = quienYQue(item); const operation = item.operation_number ?? null;
+  const note = item.note?.trim() || null;
   if (item.type === 'transferencia') { // con las dos cuentas claras entra como transferencia; si no, sigue abajo
     const from = matchAccount(accounts, item.account_hint); const to = matchAccount(accounts, item.to_account_hint);
     if (from && to && from.id !== to.id) {
-      const tx = await createTx(db, user.id, { type: 'transferencia', amount_cents, currency, fx_rate, account_id: from.id, to_account_id: to.id, category_id: null, merchant: null, note, occurred_at: occurred, status: 'por_confirmar', source: 'whatsapp_foto' });
+      const tx = await createTx(db, user.id, { type: 'transferencia', amount_cents, currency, fx_rate, account_id: from.id, to_account_id: to.id, category_id: null, merchant: null, operation, note, occurred_at: occurred, status: 'por_confirmar', source: 'whatsapp_foto' });
       return { tx, leida: true, mensaje: `Leí un movimiento entre tus cuentas: ${from.name} → ${to.name}. Revisa y confirma.` };
     }
   }
   const type = item.type === 'ingreso' ? 'ingreso' : 'gasto'; // una transferencia leída de foto se guarda como gasto por confirmar: falta el destino
   const tx = await createTx(db, user.id, {
     type, amount_cents, currency, fx_rate, account_id: account?.id ?? fallbackAccount?.id ?? null, category_id: cat.category?.id ?? null,
-    merchant, note, occurred_at: occurred, status: cat.category || type === 'ingreso' ? 'por_confirmar' : 'por_clasificar', source: 'whatsapp_foto'
+    ...q, operation, note, occurred_at: occurred, status: cat.category || type === 'ingreso' ? 'por_confirmar' : 'por_clasificar', source: 'whatsapp_foto'
   });
   const antes = type === 'gasto' && !cat.category ? await sugerirPorPersona(db, user.id, tx, idx) : null;
-  return { tx, leida: true, mensaje: `Leí ${merchant ?? 'el voucher'}: ${currency === 'USD' ? 'US$' : 'S/.'} ${(amount_cents / 100).toFixed(2)}${cat.category ? ` · ${idx.label(cat.category.id)}` : antes ? ` · la vez pasada fue ${idx.label(antes.cat.id)}` : ' · sin categoría'}. Revisa y confirma.` };
+  return { tx, leida: true, mensaje: `Leí ${[q.merchant, q.payee].filter(Boolean).join(' · ') || 'el voucher'}: ${currency === 'USD' ? 'US$' : 'S/.'} ${(amount_cents / 100).toFixed(2)}${cat.category ? ` · ${idx.label(cat.category.id)}` : antes ? ` · la vez pasada fue ${idx.label(antes.cat.id)}` : ' · sin categoría'}. Revisa y confirma.` };
 }

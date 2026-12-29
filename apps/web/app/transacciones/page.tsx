@@ -7,7 +7,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { IS_DEMO, api, hoy } from "@/lib/api";
 import { apiHome, MEDIOS, type Medio } from "@/lib/api.home";
 import { isoLocal, rangoPeriodo } from "@/lib/demo";
-import { colorPct, etiquetaDia, fechaNum, hora, plural, soles } from "@/lib/format";
+import { colorPct, etiquetaDia, fechaNum, hora, plural, soles, nombreTx } from "@/lib/format";
 import type { Budgets, Category, Tx, TxType } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
@@ -146,14 +146,14 @@ function Transacciones() {
           <div className="row" style={{ border: 0, padding: 0 }}><b>📥 Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
           <small className="muted">Ya cuentan en tu Libre para gastar y en Flujo como "Sin clasificar". Tócalos para ordenarlos; el domingo LucaBot te los recuerda.</small>
           <div className="chips" style={{ marginTop: 6 }}>
-            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant} {soles(t.amount_cents).replace(`${sym()} `, "")}</button>)}
+            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant ?? t.payee ?? "Gasto"} {soles(t.amount_cents).replace(`${sym()} `, "")}</button>)}
           </div>
         </div>
       )}
 
       <div style={{ position: "relative", marginBottom: 8 }}>
         <span aria-hidden style={{ position: "absolute", left: 12, top: 12, fontSize: 14 }}>🔍</span>
-        <input className="field" style={{ paddingLeft: 36 }} placeholder="Buscar por nombre, categoría o nota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+        <input className="field" style={{ paddingLeft: 36 }} placeholder="Buscar por compra, tienda, persona o nota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
@@ -196,20 +196,21 @@ function Transacciones() {
       {list.loading && !list.data && <><SkCard lines={3} /><div style={{ height: 8 }} /><SkCard lines={3} /></>}
       {list.data && list.data.items.length === 0 && (
         <Empty emoji="🧾" title={qd ? `Nada con "${qd}"` : nPend ? "Nada confirmado en este periodo" : "Todavía no hay movimientos aquí"}
-          example={qd ? "Prueba con el nombre del lugar, la categoría o la nota." : "Ej.: escríbele a LucaBot “almuerzo 25 con bcp” y aparece en esta lista con su categoría."}
+          example={qd ? "Prueba con el nombre de la tienda o persona, lo que compraste, la categoría o la nota." : "Ej.: escríbele a LucaBot “almuerzo 25 con bcp” y aparece en esta lista con su categoría."}
           action={<Link href="/nuevo" className="btn sm">+ Anotar uno ahora</Link>} />
       )}
 
       {list.data && list.data.items.length > 0 && (pc ? (
         <div className="card" style={{ padding: "4px 8px" }}>
           <table className="mt">
-            <thead><tr><th>{period === "hoy" ? "Hora" : "Fecha"}</th><th>Origen</th><th>Descripción</th><th>Categoría</th><th>Medio</th><th style={{ textAlign: "right" }}>Monto</th></tr></thead>
+            <thead><tr><th>{period === "hoy" ? "Hora" : "Fecha"}</th><th>Origen</th><th>Descripción</th><th>Pagado a</th><th>Categoría</th><th>Medio</th><th style={{ textAlign: "right" }}>Monto</th></tr></thead>
             <tbody>
               {list.data.items.map((t) => (
                 <tr key={t.id} onClick={() => setSel(t)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(t)}>
                   <td className="tnum muted">{period === "hoy" ? hora(t.occurred_at) : `${fechaNum(t.occurred_at)} · ${hora(t.occurred_at)}`}</td>
                   <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
-                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? t.category?.name ?? "Movimiento"}</b>{t.note && <small className="muted"> · {t.note}</small>}</td>
+                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? (t.payee ? "" : nombreTx(t))}</b>{t.note && <small className="muted"> · {t.note}</small>}</td>
+                  <td className="muted">{t.payee ?? ""}</td>
                   <td>{t.type === "transferencia" ? <span className="chip c-pur">Transferencia</span> : t.status === "por_clasificar" ? <span className="chip c-warn">Por clasificar</span> : <span className="chip c-line">{t.category?.name ?? "—"}</span>}</td>
                   <td className="muted"><Medio t={t} /></td>
                   <td className={`amt ${clase(t)}`} style={{ textAlign: "right" }}>{montoTx(t)}</td>
@@ -243,8 +244,6 @@ function Transacciones() {
 function origen(t: Tx) {
   return t.source === "correo" ? "📧 correo" : t.source === "whatsapp_audio" ? "🎙️ voz" : t.source === "whatsapp_foto" ? "📷 foto" : t.source === "importado" ? "📥 importado" : t.source === "web" ? "✍️ a mano" : "💬 WhatsApp";
 }
-/** Nombre visible: comercio, categoría, o la nota (texto original de WhatsApp cuando LucaBot no lo entendió). */
-function nombreTx(t: Tx) { return t.merchant ?? t.category?.name ?? t.note ?? "Movimiento"; }
 function clase(t: Tx) { return t.type === "gasto" ? "neg" : t.type === "ingreso" ? "pos" : ""; }
 function montoTx(t: Tx) {
   const s = t.currency && t.currency !== "PEN" ? `${t.currency === "USD" ? "US$" : t.currency} ${(t.amount_cents / 100).toFixed(2)} ≈ ${soles(t.amount_home_cents)}` : soles(t.amount_cents);
@@ -270,7 +269,7 @@ function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {
         <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
         <span style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreTx(t)}{t.status === "por_confirmar" && <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }}>por confirmar</span>}</span>
-          <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{cat && <>{cat} ·</>} <Medio t={t} /> · {hora(t.occurred_at)}{(t as Tx & { edited_from_whatsapp?: unknown }).edited_from_whatsapp ? <span className="chip c-line" style={{ fontSize: 10, padding: "1px 6px" }}>corregido por WhatsApp</span> : null}</small>
+          <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{[cat, t.payee].filter((x) => x && x !== nombreTx(t)).map((x) => <span key={x}>{x} ·</span>)} <Medio t={t} /> · {hora(t.occurred_at)}{(t as Tx & { edited_from_whatsapp?: unknown }).edited_from_whatsapp ? <span className="chip c-line" style={{ fontSize: 10, padding: "1px 6px" }}>corregido por WhatsApp</span> : null}</small>
         </span>
       </span>
       <span className={`amt ${clase(t)}`}>{montoTx(t)}</span>

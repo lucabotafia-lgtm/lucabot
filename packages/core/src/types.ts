@@ -81,7 +81,10 @@ export interface Tx {
   account: TxAccountRef | null;
   to_account: TxAccountRef | null;
   category: TxCategoryRef | null;
-  merchant: string | null;
+  merchant: string | null;            // descripción: qué compró (null si no lo dijo)
+  payee?: string | null;              // pagado a: tienda o persona
+  payee_person?: boolean;
+  operation?: string | null;
   note: string | null;
   occurred_at: string;
   status: TxStatus;

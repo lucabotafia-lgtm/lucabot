@@ -151,7 +151,7 @@ export async function shareExpense(db: Db, spaceId: string, payerId: string, tx:
   return (await findSpaceExpenseByTx(db, tx.id))!;
 }
 
-const EXPENSE_SELECT = `select e.*, t.occurred_at, t.merchant, t.category_id, c.name as cat_name, c.emoji as cat_emoji, u.name as payer_name
+const EXPENSE_SELECT = `select e.*, t.occurred_at, coalesce(t.merchant, t.payee) as merchant, t.category_id, c.name as cat_name, c.emoji as cat_emoji, u.name as payer_name
   from space_expenses e join transactions t on t.id = e.transaction_id left join categories c on c.id = t.category_id join users u on u.id = e.payer_id`;
 
 export async function findSpaceExpenseByTx(db: Db, txId: string): Promise<SpaceExpense | null> {

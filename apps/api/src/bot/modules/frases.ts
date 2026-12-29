@@ -96,7 +96,7 @@ export const module: BotModule = {
       const row = fx.payload.tx_id ? await findTx(db, ctx.user.id, fx.payload.tx_id) : null;
       if (row && rate > 0.5 && rate < 20) {
         const upd = await updateTx(db, ctx.user.id, row.id, { fx_rate: rate, amount_home_cents: Math.round(row.amount_cents * rate) });
-        await api.reply(ctx, { text: `✅ Tasa ${rate.toFixed(2)}: ${row.merchant ?? 'el gasto'} queda en ${S(upd?.amount_home_cents ?? Math.round(row.amount_cents * rate))}.` });
+        await api.reply(ctx, { text: `✅ Tasa ${rate.toFixed(2)}: ${row.merchant ?? row.payee ?? 'el gasto'} queda en ${S(upd?.amount_home_cents ?? Math.round(row.amount_cents * rate))}.` });
         return true;
       }
       await api.reply(ctx, { text: 'No pude aplicar esa tasa. Escríbeme por ejemplo "3.82".' });
@@ -270,7 +270,7 @@ export const module: BotModule = {
         if (!row) { bad.push(`${b.n} (no hay ese número)`); continue; }
         if (!cat) { bad.push(`${b.n} ("${b.name}" no es una categoría)`); continue; }
         await updateTx(db, ctx.user.id, row.id, { category_id: cat.id });
-        done.push(`${b.n}. ${row.merchant ?? 'Gasto'} ${S(row.amount_home_cents)} → ${ctx.idx.label(cat.id)}`);
+        done.push(`${b.n}. ${row.merchant ?? row.payee ?? 'Gasto'} ${S(row.amount_home_cents)} → ${ctx.idx.label(cat.id)}`);
       }
       const s = await monthSummary(db, ctx.user, api.now());
       const lines = [done.length ? `✅ Clasifiqué ${done.length}:` : 'No pude clasificar ninguno.', ...done];
@@ -513,7 +513,7 @@ export const module: BotModule = {
       const range = repRange('mes', undefined, now, ctx.tz);
       const rows = (await listTx(db, ctx.user.id, ctx.tz, { period: 'mes', type: 'gasto', limit: 500 })).rows.filter((r) => !ctx.idx.isNonExpense(r.category_id));
       const by = new Map<string, { n: number; total: number }>();
-      for (const r of rows) { const k = (r.merchant ?? r.cat_name ?? 'Sin nombre').trim(); const a = by.get(k) ?? { n: 0, total: 0 }; a.n++; a.total += r.amount_home_cents; by.set(k, a); }
+      for (const r of rows) { const k = (r.merchant ?? r.payee ?? r.cat_name ?? 'Sin nombre').trim(); const a = by.get(k) ?? { n: 0, total: 0 }; a.n++; a.total += r.amount_home_cents; by.set(k, a); }
       const top = [...by.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 8);
       const lines = [`🏪 *Dónde se te va · ${range.label}*`, ...top.map(([k, v], i) => `${i + 1}. ${k}: ${S(v.total)} (${v.n} ${v.n === 1 ? 'vez' : 'veces'})`)];
       if (h.by_merchant.length) lines.push('', `🐜 Hormiga más repetida: ${h.by_merchant.slice(0, 3).map((x) => `${x.name} ×${x.count}`).join(' · ')}`);

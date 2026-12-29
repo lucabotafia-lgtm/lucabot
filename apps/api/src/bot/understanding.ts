@@ -21,6 +21,7 @@ export const ItemSchema = z.object({
   quantity: z.number().int().nullable().optional(),          // "2 polos a 30": cantidad detectada (el monto es el último número)
   looks_like_person: z.boolean().nullable().optional(),      // destino de transferencia que parece una persona ("a mi mamá")
   note: z.string().nullable().optional(),
+  payee: z.string().nullable().optional(),                  // pagado a: tienda o persona (merchant = qué compró)
   to_person: z.boolean().nullable().optional(),             // voucher a una persona (Yape/Plin): merchant es a quién se le pagó, no qué se compró
   phone_last3: z.string().nullable().optional(),            // 3 últimos números del celular de esa persona, si el voucher los muestra
   own_transfer: z.boolean().nullable().optional(),          // el voucher dice que es entre cuentas del mismo titular

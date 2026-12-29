@@ -374,7 +374,7 @@ export async function reporteDondeVa(db: Db, user: UserRow, range: RepRange, acc
       const suma = chicos.reduce((s, m) => s + m.amount_cents, 0), veces = chicos.reduce((s, m) => s + m.count, 0);
       insight = `${chicos.map((m) => m.name).join(' y ')} suma${chicos.length > 1 ? 'n' : ''} ${fmt(suma)} en ${veces} compras chicas (${Math.round((suma / total) * 100)} % de tu gasto). Ahí es donde una decisión pequeña se nota.`;
       if (grande && !chicos.includes(grande) && grande.count >= 2) insight += ` ${grande.name} es grande (${fmt(grande.amount_cents)}) pero son ${grande.count} compras de ${fmt(grande.per_time_cents)}: eso es normal.`;
-    } else if (grande) insight = `Tu comercio más grande es ${grande.name}: ${fmt(grande.amount_cents)} en ${grande.count} ${grande.count === 1 ? 'compra' : 'compras'} (${fmt(grande.per_time_cents)} por vez). ${categories[0] ? `Por categoría, ${categories[0].name} se lleva el ${categories[0].pct} %.` : ''}`;
+    } else if (grande) insight = `Donde más se te va es ${grande.name}: ${fmt(grande.amount_cents)} en ${grande.count} ${grande.count === 1 ? 'compra' : 'compras'} (${fmt(grande.per_time_cents)} por vez). ${categories[0] ? `Por categoría, ${categories[0].name} se lleva el ${categories[0].pct} %.` : ''}`;
     else insight = categories[0] ? `${categories[0].name} se lleva el ${categories[0].pct} % de lo que gastaste (${fmt(categories[0].amount_cents)} en ${categories[0].count} movimientos). Registra el comercio y te digo dónde cae.` : 'Sin gastos en este periodo.';
   }
   return { label: range.label, total_cents: total, categories, merchants, insight };
@@ -493,8 +493,8 @@ export async function resumenReportes(db: Db, user: UserRow, period: RepPeriod, 
 export async function exportarCsv(db: Db, user: UserRow, range: RepRange, type: TxType | null, account?: string | null): Promise<string> {
   const rows = await exportRows(db, user.id, user.timezone, { from: range.from, to: range.to, account }, type);
   const esc = (v: unknown) => { if (v === null || v === undefined) return ''; const s = String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['Fecha', 'Tipo', 'Monto (S/.)', 'Cuenta', 'Destino', 'Categoría', 'Subcategoría', 'Comercio', 'Nota'];
-  const lines = rows.map((r) => [r.fecha, r.tipo, (r.monto / 100).toFixed(2), r.cuenta, r.destino, r.categoria, r.subcategoria, r.comercio, r.nota].map(esc).join(','));
+  const head = ['Fecha', 'Tipo', 'Monto (S/.)', 'Cuenta', 'Destino', 'Categoría', 'Subcategoría', 'Descripción', 'Pagado a', 'Nota'];
+  const lines = rows.map((r) => [r.fecha, r.tipo, (r.monto / 100).toFixed(2), r.cuenta, r.destino, r.categoria, r.subcategoria, r.descripcion, r.pagado_a, r.nota].map(esc).join(','));
   return '\uFEFF' + [head.join(','), ...lines].join('\n');
 }
 

@@ -75,6 +75,7 @@ export async function apiRoutes(app: FastifyInstance) {
     to_account_id: uuid.nullable().optional(),
     category_id: uuid.nullable().optional(),
     merchant: z.string().max(120).nullable().optional(),
+    payee: z.string().max(120).nullable().optional(),
     note: z.string().max(500).nullable().optional(),
     occurred_at: z.string().datetime({ offset: true, local: true }).optional(), // sin zona = hora local del usuario
     status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),

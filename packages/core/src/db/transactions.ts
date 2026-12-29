@@ -16,6 +16,7 @@ export interface TxRow {
   to_account_id: string | null;
   category_id: string | null;
   merchant: string | null;
+  payee: string | null; payee_person: boolean; payee_phone: string | null; operation: string | null;
   note: string | null;
   occurred_at: Date;
   status: TxStatus;
@@ -54,6 +55,7 @@ export function toTx(r: TxRow): Tx {
     to_account: r.to_account_id ? { id: r.to_account_id, name: r.to_name!, bank: r.to_bank, type: r.to_type as AccountType } : null,
     category: r.category_id ? { id: r.category_id, name: r.cat_name!, emoji: r.cat_emoji!, ...(r.cat_parent_name ? { parent_name: r.cat_parent_name } : {}) } : null,
     merchant: r.merchant,
+    payee: r.payee, payee_person: r.payee_person, operation: r.operation,
     note: r.note,
     occurred_at: r.occurred_at.toISOString(),
     status: r.status,
@@ -76,6 +78,7 @@ export interface NewTx {
   to_account_id?: string | null;
   category_id?: string | null;
   merchant?: string | null;
+  payee?: string | null; payee_person?: boolean; payee_phone?: string | null; operation?: string | null;
   note?: string | null;
   occurred_at?: Date | string;
   status?: TxStatus;
@@ -94,11 +97,11 @@ export async function createTx(db: Db, userId: string, t: NewTx): Promise<TxRow>
   const r = await one<{ id: string }>(
     db,
     `insert into transactions (user_id, type, amount_cents, currency, fx_rate, amount_home_cents, account_id, to_account_id, category_id, merchant, note,
-       occurred_at, status, source, wa_message_id, dedupe_hash, person_tag, installments_total, installment_n, parent_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12::timestamptz, now()),$13,$14,$15,$16,$17,$18,$19,$20) returning id`,
+       occurred_at, status, source, wa_message_id, dedupe_hash, person_tag, installments_total, installment_n, parent_id, payee, payee_person, payee_phone, operation)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12::timestamptz, now()),$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) returning id`,
     [userId, t.type, t.amount_cents, currency, t.fx_rate ?? null, home, t.account_id ?? null, t.to_account_id ?? null, t.category_id ?? null, t.merchant ?? null, t.note ?? null,
-      t.occurred_at ? new Date(t.occurred_at) : null, status, t.source ?? 'web', t.wa_message_id ?? null, dedupeHash(home, t.account_id, t.merchant), t.person_tag ?? null,
-      t.installments_total ?? null, t.installment_n ?? null, t.parent_id ?? null]
+      t.occurred_at ? new Date(t.occurred_at) : null, status, t.source ?? 'web', t.wa_message_id ?? null, dedupeHash(home, t.account_id, t.payee ?? t.merchant), t.person_tag ?? null,
+      t.installments_total ?? null, t.installment_n ?? null, t.parent_id ?? null, t.payee || null, !!t.payee && !!t.payee_person, t.payee ? t.payee_phone ?? null : null, t.operation ?? null]
   );
   return (await findTx(db, userId, r!.id))!;
 }
@@ -115,7 +118,7 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   const fields: string[] = [];
   const vals: unknown[] = [];
   const set = (k: string, v: unknown) => { vals.push(v); fields.push(`${k} = $${vals.length}`); };
-  const keys: (keyof TxPatch)[] = ['type', 'amount_cents', 'currency', 'fx_rate', 'account_id', 'to_account_id', 'category_id', 'merchant', 'note', 'status', 'person_tag', 'installments_total', 'installment_n', 'parent_id'];
+  const keys: (keyof TxPatch)[] = ['type', 'amount_cents', 'currency', 'fx_rate', 'account_id', 'to_account_id', 'category_id', 'merchant', 'payee', 'payee_person', 'payee_phone', 'operation', 'note', 'status', 'person_tag', 'installments_total', 'installment_n', 'parent_id'];
   for (const k of keys) if (p[k] !== undefined) set(k, p[k]);
   if (p.occurred_at !== undefined) set('occurred_at', new Date(p.occurred_at));
   const amount = p.amount_cents ?? cur.amount_cents;
@@ -124,7 +127,10 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   set('amount_home_cents', home);
   const accountId = p.account_id === undefined ? cur.account_id : p.account_id;
   const merchant = p.merchant === undefined ? cur.merchant : p.merchant;
-  set('dedupe_hash', dedupeHash(home, accountId, merchant));
+  const payee = p.payee === undefined ? cur.payee : p.payee;
+  // cambió a quién le pagó: lo que se sabía de la persona anterior ya no vale
+  if (payee !== cur.payee && p.payee_person === undefined) { set('payee_person', false); if (p.payee_phone === undefined) set('payee_phone', null); }
+  set('dedupe_hash', dedupeHash(home, accountId, payee ?? merchant));
   // pasó de la tarjeta de crédito a otro medio: ya no hay cuotas
   if (cur.installments_total && p.installments_total === undefined && accountId !== cur.account_id) {
     const acc = accountId ? await one<{ type: string }>(db, 'select type from accounts where id = $1 and user_id = $2', [accountId, userId]) : null;
@@ -134,7 +140,7 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   if (p.category_id && p.status === undefined && cur.status === 'por_clasificar') set('status', 'confirmada');
   // cambio de tipo (gasto ↔ ingreso ↔ entre mis cuentas): se limpia lo que ya no aplica
   if (p.type && p.type !== cur.type) {
-    if (p.type === 'transferencia') { if (p.category_id === undefined) set('category_id', null); if (p.status === undefined) set('status', 'confirmada'); }
+    if (p.type === 'transferencia') { if (p.payee === undefined && cur.payee) { set('payee', null); set('payee_person', false); set('payee_phone', null); } if (p.category_id === undefined) set('category_id', null); if (p.status === undefined) set('status', 'confirmada'); }
     else { if (p.to_account_id === undefined) set('to_account_id', null); if (p.status === undefined && p.type === 'gasto' && !p.category_id) set('status', 'por_clasificar'); if (p.type === 'ingreso' && p.status === undefined && cur.status === 'por_clasificar' && !p.category_id) set('status', 'confirmada'); if (p.category_id === undefined) set('category_id', null); }
     if (p.type !== 'gasto' && cur.installments_total && p.installments_total === undefined && accountId === cur.account_id) { set('installments_total', null); set('installment_n', null); }
   }
@@ -220,7 +226,7 @@ export async function listTx(db: Db, userId: string, tz: string, f: TxFilter = {
   else where.push(`t.status <> 'por_confirmar'`); // lo no confirmado no entra en las listas normales ni en total_cents
   if (f.category) { vals.push(f.category); where.push(`(t.category_id = $${vals.length} or c.parent_id = $${vals.length})`); }
   if (f.source) add('t.source = any(?::text[])', f.source);
-  if (f.q) { vals.push(`%${f.q}%`); where.push(`(t.merchant ilike $${vals.length} or t.note ilike $${vals.length} or c.name ilike $${vals.length})`); }
+  if (f.q) { vals.push(`%${f.q}%`); where.push(`(t.merchant ilike $${vals.length} or t.payee ilike $${vals.length} or t.note ilike $${vals.length} or c.name ilike $${vals.length})`); }
   const baseWhere = where.join(' and ');
   const agg = await one<{ count: number; total_cents: number }>(
     db,
@@ -254,7 +260,7 @@ export async function listTx(db: Db, userId: string, tz: string, f: TxFilter = {
 export async function lastWhatsappTx(db: Db, userId: string, withinHours = 2, merchantLike?: string): Promise<TxRow | null> {
   const vals: unknown[] = [userId, `${withinHours} hours`];
   let extra = '';
-  if (merchantLike) { vals.push(`%${merchantLike}%`); extra = ` and (t.merchant ilike $3 or t.note ilike $3 or c.name ilike $3)`; }
+  if (merchantLike) { vals.push(`%${merchantLike}%`); extra = ` and (t.merchant ilike $3 or t.payee ilike $3 or t.note ilike $3 or c.name ilike $3)`; }
   return one<TxRow>(db, `${SELECT} where t.user_id = $1 and t.source like 'whatsapp%' and t.created_at >= now() - $2::interval${extra} order by t.created_at desc limit 1`, vals);
 }
 

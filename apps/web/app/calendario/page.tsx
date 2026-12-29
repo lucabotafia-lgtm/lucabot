@@ -173,7 +173,7 @@ function DiaCard({ d, today, dailyGoal, ...acciones }: { d: CalDay; today: strin
       {q.loading && !q.data && <SkCard lines={2} />}
       {q.data && gastos.length === 0 && <p className="hint" style={{ margin: "0 0 6px" }}>{d.date > today ? "Todavía no llega ese día." : "Sin gastos registrados ese día."}</p>}
       {gastos.map((t: Tx) => (
-        <div className="row" key={t.id}><span>{t.category?.emoji ?? "📦"} {t.merchant ?? t.category?.name ?? "Gasto"}<br /><small className="muted">{t.category ? (t.category.parent_name ? `${t.category.parent_name} › ${t.category.name}` : t.category.name) : "Por clasificar"}{t.account ? ` · ${t.account.name}` : ""}</small></span><span className="amt neg">−{soles(t.amount_home_cents)}</span></div>
+        <div className="row" key={t.id}><span>{t.category?.emoji ?? "📦"} {t.merchant ?? t.category?.name ?? t.payee ?? "Gasto"}<br /><small className="muted">{t.category ? (t.category.parent_name ? `${t.category.parent_name} › ${t.category.name}` : t.category.name) : "Por clasificar"}{t.account ? ` · ${t.account.name}` : ""}</small></span><span className="amt neg">−{soles(t.amount_home_cents)}</span></div>
       ))}
       {d.payments.length > 0 && (
         <>

@@ -128,3 +128,8 @@ export function mensajePresupuesto(pct: number, used: number, limit: number): st
 export function plural(n: number, singular: string, pluralForm?: string): string {
   return `${n} ${n === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
 }
+
+/** Título de un movimiento: lo que compró; si no lo dijo, la categoría. A quién le pagó va aparte. */
+export function nombreTx(t: { type?: string; merchant: string | null; payee?: string | null; category?: { name: string } | null; note?: string | null }): string {
+  return t.merchant ?? t.category?.name ?? (t.payee && t.type === "gasto" ? "Por clasificar" : t.payee) ?? (t.type === "transferencia" ? "Entre mis cuentas" : t.note ?? "Movimiento");
+}

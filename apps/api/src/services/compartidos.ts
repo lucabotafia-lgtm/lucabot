@@ -46,7 +46,7 @@ export async function spaceDetail(db: Db, user: UserRow, spaceId: string, month:
   for (const c of cards) {
     const [month_cents, avg3] = await Promise.all([cardMonthTotal(db, c.id, month, tz), cardAverage3Months(db, c.id)]);
     const recent = await many<{ id: string; occurred_at: Date; merchant: string | null; amount_home_cents: number; cat_name: string | null; cat_emoji: string | null; person_tag: string | null }>(db,
-      `select t.id, t.occurred_at, t.merchant, t.amount_home_cents, c.name as cat_name, c.emoji as cat_emoji, t.person_tag from transactions t left join categories c on c.id = t.category_id
+      `select t.id, t.occurred_at, coalesce(t.merchant, t.payee) as merchant, t.amount_home_cents, c.name as cat_name, c.emoji as cat_emoji, t.person_tag from transactions t left join categories c on c.id = t.category_id
        where t.additional_card_id = $1 and t.type = 'gasto' order by t.occurred_at desc limit 8`, [c.id]);
     cardViews.push({ ...c, alert_limit_cents: c.alert_limit_cents, month_cents, avg3_cents: avg3, over_limit: !!c.alert_limit_cents && month_cents > c.alert_limit_cents, is_mine: c.owner_id === user.id,
       recent: recent.map((r) => ({ id: r.id, occurred_at: r.occurred_at.toISOString(), merchant: r.merchant, amount_cents: r.amount_home_cents, category: r.cat_name ? { name: r.cat_name, emoji: r.cat_emoji } : null })) });

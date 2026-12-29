@@ -326,7 +326,7 @@ function ExportarSec() {
   return (
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>📤 Exportar</div>
-      <div className="row"><span>Todos tus movimientos en CSV<br /><small className="muted">Fecha, tipo, monto, cuenta, categoría, comercio, nota, estado y origen. Se abre en Excel o Google Sheets.</small></span></div>
+      <div className="row"><span>Todos tus movimientos en CSV<br /><small className="muted">Fecha, tipo, monto, cuenta, categoría, descripción, pagado a, nota, estado y origen. Se abre en Excel o Google Sheets.</small></span></div>
       {IS_DEMO ? <button className="btn block" style={{ marginTop: 10 }} disabled title="Sin API en demo">Descargar CSV</button>
         : <a className="btn block" style={{ marginTop: 10 }} href={apiNotif.exportUrl()} download>Descargar CSV</a>}
       <p className="hint">Tu data es tuya. Excel con formato y PDF del mes llegan con Reportes.</p>

@@ -544,7 +544,7 @@ describe('revisión v0.1.1 (bot)', () => {
     expect(r.text).toMatch(/pago a Mamá · S\/\. 20 desde Yape/);
     expect(r.options.map((o) => o.title)).toEqual(['✅ Sí', 'Era transferencia', 'Cancelar']);
     const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(ok.text).toMatch(/^✅ Mamá · S\/\. 20 · Yape · Otros/);
+    expect(ok.text).toMatch(/^✅ S\/\. 20 a Mamá · Yape · Otros/);
     const g = await say(app, BRANDON, { text: 'plineé 30 a juan por su regalo' });
     expect(g.text).toMatch(/Regalos/);
     const t = await say(app, BRANDON, { text: 'pasé 50 a ahorro' });

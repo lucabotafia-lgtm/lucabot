@@ -24,7 +24,7 @@ import { badRequest, notFound } from '../errors.js';
 import { usdRate } from '../env.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { parseByRules, norm, stripSymbols } from '../bot/rules-parser.js';
-import { categorize, pickAccount, pickToAccount, looksLikePerson } from '../bot/categorize.js';
+import { categorize, quienYQue, pickAccount, pickToAccount, looksLikePerson } from '../bot/categorize.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import type { Item, Understanding, QueryKind } from '../bot/understanding.js';
 import { upcomingCommitments } from '../services/views.js';
@@ -55,7 +55,7 @@ export type Respuesta =
 /** Movimiento listo para insertar (misma información que el Prepared del bot, con la acción de permisos ya resuelta) */
 interface Preparado {
   type: TxType; amount_cents: number; currency: string; fx_rate: number | null; amount_home_cents: number;
-  account_id: string | null; to_account_id: string | null; category_id: string | null; merchant: string | null; note: string | null;
+  account_id: string | null; to_account_id: string | null; category_id: string | null; merchant: string | null; payee: string | null; payee_person?: boolean; payee_phone?: string | null; operation?: string | null; note: string | null;
   occurred_at: string; status: TxStatus; installments_total: number | null; cuotas_fuera?: number; label: string; account_name: string | null; rule_id?: string;
   accion: AccionKey; commitment?: { id: string; period: string } | null;
 }
@@ -269,7 +269,7 @@ export class Asistente {
         const t = s.today;
         const estado = !t.has_goal ? 'aún sin presupuesto' : t.goal_cents <= 0 ? 'ya usaste tu presupuesto variable del mes' : t.left_cents >= 0 ? 'dentro de meta' : `te pasaste por ${S(-t.left_cents)}`;
         const texto = t.goal_cents > 0 ? `Hoy llevas ${S(t.spent_cents)} de ${S(t.goal_cents)}, ${estado}.` : `Hoy llevas ${S(t.spent_cents)}, ${estado}.`;
-        return { tipo: 'tarjeta', texto, titulo: `Hoy · ${rows.length} ${rows.length === 1 ? 'gasto' : 'gastos'}`, lineas: rows.length ? rows.slice(0, 8).map((r) => ({ a: `${r.cat_emoji ?? '💸'} ${r.merchant ?? r.cat_name ?? 'Gasto'}${r.acc_name ? ` · ${r.acc_name}` : ''}`, b: S(r.amount_home_cents) })) : [{ a: 'Aún no registras gastos hoy.' }], acciones: [{ tipo: 'navegar', label: 'Ver en Transacciones', href: '/transacciones?p=hoy' }] };
+        return { tipo: 'tarjeta', texto, titulo: `Hoy · ${rows.length} ${rows.length === 1 ? 'gasto' : 'gastos'}`, lineas: rows.length ? rows.slice(0, 8).map((r) => ({ a: `${r.cat_emoji ?? '💸'} ${r.merchant ?? r.payee ?? r.cat_name ?? 'Gasto'}${r.acc_name ? ` · ${r.acc_name}` : ''}`, b: S(r.amount_home_cents) })) : [{ a: 'Aún no registras gastos hoy.' }], acciones: [{ tipo: 'navegar', label: 'Ver en Transacciones', href: '/transacciones?p=hoy' }] };
       }
       case '7dias': {
         const from = addDays(ctx.today, -6);
@@ -290,7 +290,7 @@ export class Asistente {
         const s = await monthSummary(db, ctx.user, ctx.now);
         const rows = (await listTx(db, ctx.user.id, ctx.tz, { status: ['por_confirmar', 'por_clasificar'], limit: 20 })).rows;
         const pc = rows.filter((r) => r.status === 'por_confirmar'); const pcl = rows.filter((r) => r.status === 'por_clasificar');
-        const lineas = [{ a: 'Por confirmar', b: String(pc.length) }, ...pc.slice(0, 4).map((r) => ({ a: `· ${dayLabel(todayYmd(r.occurred_at, ctx.tz))} ${r.merchant ?? r.note ?? 'Movimiento'}`, b: S(r.amount_home_cents) })), { a: 'Por clasificar', b: String(pcl.length) }, ...pcl.slice(0, 4).map((r) => ({ a: `· ${dayLabel(todayYmd(r.occurred_at, ctx.tz))} ${r.merchant ?? 'Gasto'}`, b: S(r.amount_home_cents) }))];
+        const lineas = [{ a: 'Por confirmar', b: String(pc.length) }, ...pc.slice(0, 4).map((r) => ({ a: `· ${dayLabel(todayYmd(r.occurred_at, ctx.tz))} ${r.merchant ?? r.payee ?? r.note ?? 'Movimiento'}`, b: S(r.amount_home_cents) })), { a: 'Por clasificar', b: String(pcl.length) }, ...pcl.slice(0, 4).map((r) => ({ a: `· ${dayLabel(todayYmd(r.occurred_at, ctx.tz))} ${r.merchant ?? r.payee ?? 'Gasto'}`, b: S(r.amount_home_cents) }))];
         return { tipo: 'tarjeta', texto: s.pending.total ? `Tienes ${s.pending.total} pendientes. Los resuelves con un toque en Transacciones.` : '✅ Nada por confirmar ni clasificar.', titulo: `Pendientes · ${s.pending.total}`, lineas, acciones: [{ tipo: 'navegar', label: 'Resolver en Transacciones', href: '/transacciones?estado=por_confirmar' }] };
       }
       case 'compromisos': {
@@ -341,11 +341,11 @@ export class Asistente {
     const day = parseDateHint(item.date_hint, ctx.today) ?? ctx.today;
     const occurred = item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint) ? atTime(day, item.time_hint, ctx.tz) : day === ctx.today ? ctx.now : atTime(day, '12:00', ctx.tz);
     const status: TxStatus = item.type === 'gasto' && !cat.category ? 'por_clasificar' : 'confirmada';
-    const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
+    const note = item.note?.trim() || null;
     const pagoTarjeta = item.type === 'transferencia' && (to?.type === 'credito' || /tarjeta/.test(norm(item.to_account_hint ?? '')));
     return {
       type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ? stripSymbols(item.merchant) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: cuotas, cuotas_fuera: pideCuotas && !cuotas ? item.installments! : undefined,
+      ...quienYQue(item), operation: item.operation_number ?? null, note, occurred_at: occurred.toISOString(), status, installments_total: cuotas, cuotas_fuera: pideCuotas && !cuotas ? item.installments! : undefined,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id,
       accion: accionDeMovimiento(item.type, { pago_tarjeta: pagoTarjeta })
     };
@@ -353,13 +353,13 @@ export class Asistente {
 
   private vista(ctx: Ctx, p: Preparado, n: number, aviso: string | null, requiere_ok: boolean): PropuestaItem {
     const destino = p.to_account_id ? ctx.accounts.find((a) => a.id === p.to_account_id)?.name ?? null : null;
-    const descripcion = p.type === 'transferencia' ? `${p.merchant ?? 'Transferencia'}${destino ? ` → ${destino}` : ''}` : p.merchant ?? p.label;
+    const descripcion = p.type === 'transferencia' ? `${p.merchant ?? p.payee ?? 'Transferencia'}${destino ? ` → ${destino}` : ''}` : p.merchant ?? p.payee ?? p.label;
     return { n, accion: p.accion, tipo: p.type, descripcion, monto_cents: p.amount_home_cents, cuenta: p.account_name, categoria: p.type === 'gasto' ? p.label : p.type === 'ingreso' ? 'Ingreso' : 'Transferencia', fecha: todayYmd(new Date(p.occurred_at), ctx.tz), mueve_plata: accionDef(p.accion).mueve_plata, requiere_ok, aviso };
   }
 
   private async duplicadoDe(ctx: Ctx, p: Preparado): Promise<TxRow | null> {
     if (p.type !== 'gasto' && p.type !== 'ingreso') return null;
-    return (await findDuplicates(this.db, ctx.user.id, dedupeHash(p.amount_home_cents, p.account_id, p.merchant), new Date(p.occurred_at), p.type))[0] ?? null;
+    return (await findDuplicates(this.db, ctx.user.id, dedupeHash(p.amount_home_cents, p.account_id, p.payee ?? p.merchant), new Date(p.occurred_at), p.type))[0] ?? null;
   }
 
   private cuando(ctx: Ctx, at: Date): string {
@@ -390,8 +390,8 @@ export class Asistente {
     // sin monto: "pagué el alquiler" → si hay un compromiso pendiente con ese nombre se propone su monto; si no, se pide el monto
     if (!conMonto.length && sinMonto.length) {
       const it = sinMonto[0];
-      if (it.type === 'gasto' && it.merchant) {
-        const hit = await this.compromisoQueCalza(ctx, it.merchant);
+      if (it.type === 'gasto' && (it.merchant ?? it.payee)) {
+        const hit = await this.compromisoQueCalza(ctx, (it.merchant ?? it.payee)!);
         if (hit && hit.amount > 0) {
           const p = await this.preparar(ctx, { ...it, amount: hit.amount / 100 });
           const final: Preparado = { ...p, category_id: hit.o.category_id ?? p.category_id, account_id: hit.o.account_id ?? p.account_id, account_name: ctx.accounts.find((a) => a.id === (hit.o.account_id ?? p.account_id))?.name ?? p.account_name, status: hit.o.category_id ? 'confirmada' : p.status, label: hit.o.category_id ? ctx.idx.label(hit.o.category_id) : p.label, accion: 'pagos', commitment: { id: hit.o.id, period: hit.o.period } };
@@ -399,8 +399,8 @@ export class Asistente {
         }
       }
       const que = it.merchant ? `el ${it.merchant.toLowerCase()}` : 'ese gasto';
-      const prefijo = [it.merchant ?? 'gasto', it.account_hint ? `con ${it.account_hint}` : '', it.date_hint ?? ''].filter(Boolean).join(' ');
-      return { tipo: 'texto', texto: `¿Cuánto fue ${que}? Escríbeme solo el monto, por ejemplo "12".`, acciones: [], esperando: { monto_para: it.merchant ?? 'Gasto', prefijo } };
+      const prefijo = [it.merchant ?? it.payee ?? 'gasto', it.account_hint ? `con ${it.account_hint}` : '', it.date_hint ?? ''].filter(Boolean).join(' ');
+      return { tipo: 'texto', texto: `¿Cuánto fue ${que}? Escríbeme solo el monto, por ejemplo "12".`, acciones: [], esperando: { monto_para: it.merchant ?? it.payee ?? 'Gasto', prefijo } };
     }
     const preparados: Preparado[] = [];
     const avisos: (string | null)[] = [];
@@ -410,15 +410,15 @@ export class Asistente {
       let aviso: string | null = null;
       // cantidad × precio: "2 polos a 30" → ¿en total o cada uno?
       if (conMonto.length === 1 && it.quantity && it.quantity > 1 && it.quantity <= 10) {
-        const m = p.merchant?.toLowerCase() ?? 'unidades';
+        const m = (p.merchant ?? p.payee)?.toLowerCase() ?? 'unidades';
         return this.texto(`¿Fueron ${F.S(p.amount_cents)} en total por ${it.quantity} ${m}?`, [{ tipo: 'enviar', label: `Sí, ${F.S(p.amount_cents)} total`, texto: `${m} ${p.amount_cents / 100}` }, { tipo: 'enviar', label: `No, ${F.S(p.amount_cents)} c/u`, texto: `${m} ${(p.amount_cents * it.quantity) / 100}` }]);
       }
       if (p.type === 'transferencia' && !p.to_account_id) {
         if (looksLikePerson(it, ctx.accounts)) {
           // pago a una persona: se anota como gasto (Regalos si lo parece, si no Otros) y siempre se confirma
-          const regalo = /regalo|cumple|detalle/.test(norm(`${it.merchant ?? ''} ${it.note ?? ''} ${textoOriginal}`));
+          const regalo = /regalo|cumple|detalle/.test(norm(`${it.merchant ?? it.payee ?? ''} ${it.note ?? ''} ${textoOriginal}`));
           const cat = ctx.idx.byName(regalo ? 'Regalos' : 'Otros', 'gasto');
-          p = { ...p, type: 'gasto', to_account_id: null, category_id: cat?.id ?? null, status: cat ? 'confirmada' : 'por_clasificar', label: cat ? ctx.idx.label(cat.id) : 'Por clasificar', merchant: p.merchant ?? stripSymbols(it.to_account_hint ?? 'Pago'), accion: 'registrar' };
+          p = { ...p, type: 'gasto', to_account_id: null, category_id: cat?.id ?? null, status: cat ? 'confirmada' : 'por_clasificar', label: cat ? ctx.idx.label(cat.id) : 'Por clasificar', merchant: null, payee: p.merchant ?? p.payee ?? stripSymbols(it.to_account_hint ?? 'Alguien'), payee_person: true, accion: 'registrar' };
           aviso = 'Pago a una persona: lo anoto como gasto';
           forzarOk = true;
         } else {
@@ -460,13 +460,13 @@ export class Asistente {
   private async insertar(ctx: Ctx, p: Preparado): Promise<TxRow> {
     const row = await createTx(this.db, ctx.user.id, {
       type: p.type, amount_cents: p.amount_cents, currency: p.currency, fx_rate: p.fx_rate, amount_home_cents: p.amount_home_cents, account_id: p.account_id, to_account_id: p.to_account_id,
-      category_id: p.category_id, merchant: p.merchant, note: p.note, occurred_at: p.occurred_at, status: p.status, source: 'web', installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
+      category_id: p.category_id, merchant: p.merchant, payee: p.payee, payee_person: p.payee_person, payee_phone: p.payee_phone, operation: p.operation, note: p.note, occurred_at: p.occurred_at, status: p.status, source: 'web', installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
     });
     if (p.rule_id) await bumpRule(this.db, p.rule_id);
     void onExpenseRegistered(this.db, ctx.user, row, ctx.now).catch(() => undefined);
     if (p.commitment) await payCommitment(this.db, ctx.user.id, p.commitment.id, p.commitment.period, row.id);
     else if (p.type === 'gasto' && p.status === 'confirmada') {
-      const hit = await this.compromisoQueCalza(ctx, p.merchant ?? '', p.amount_home_cents, p.category_id);
+      const hit = await this.compromisoQueCalza(ctx, p.payee ?? p.merchant ?? '', p.amount_home_cents, p.category_id);
       if (hit) await payCommitment(this.db, ctx.user.id, hit.o.id, hit.o.period, row.id);
     }
     return row;
@@ -550,7 +550,7 @@ export class Asistente {
   private async ultimo(ctx: Ctx, like?: string | null): Promise<TxRow | null> {
     const vals: unknown[] = [ctx.user.id];
     let extra = '';
-    if (like) { vals.push(`%${like}%`); extra = ` and (t.merchant ilike $2 or t.note ilike $2 or c.name ilike $2)`; }
+    if (like) { vals.push(`%${like}%`); extra = ` and (t.merchant ilike $2 or t.payee ilike $2 or t.note ilike $2 or c.name ilike $2)`; }
     const r = await this.db.query<{ id: string }>(`select t.id from transactions t left join categories c on c.id = t.category_id where t.user_id = $1 and t.created_at >= now() - interval '24 hours'${extra} order by t.created_at desc limit 1`, vals);
     return r.rows[0] ? findTx(this.db, ctx.user.id, r.rows[0].id) : null;
   }
@@ -558,7 +558,7 @@ export class Asistente {
   private async deshacerUltimo(ctx: Ctx): Promise<Respuesta> {
     const row = await this.ultimo(ctx);
     if (!row) return this.texto('No encuentro un movimiento reciente para deshacer.', [{ tipo: 'navegar', label: 'Ir a Transacciones', href: '/transacciones' }]);
-    const desc = `${row.merchant ?? row.cat_name ?? 'el movimiento'} · ${F.S(row.amount_home_cents)}`;
+    const desc = `${row.merchant ?? row.payee ?? row.cat_name ?? 'el movimiento'} · ${F.S(row.amount_home_cents)}`;
     if (!debePreguntar(ctx.permisos, 'borrar')) return this.deshacer(ctx, [row.id]);
     const pa = await createPendingAction(this.db, ctx.user.id, PENDING_KIND, { op: 'borrar', tx_ids: [row.id], descripcion: desc } satisfies PropuestaPayload, PENDING_TTL_MIN);
     const v: PropuestaItem = { n: 1, accion: 'borrar', tipo: row.type, descripcion: desc, monto_cents: row.amount_home_cents, cuenta: row.acc_name, categoria: row.cat_name, fecha: todayYmd(row.occurred_at, ctx.tz), mueve_plata: false, requiere_ok: true, aviso: 'Se borra del todo', tx_id: row.id };
@@ -576,7 +576,7 @@ export class Asistente {
     const row = await this.ultimo(ctx, c.target);
     if (!row) return this.texto(c.target ? `No encuentro un movimiento reciente de "${c.target}".` : 'No encuentro un movimiento reciente para corregir. Edítalo en Transacciones.', [{ tipo: 'navegar', label: 'Ir a Transacciones', href: '/transacciones' }]);
     let patch: Record<string, unknown> = {}; let que = '';
-    const name = row.merchant ?? row.cat_name ?? 'El movimiento';
+    const name = row.merchant ?? row.payee ?? row.cat_name ?? 'El movimiento';
     if (c.field === 'amount') {
       const amount = parseAmount(c.value);
       if (amount === null || amount <= 0) return this.texto('No entendí el monto nuevo.');

@@ -359,7 +359,7 @@ function MarcarGasto({ d, onDone, show }: { d: SpaceDetail; onDone: () => void; 
     if (!sel) return;
     if (Math.round(total) !== 100) { show("El reparto debe sumar 100 %."); return; }
     setBusy(true);
-    try { await C.share(d.space.id, sel.id, d.members.map((m) => ({ user_id: m.user_id, pct: pcts[m.user_id] ?? 0 }))); show(`${sel.merchant ?? "Gasto"} ahora es compartido.`); onDone(); }
+    try { await C.share(d.space.id, sel.id, d.members.map((m) => ({ user_id: m.user_id, pct: pcts[m.user_id] ?? 0 }))); show(`${sel.merchant ?? sel.payee ?? "Gasto"} ahora es compartido.`); onDone(); }
     catch (e) { show(e instanceof Error ? e.message : "No se pudo"); } finally { setBusy(false); }
   }
   const setPct = (uid: string, v: number) => {
@@ -376,14 +376,14 @@ function MarcarGasto({ d, onDone, show }: { d: SpaceDetail; onDone: () => void; 
         <div style={{ maxHeight: "50vh", overflow: "auto" }}>
           {txs.data?.items.map((t) => (
             <button key={t.id} className="row cp-rowbtn" disabled={shared.has(t.id)} onClick={() => setSel(t)} style={{ opacity: shared.has(t.id) ? 0.55 : 1 }}>
-              <span>{t.category?.emoji ?? "📦"} {t.merchant ?? t.category?.name ?? "Gasto"}<br /><small className="muted">{fechaCorta(t.occurred_at)}{t.account ? ` · ${t.account.name}` : ""}{shared.has(t.id) ? " · ya compartido 👥" : ""}</small></span>
+              <span>{t.category?.emoji ?? "📦"} {t.merchant ?? t.category?.name ?? t.payee ?? "Gasto"}<br /><small className="muted">{fechaCorta(t.occurred_at)}{t.account ? ` · ${t.account.name}` : ""}{shared.has(t.id) ? " · ya compartido 👥" : ""}</small></span>
               <span className="amt">{soles(t.amount_home_cents)}</span>
             </button>
           ))}
         </div>
       </>}
       {sel && <>
-        <div className="card" style={{ marginBottom: 10 }}><div className="row" style={{ border: 0, padding: 0 }}><span>{sel.category?.emoji ?? "📦"} <b>{sel.merchant ?? "Gasto"}</b><br /><small className="muted">{fechaCorta(sel.occurred_at)}</small></span><b className="amt">{soles(sel.amount_home_cents)}</b></div></div>
+        <div className="card" style={{ marginBottom: 10 }}><div className="row" style={{ border: 0, padding: 0 }}><span>{sel.category?.emoji ?? "📦"} <b>{sel.merchant ?? sel.payee ?? "Gasto"}</b><br /><small className="muted">{fechaCorta(sel.occurred_at)}</small></span><b className="amt">{soles(sel.amount_home_cents)}</b></div></div>
         <div className="lbl" style={{ marginBottom: 6 }}>Reparto</div>
         {d.members.map((m) => (
           <div key={m.user_id} className="cp-split">

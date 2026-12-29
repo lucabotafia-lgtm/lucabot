@@ -223,7 +223,7 @@ export interface CardTxRow {
 export async function cardTransactions(db: Db, userId: string, accountId: string): Promise<CardTxRow[]> {
   return many<CardTxRow>(
     db,
-    `select id, type, amount_home_cents, account_id, to_account_id, category_id, merchant, note, occurred_at, installments_total, installment_n, person_tag
+    `select id, type, amount_home_cents, account_id, to_account_id, category_id, coalesce(merchant, payee) as merchant, note, occurred_at, installments_total, installment_n, person_tag
      from transactions where user_id = $1 and status in ('confirmada','por_clasificar') and (account_id = $2 or to_account_id = $2) order by occurred_at`,
     [userId, accountId]
   );
