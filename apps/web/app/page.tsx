@@ -164,9 +164,10 @@ function LibreCard({ h }: { h: Home }) {
           <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.2 }}>del Libre del mes<br />ya usado</div>
         </div>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, margin: "10px 0 8px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${Math.max(m.income_cents, m.expense_cents, m.saving_cents ?? 0) >= 1000000 ? 118 : 92}px, 1fr))`, gap: 8, margin: "10px 0 8px" }}>
         <Link href="/flujo?p=mes" className="tile"><small>Ingresos de {m.label}</small><b style={{ color: "var(--ok)" }}>+{soles(m.income_cents)}</b></Link>
         <Link href="/flujo?p=mes" className="tile"><small>Gastos de {m.label}</small><b style={{ color: "var(--bad)" }}>−{soles(m.expense_cents)}</b></Link>
+        <Link href="/flujo?p=mes" className="tile"><small>Ahorro de {m.label}</small><b style={{ color: "var(--purple)" }}>{soles(m.saving_cents ?? 0)}</b></Link>
       </div>
       <Link href="/flujo?p=mes" style={{ display: "block" }}>
         <LibreCurve curve={m.curve} forecast={m.curve_forecast} redDays={m.red_days} days={m.days_in_month} today={m.day} libre={m.libre_cents}

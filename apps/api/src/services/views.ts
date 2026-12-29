@@ -58,6 +58,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
       income_cents: s.income_cents,
       income_total_cents: s.income_total_cents,
       expense_cents: s.expense_cents,
+      saving_cents: s.saving_cents,
       budget_total_cents: s.budget_total_cents,
       budget_used_cents: s.expense_cents,
       budget_pct: s.budget_total_cents > 0 ? Math.round((s.expense_cents / s.budget_total_cents) * 100) : 0,

@@ -64,6 +64,8 @@ describe('/api/home', () => {
     expect(['manana', 'tarde', 'noche']).toContain(h.greeting.period);
     expect(h.month.days_left).toBe(h.month.days_in_month - h.month.day + 1);
     expect(typeof h.month.libre_cents).toBe('number');
+    const fl = (await app.inject({ method: 'GET', url: '/api/flow?period=mes', headers: H })).json();
+    expect(h.month.saving_cents).toBe(fl.totals.saving_cents); // el Home y Flujo dicen lo mismo
     expect(h.month.libre_per_day_cents).toBe(Math.floor(h.month.libre_cents / h.month.days_left));
     expect(h.month.curve.length).toBe(h.month.day);
     expect(h.month.curve[h.month.curve.length - 1].libre_cents).toBe(h.month.libre_cents);

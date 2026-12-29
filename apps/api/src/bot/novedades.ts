@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.17.2 · 28 dic 2026* · Ahorro del mes en tu Home',
+  '· Al lado de Ingresos y Gastos ahora ves cuánto guardaste este mes, con el mismo morado de Flujo de caja.',
+  '',
   '*v0.17.1 · 28 dic 2026* · Cuánto puedes gastar al día, exacto',
   '· El monto "al día" y la meta diaria ahora salen al céntimo: S/. 2,380.50 entre 3 días es S/. 793.50.',
   '· Si la división no termina, bajo al céntimo para que nunca te pases.',

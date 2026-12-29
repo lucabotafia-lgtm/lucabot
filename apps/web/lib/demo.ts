@@ -246,7 +246,7 @@ export function demoHome(): Home {
       libre_per_day_cents: Math.floor(libre / dl),
       libre_month_start_cents: 154400,
       libre_used_pct: 42,
-      income_cents: income, expense_cents: expense,
+      income_cents: income, expense_cents: expense, saving_cents: 50000,
       budget_total_cents: budgetTotal, budget_used_cents: budgetUsed, budget_pct: Math.round((budgetUsed / budgetTotal) * 100),
       status: { color: "verde", title: "Vas ganando el mes", detail: "150 bajo presupuesto · a este ritmo ahorras 320" },
       curve, curve_forecast: fc, red_days: [3, 8, 11],

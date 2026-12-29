@@ -35,6 +35,7 @@ export type Home = {
     income_total_cents?: number;      // todo lo que entró; income_cents es el ingreso real
     income_cents: number;
     expense_cents: number;
+    saving_cents?: number;            // ahorro del mes, igual que en Flujo
     budget_total_cents: number;
     budget_used_cents: number;
     budget_pct: number;
