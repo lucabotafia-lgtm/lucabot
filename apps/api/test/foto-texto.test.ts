@@ -91,7 +91,7 @@ describe('Yape a una persona', () => {
   const yape = (merchant = 'Santiago Ter', to_person: boolean | null = true): GeminiClient => ({ async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: 10, currency: 'PEN', merchant, to_person, category_hint: 'Comida › Supermercado', account_hint: 'BCP', operation_number: String(Math.random()).slice(2, 10) }] } : null; } });
   it.each([
     ['Pan con queso antojos comida', 'Pan con queso', 'Antojos'], ['Pan con queso', 'Pan con queso', 'Supermercado'], ['almuerzo con yape', 'Almuerzo', 'Almuerzo trabajo'],
-    ['antojos', 'Antojos', 'Antojos'], ['comida de perro', 'Comida de perro', 'Mascotas'], [undefined, 'Santiago Ter', null]
+    ['antojos', 'Antojos', 'Antojos'], ['comida de perro', 'Comida de perro', 'Mascotas'], [undefined, 'Santiago Ter', null], ['Lucabot', 'Santiago Ter', null], ['Lucabot, pasaje', 'Pasaje', 'Transporte']
   ])('"%s" → %s · %s', async (text, nombre, cat) => {
     await reseed(); const app = await makeApp({ gemini: yape() });
     await say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
@@ -106,5 +106,13 @@ describe('Yape a una persona', () => {
     await db.query("update transactions set occurred_at = occurred_at - interval '1 hour'");
     await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'pan con queso' }); expect((await ultimo()).cat).toBe('Supermercado');
     await app.close();
+  });
+  it('un yape viejo sin la marca tampoco se aprende; una tienda sí', async () => {
+    for (const [nombre, aprende] of [['Melissa Car', false], ['Plaza Vea', true], ['Librería Lima', true]] as const) {
+      await reseed(); const app = await makeApp({ gemini: yape(nombre, null) });
+      await say(app, BRANDON, { image_base64: foto, mime: 'image/png' });
+      const r = await say(app, BRANDON, { text: 'era transporte' }); expect(/La próxima vez/.test(r.text), nombre).toBe(aprende);
+      await app.close();
+    }
   });
 });

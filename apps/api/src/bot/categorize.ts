@@ -77,12 +77,21 @@ function tituloDe(caption: string, idx: CategoryIndex): string {
 
 const PAGO_A = 'Pago a ';
 /** El nombre del movimiento es solo a quién se le pagó: no sirve para aprender su categoría */
-export const esPagoAPersona = (merchant: string | null, note: string | null): boolean => !!merchant && norm(note ?? '').includes(norm(PAGO_A + merchant));
+export function esPagoAPersona(merchant: string | null, note: string | null, source?: string | null): boolean {
+  if (!merchant) return false;
+  if (norm(note ?? '').includes(norm(PAGO_A + merchant))) return true;
+  // Yape corta el apellido a 3 letras ("Melissa Car*"): sirve para los que se anotaron sin la marca. Plaza Vea y demás tiendas conocidas no cuentan.
+  const m = norm(merchant).trim();
+  return source === 'whatsapp_foto' && /^[a-zñ]{3,}( [a-zñ]+)? [a-zñ]{3}$/.test(m) && !KEYWORDS.some(([re]) => re.test(m));
+}
+
+/** "Lucabot" u "oye luca bot, pan" es hablarle al bot, no lo que se compró */
+const sinSaludo = (t: string): string => t.replace(/(^|[\s,])(?:(?:hola|oye|hey)[\s,]+)?luca\s?bot(?=$|[\s,.!:])[\s,.!:]*/gi, '$1').replace(/^[\s,]+|[\s,]+$/g, '');
 
 /** Una foto con un solo movimiento: el texto que la acompaña decide la categoría y queda como nota.
  *  Si el voucher es a una persona, el movimiento se llama como lo que se compró y la persona pasa a la nota. */
 export function withCaption(items: Item[], caption: string | null | undefined, idx: CategoryIndex): Item[] {
-  const c = caption?.trim().slice(0, 200);
+  const c = sinSaludo(caption?.trim() ?? '').slice(0, 200);
   const solo = !!c && items.length === 1;
   return items.map((it) => {
     const persona = it.type === 'gasto' && it.merchant && (it.to_person || /\*\s*$/.test(it.merchant)) ? it.merchant.replace(/[*\s]+$/, '') : null;

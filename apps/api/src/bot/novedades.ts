@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.14.4 · 28 dic 2026* · Personas y tiendas',
+  '· Tampoco aprendo con los Yapes a personas que anotaste antes ("Melissa Car").',
+  '· Si junto a la foto solo escribes "Lucabot", entiendo que me hablas a mí, no que eso compraste.',
+  '',
   '*v0.14.3 · 28 dic 2026* · Arreglos al editar un movimiento',
   '· En iPhone, Fecha y Hora ya no se montan una sobre otra.',
   '· Tus cuentas salen con sus 4 últimos números, para distinguir dos del mismo banco.',

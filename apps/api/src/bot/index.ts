@@ -719,7 +719,7 @@ export class Bot {
     let learned = false;
     // un regalo depende de la ocasión, no del comercio: no se aprende "Metro = Regalos"
     // ni la persona a la que se le yapeó: hoy fue pan, mañana puede ser otra cosa
-    if (row.merchant && norm(cat.name) !== 'regalos' && !esPagoAPersona(row.merchant, row.note)) {
+    if (row.merchant && norm(cat.name) !== 'regalos' && !esPagoAPersona(row.merchant, row.note, row.source)) {
       const clean = stripSymbols(row.merchant);
       const existing = ctx.rules.find((r) => r.match_kind === 'comercio' && norm(r.match_value) === norm(clean));
       if (clean && !existing) { await createRule(db, ctx.user.id, { match_kind: 'comercio', match_value: clean, category_id: cat.id }); learned = true; }
