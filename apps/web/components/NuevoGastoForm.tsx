@@ -14,7 +14,7 @@ import { BankBadge } from "./BankBadge";
 /** Referencia: el dólar de tu configuración; el euro, a 1.067 dólares (28/12/2026) */
 const fxRef = (c: "USD" | "EUR") => Math.round(moneda().fx_usd * (c === "EUR" ? 1.067 : 1) * 100) / 100;
 type Cur = "PEN" | "USD" | "EUR";
-const CUOTAS = [0, 3, 6, 12, 24];
+const CUOTAS = [0, 2, 3, 4, 5, 6, 9, 12, 18, 24, 36];
 
 type SR = { new (): { lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void } };
 function speechApi(): SR | null {
@@ -46,6 +46,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const [fx, setFx] = useState<string>(String(fxRef("USD")));
   const [fxEdit, setFxEdit] = useState(false);
   const [cuotas, setCuotas] = useState(0);
+  const [cuotasOtro, setCuotasOtro] = useState(false);
   const [foto, setFoto] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
   const [dictando, setDictando] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -132,10 +133,14 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
     return top;
   }, [catsKind, catObj, masCats]);
 
+  // las cuotas son de la tarjeta de crédito: con otro medio de pago no se ofrecen
+  const esCredito = accounts?.find((a) => a.id === accId)?.type === "credito";
+  const cuotasOk = tab === "gasto" && esCredito && cuotas > 1;
   async function guardar() {
     setErr(null);
     if (!cents) { setErr("Pon el monto primero."); return; }
     if (tab === "transferencia" && (!accId || !toId || accId === toId)) { setErr("Elige la cuenta de origen y una de destino distinta."); return; }
+    if (tab === "gasto" && esCredito && cuotasOtro && (cuotas < 2 || cuotas > 48)) { setErr("Las cuotas van de 2 a 48."); return; }
     if (tab !== "transferencia" && !accId) { setErr("Elige el medio de pago."); return; }
     setSaving(true);
     try {
@@ -150,10 +155,10 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         note: nota || null,
         occurred_at: `${fecha}T${isoLocal(new Date()).slice(11, 19)}`,
         ...(cur !== "PEN" ? { fx_rate: fxNum } : {}),
-        ...(tab === "gasto" && cuotas > 1 ? { installments_total: cuotas } : {}),
+        ...(cuotasOk ? { installments_total: cuotas } : {}),
       } as Parameters<typeof api.createTx>[0]);
       setOk(`Listo: ${desc || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? "transferencia" : "gasto")} ${soles(centsHome)} guardado.`);
-      setMonto(""); setDesc(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0);
+      setMonto(""); setDesc(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0); setCuotasOtro(false);
       if (!otro) onSaved?.(tx);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -251,13 +256,15 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
           </div>
         )}
 
-        {tab === "gasto" && (
+        {tab === "gasto" && esCredito && (
           <div style={{ marginTop: 12 }}>
-            <div className="lbl" style={{ marginBottom: 6 }}>En cuotas</div>
+            <div className="lbl" style={{ marginBottom: 6 }}>¿En cuántas cuotas?</div>
             <div className="chips">
-              {CUOTAS.map((n) => <button key={n} aria-pressed={cuotas === n} onClick={() => setCuotas(n)}>{n === 0 ? "Sin cuotas" : `${n} cuotas`}</button>)}
+              {CUOTAS.map((n) => <button key={n} aria-pressed={!cuotasOtro && cuotas === n} aria-label={n === 0 ? "Sin cuotas" : `${n} cuotas`} onClick={() => { setCuotas(n); setCuotasOtro(false); }}>{n === 0 ? "Sin cuotas" : n}</button>)}
+              <button aria-pressed={cuotasOtro} onClick={() => { setCuotasOtro(true); setCuotas(0); }}>Otro</button>
             </div>
-            {cuotas > 1 && <p className="hint">El monto de arriba es el de <b>cada cuota</b>: se registra la cuota 1 de {cuotas} y las siguientes las anotas cuando te las cobren.</p>}
+            {cuotasOtro && <input className="field" inputMode="numeric" autoFocus aria-label="Número de cuotas" placeholder="¿Cuántas? De 2 a 48" value={cuotas || ""} onChange={(e) => setCuotas(Number(e.target.value.replace(/\D/g, "").slice(0, 2)) || 0)} style={{ marginTop: 8 }} />}
+            {cuotasOk && <p className="hint">{centsHome > 0 ? <>{soles(centsHome)} en {cuotas} cuotas son <b>{soles(Math.round(centsHome / cuotas))} al mes</b>, sin contar intereses. </> : null}Pon arriba el <b>precio total</b>: yo reparto las cuotas en los meses de tu tarjeta.</p>}
           </div>
         )}
 

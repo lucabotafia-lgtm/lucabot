@@ -257,7 +257,8 @@ describe('Transacciones · medio, origen, cuotas, tipo de cambio y foto', () => 
   it('POST con fx_rate propio y en cuotas guarda la tasa, el monto en soles y la cuota 1 de N', async () => {
     const accounts = (await app.inject({ method: 'GET', url: '/api/accounts', headers: H })).json().items as { id: string; name: string }[];
     const bcp = accounts.find((a) => a.name === 'Débito BCP')!;
-    const r = await app.inject({ method: 'POST', url: '/api/transactions', headers: H, payload: { type: 'gasto', amount_cents: 5000, currency: 'USD', fx_rate: 3.9, account_id: bcp.id, category_id: CAT_COMIDA, merchant: 'Amazon', installments_total: 6 } });
+    const accs = (await app.inject({ method: 'GET', url: '/api/accounts', headers: H })).json().items as { id: string; type: string }[]; const tc = accs.find((a) => a.type === 'credito')!;
+    const r = await app.inject({ method: 'POST', url: '/api/transactions', headers: H, payload: { type: 'gasto', amount_cents: 5000, currency: 'USD', fx_rate: 3.9, account_id: tc.id, category_id: CAT_COMIDA, merchant: 'Amazon', installments_total: 6 } });
     expect(r.statusCode).toBe(201);
     const t = r.json();
     expect(t.amount_home_cents).toBe(19500);
@@ -265,6 +266,11 @@ describe('Transacciones · medio, origen, cuotas, tipo de cambio y foto', () => 
     expect(t.installment).toEqual({ n: 1, total: 6 });
     const bad = await app.inject({ method: 'POST', url: '/api/transactions', headers: H, payload: { type: 'gasto', amount_cents: 5000, account_id: bcp.id, installments_total: 1 } });
     expect(bad.statusCode).toBe(400);
+    const deb = await app.inject({ method: 'POST', url: '/api/transactions', headers: H, payload: { type: 'gasto', amount_cents: 5000, account_id: bcp.id, installments_total: 6 } });
+    expect(deb.statusCode).toBe(400); expect(deb.body).toContain('tarjeta de crédito');
+    // al pasarlo a débito se quitan las cuotas
+    const paso = await app.inject({ method: 'PATCH', url: `/api/transactions/${t.id}`, headers: H, payload: { account_id: bcp.id } });
+    expect(paso.json().installment).toBeUndefined();
   });
 
   it('POST /api/transactions/foto sin Gemini deja la foto Por confirmar con S/ 0 (igual que por WhatsApp)', async () => {

@@ -96,3 +96,8 @@ it('compromiso con día que ya pasó: ofrece "Ya lo pagué este mes" y deja de d
   const r = await say(app, T, { text: 'compromiso internet 90 el 1' }); const b = r.options.find((o) => o.title === 'Ya lo pagué este mes')!; expect(b).toBeTruthy();
   expect((await say(app, T, { button_id: b.id, button_title: b.title })).text).toContain('marcado como pagado'); expect(await s('/compromisos')).not.toMatch(new RegExp(`1 ${['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][new Date().getMonth()]} · Internet · S/\\. 90$`, 'm'));
 });
+
+it('cuotas solo con tarjeta de crédito, cualquier número, y se reparten del total', async () => {
+  expect(await s('tele 1200 en 4 cuotas con yape')).toMatch(/un solo pago/); expect((await txs()).find((x) => x.merchant === 'Tele')!.installments_total).toBeNull();
+  expect(await s('lavadora 1000 en 5 cuotas')).toMatch(/BBVA Black.*5 cuotas de S\/\. 200/s);
+});

@@ -48,3 +48,41 @@ describe('Texto junto a la foto', () => {
     }
   });
 });
+
+describe('Movimiento entre mis cuentas', () => {
+  const yo = (): GeminiClient => ({ async understand(input) { return input.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'gasto', amount: 70, currency: 'PEN', merchant: 'Brandon r rimac a', account_hint: 'BCP' }] } : null; } });
+  const tx = async () => (await getPool().query(`select t.*, a.bank de, b.bank a from transactions t left join accounts a on a.id=t.account_id left join accounts b on b.id=t.to_account_id where t.user_id=$1 order by t.created_at desc limit 1`, [await uid()])).rows[0];
+  it('el texto de la foto manda; sin texto se avisa y "era transferencia" lo arregla; la web cambia el tipo', async () => {
+    await reseed(); const app = await makeApp({ gemini: yo() });
+    const r = await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'Movimiento de BBVA a BCP' });
+    expect(r.text).toContain('→'); expect(await tx()).toMatchObject({ type: 'transferencia', de: 'BBVA', a: 'BCP', status: 'confirmada', category_id: null });
+    await getPool().query("update transactions set occurred_at = occurred_at - interval '1 hour'");
+    const r2 = await say(app, BRANDON, { image_base64: foto, mime: 'image/png' }); expect(r2.text).toContain('era transferencia');
+    const p = await say(app, BRANDON, { text: 'era transferencia' }); expect(p.text).toContain('¿A cuál de tus cuentas llegó?'); expect(p.options.length).toBeGreaterThan(1);
+    await say(app, BRANDON, { text: 'era transferencia de bbva a bcp' }); const t = await tx(); expect(t).toMatchObject({ type: 'transferencia', de: 'BBVA', a: 'BCP' });
+    const s = (await app.inject({ method: 'POST', url: '/auth/dev', payload: { phone: BRANDON } })).json().session; const H = { authorization: `Bearer ${s}` };
+    const patch = (payload: object) => app.inject({ method: 'PATCH', url: `/api/transactions/${t.id}`, headers: H, payload });
+    expect((await patch({ type: 'gasto' })).json()).toMatchObject({ type: 'gasto', status: 'por_clasificar' }); expect((await tx()).to_account_id).toBeNull();
+    expect((await patch({ type: 'transferencia' })).statusCode).toBe(400);
+    expect((await patch({ type: 'transferencia', to_account_id: t.to_account_id })).json()).toMatchObject({ type: 'transferencia', status: 'confirmada' });
+    await app.close();
+  });
+
+  it('de BBVA a BBVA: la misma cuenta no se anota ni cae en Ahorro; con las dos agregadas, va de una a otra por sus 4 dígitos', async () => {
+    await reseed(); const db = getPool(); const u = await uid();
+    await db.query("insert into accounts (user_id,name,bank,kind,type,sort_order) values ($1,'Débito BBVA','BBVA','gastar','debito',49)", [u]);
+    const v: GeminiClient = { async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'transferencia', amount: 300, currency: 'PEN', merchant: null, own_transfer: true, account_hint: 'BBVA Sueldo Ccecc 2185', to_account_hint: 'BBVA Plin 3498' }] } : null; } };
+    const malo: GeminiClient = { async understand(i) { return i.image ? { intent: 'registrar', source: 'gemini', items: [{ type: 'transferencia', amount: 300, currency: 'PEN', merchant: null, account_hint: 'BBVA', to_account_hint: 'Ahorro' }] } : null; } };
+    const n = async () => Number((await db.query('select count(*) from transactions where user_id=$1', [u])).rows[0].count); const antes = await n();
+    for (const [g, text] of [[v, 'Movimiento de BBVA a BBVA'], [v, undefined], [malo, 'Movimiento de BBVA a BBVA']] as const) {
+      const app = await makeApp({ gemini: g }); const r = await say(app, BRANDON, { image_base64: foto, mime: 'image/png', ...(text ? { text } : {}) });
+      expect(r.text).toMatch(/no anoté nada/); expect(await n()).toBe(antes); await app.close();
+    }
+    const deb = (await db.query("select id, name from accounts where user_id=$1 and bank='BBVA' and type='debito' limit 1", [u])).rows[0];
+    await db.query("update accounts set last4='3498' where id=$1", [deb.id]);
+    await db.query("insert into accounts (user_id,name,bank,kind,type,last4,sort_order) values ($1,'Sueldo','BBVA','gastar','debito','2185',50)", [u]);
+    const app = await makeApp({ gemini: v }); await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'Movimiento de BBVA a BBVA' }); await app.close();
+    const t = (await db.query('select a.name de, b.name a from transactions t join accounts a on a.id=t.account_id join accounts b on b.id=t.to_account_id where t.user_id=$1 order by t.created_at desc limit 1', [u])).rows[0];
+    expect(t).toEqual({ de: 'Sueldo', a: deb.name });
+  });
+});

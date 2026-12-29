@@ -21,6 +21,7 @@ export const ItemSchema = z.object({
   quantity: z.number().int().nullable().optional(),          // "2 polos a 30": cantidad detectada (el monto es el último número)
   looks_like_person: z.boolean().nullable().optional(),      // destino de transferencia que parece una persona ("a mi mamá")
   note: z.string().nullable().optional(),
+  own_transfer: z.boolean().nullable().optional(),          // el voucher dice que es entre cuentas del mismo titular
   caption: z.string().nullable().optional()                  // texto que el usuario escribió junto a la foto (lo pone el bot, no Gemini)
 });
 export type Item = z.infer<typeof ItemSchema>;

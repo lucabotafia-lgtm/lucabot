@@ -79,13 +79,14 @@ export async function apiRoutes(app: FastifyInstance) {
     occurred_at: z.string().datetime({ offset: true, local: true }).optional(), // sin zona = hora local del usuario
     status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),
     person_tag: z.string().max(60).nullable().optional(),
-    installments_total: z.number().int().min(2).max(48).nullable().optional() // compra en cuotas desde la web (A.5 #10): el monto es el de cada cuota
+    installments_total: z.number().int().min(2).max(48).nullable().optional() // compra en cuotas desde la web (A.5 #10): el monto es el precio total; la tarjeta reparte las cuotas por mes
   });
   app.post('/api/transactions', async (req, reply) => {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody, req.body), u.timezone);
     if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
     await checkRefs(u.id, b);
+    if (b.installments_total && (b.type !== 'gasto' || (await listAccounts(app.db, u.id)).find((a) => a.id === b.account_id)?.type !== 'credito')) throw badRequest('Las cuotas son solo para compras con tarjeta de crédito.');
     const row = await createTx(app.db, u.id, { ...b, source: 'web', installment_n: b.installments_total ? 1 : null });
     void onExpenseRegistered(app.db, u, row).catch(() => undefined);
     reply.code(201);
@@ -95,6 +96,14 @@ export async function apiRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody.partial(), req.body), u.timezone);
     await checkRefs(u.id, b);
+    const cur = await findTx(app.db, u.id, req.params.id);
+    if (!cur) throw notFound('Movimiento no encontrado');
+    // los aportes a inversiones son transferencias sin cuenta de destino: al editar su monto no se les exige una
+    const aFuera = cur.type === 'transferencia' && !cur.to_account_id && !b.to_account_id;
+    if ((b.type ?? cur.type) === 'transferencia' && !aFuera) {
+      const from = b.account_id === undefined ? cur.account_id : b.account_id; const to = b.to_account_id === undefined ? cur.to_account_id : b.to_account_id;
+      if (!from || !to || from === to) throw badRequest('Elige de qué cuenta salió y a cuál llegó (distintas).');
+    }
     const row = await updateTx(app.db, u.id, req.params.id, b);
     if (!row) throw notFound('Movimiento no encontrado');
     return toTx(row);

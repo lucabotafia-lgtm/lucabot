@@ -105,6 +105,49 @@ export function pickAccount(item: Item, accounts: Account[]): Account | null {
   return matchAccount(accounts, item.account_hint) ?? principalAccount(accounts);
 }
 
+/** "de BBVA a BCP": a qué cuentas suyas corresponde cada punta (puede ser la misma: "de BBVA a BBVA"). null si alguna no es suya ("pasaje de Lima a Cusco"). */
+function puntas(text: string, accounts: Account[]): { from: Account; to: Account } | null {
+  const m = norm(text).replace(/[.!¡¿?]/g, '').match(/\b(?:de|del|desde)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:de\s+)?)?(.{2,30}?)\s+(?:a|al|para|hacia)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:de\s+)?)?(.{2,30})$/);
+  if (!m) return null;
+  const from = matchAccount(accounts, m[1]); const to = matchAccount(accounts, m[2]);
+  return from && to ? { from, to } : null;
+}
+/** Las dos puntas son cuentas suyas y distintas */
+export function dosCuentas(text: string, accounts: Account[]): { from: Account; to: Account } | null {
+  const p = puntas(text, accounts); return p && p.from.id !== p.to.id ? p : null;
+}
+
+/** Punta leída del voucher ("Sueldo Ccecc 2185"): primero por sus 4 dígitos, luego por el banco. No adivina: null si no es suya. */
+function puntaVoucher(hint: string | null | undefined, accounts: Account[]): Account | null {
+  if (!hint) return null;
+  const act = accounts.filter((a) => a.is_active);
+  const d = hint.match(/\b(\d{4})\b/)?.[1];
+  const porNum = d ? act.filter((a) => a.last4 === d || new RegExp(`\\b${d}\\b`).test(a.name)) : [];
+  if (porNum.length === 1) return porNum[0];
+  const h = norm(hint).replace(/\b\d{4}\b/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const banco = d ? h.match(/\b(bbva|bcp|interbank|scotiabank)\b/)?.[1] : null; // "Plin 3498" en un voucher del BBVA es el apodo de una cuenta, no Plin
+  return matchAccount(accounts, banco ?? h);
+}
+
+/**
+ * Movimientos entre cuentas propias leídos de un voucher (hallazgos de Brandon, 28/12): manda lo que la persona escribió; si los dos lados
+ * son del mismo banco, deciden los 4 dígitos. Si terminan siendo la misma cuenta, el bot lo dice y no anota nada (nunca cae en Ahorro).
+ */
+export function transferenciaPorTexto(items: Item[], text: string | null | undefined, accounts: Account[]): Item[] {
+  if (items.length !== 1 || items[0].type === 'ingreso') return items;
+  const it = items[0];
+  const a = puntaVoucher(it.account_hint, accounts); const b = puntaVoucher(it.to_account_hint, accounts);
+  const como = (from: Account, to: Account): Item[] => [{ ...it, type: 'transferencia', merchant: null, category_hint: null, account_hint: from.name, to_account_hint: to.name, looks_like_person: null, installments: null }];
+  const d = text ? puntas(text, accounts) : null;
+  if (d) return d.from.id === d.to.id && a && b && a.id !== b.id && a.bank === d.from.bank && b.bank === d.from.bank ? como(a, b) : como(d.from, d.to);
+  // "transferencia a mi bcp" · "movimiento a yape": el origen es el del voucher
+  const m = text ? norm(text).match(/^(?:movimiento|transferencia|traspaso|pase)\b.*?\b(?:a|al|para|hacia)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:de\s+)?)?(.{2,30})$/) : null;
+  const to = m ? matchAccount(accounts, m[1]) : null;
+  if (to && a) return como(a, to);
+  if (it.own_transfer && a && b) return como(a, b);
+  return items;
+}
+
 /** Cuenta destino de una transferencia: solo cae a la cuenta de Ahorro si la pista habla de ahorrar/guardar/meta/fondo */
 export function pickToAccount(item: Item, accounts: Account[]): Account | null {
   const hint = item.to_account_hint ?? '';

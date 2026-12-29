@@ -23,7 +23,7 @@ import { emparejar } from '../services/billetera.js';
 import { flushPending, onExpenseRegistered } from '../modules/notificaciones.js';
 import type { GeminiClient } from './gemini.js';
 import { parseByRules, norm, isConfigPhrase, NO_GASTO_RE } from './rules-parser.js';
-import { categorize, pickAccount, pickToAccount, looksLikePerson, withCaption } from './categorize.js';
+import { categorize, pickAccount, pickToAccount, looksLikePerson, withCaption, transferenciaPorTexto } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
@@ -48,7 +48,7 @@ interface Prepared {
   note: string | null;
   occurred_at: string; // ISO
   status: TxStatus;
-  installments_total: number | null;
+  installments_total: number | null; cuotas_fuera?: number;
   source: 'whatsapp_texto' | 'whatsapp_foto' | 'whatsapp_audio';
   label: string;       // "Comida › Cafés"
   account_name: string | null;
@@ -344,7 +344,7 @@ export class Bot {
       if (l) return this.reply(ctx, await proponerLeidas(ctx, this.moduleApi(), emparejar(l, ctx.accounts)));
       return this.reply(ctx, { text: 'No encontré cuentas con saldo en esa captura 😕 Prueba con la pantalla donde salen todas tus cuentas, o agrégala a mano.', buttons: [{ id: 'bill:mano', title: 'A mano' }, { id: 'bill:captura', title: 'Otra captura' }] });
     }
-    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, withCaption(u.items, img.caption)), 'whatsapp_foto');
+    if (u.intent === 'registrar' && u.items.length) return this.registerItems(ctx, await this.resolveCardItem(ctx, transferenciaPorTexto(withCaption(u.items, img.caption), img.caption, ctx.accounts)), 'whatsapp_foto');
     await this.photoPlaceholder(ctx, img.caption ? `Foto: ${img.caption}` : 'Foto de voucher (no se pudo leer)');
     return this.reply(ctx, { text: 'No logré leer el voucher 😕 Lo dejé *Por confirmar*. Escríbeme el monto y el comercio y lo completo.' });
   }
@@ -409,7 +409,11 @@ export class Bot {
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
     const fx_rate = currency === 'USD' ? usdRate(ctx.user, this.d.env) : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
-    const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    let account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.is_main) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito' && a.currency === 'PEN') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    // cuotas solo con tarjeta de crédito: si no dijo con cuál y tiene una sola, es esa; si pagó con otra cosa, va como un solo pago
+    const pideCuotas = item.type === 'gasto' && (item.installments ?? 0) > 1;
+    if (pideCuotas && account?.type !== 'credito' && !item.account_hint) { const cr = ctx.accounts.filter((a) => a.type === 'credito' && a.is_active); if (cr.length === 1) account = cr[0]; }
+    const cuotas = pideCuotas && account?.type === 'credito' ? item.installments! : null;
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
     const cat = item.type === 'transferencia' ? { category: null, via: 'ninguna' as const } : categorize(item, ctx.idx, ctx.rules);
     const day = parseDateHint(item.date_hint, ctx.today) ?? ctx.today;
@@ -421,7 +425,7 @@ export class Bot {
     const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
     return {
       type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ? (item.type === 'transferencia' ? stripSymbols(item.merchant) : cleanMerchant(stripSymbols(item.merchant))) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null, source,
+      merchant: item.merchant ? (item.type === 'transferencia' ? stripSymbols(item.merchant) : cleanMerchant(stripSymbols(item.merchant))) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: cuotas, cuotas_fuera: pideCuotas && !cuotas ? item.installments! : undefined, source,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id
     };
   }
@@ -485,6 +489,13 @@ export class Bot {
         return this.reply(ctx, {
           text: `¿Fueron ${F.S(p.amount_cents)} en total por ${item.quantity} ${p.merchant?.toLowerCase() ?? 'unidades'}?`,
           buttons: [{ id: `pa:${pa.id}:total`, title: `Sí, ${F.N(p.amount_cents)} total` }, { id: `pa:${pa.id}:cada`, title: `No, ${F.N(p.amount_cents)} c/u` }, { id: `pa:${pa.id}:cancelar`, title: 'Cancelar' }]
+        });
+      }
+      // las dos puntas son la misma cuenta en LucaBot ("de BBVA a BBVA"): la plata no se movió para él
+      if (p.type === 'transferencia' && p.to_account_id && p.to_account_id === p.account_id) {
+        return this.reply(ctx, {
+          text: `🔄 Esos ${F.S(p.amount_home_cents)} se movieron dentro de tu *${p.account_name}*. Aquí las llevas como una sola cuenta, así que tu plata no cambia y no anoté nada.\nSi quieres verlas por separado, agrégalas en Mi billetera con sus 4 últimos números y desde ahí distingo de cuál a cuál fue.`,
+          buttons: [{ id: 'notif:web:/billetera', title: 'Ir a Mi billetera' }, { id: 'q:saldo', title: 'Ver mi plata' }]
         });
       }
       if (p.type === 'transferencia' && !p.to_account_id) {
@@ -602,10 +613,13 @@ export class Bot {
       const notice = await this.cardPaymentNotice(ctx, row.to_account_id, row).catch(() => null);
       if (notice) { extra.push(...notice.lines); cardButton = notice.button; }
     }
+    if (p.cuotas_fuera) extra.push(ctx.accounts.some((a) => a.type === 'credito' && a.is_active) ? `Lo anoté como un solo pago: las cuotas van con tarjeta de crédito. Si fue con tarjeta, escribe *deshacer* y mándalo así: "${(tx.merchant ?? 'tele').toLowerCase()} ${Math.round(p.amount_cents / 100)} en ${p.cuotas_fuera} cuotas con la ${stripSymbols(ctx.accounts.find((a) => a.type === 'credito' && a.is_active)!.name).toLowerCase()}".` : 'Lo anoté como un solo pago: para llevar cuotas, agrega primero tu tarjeta de crédito en */billetera*.');
     if (tx.type === 'gasto' && (p.installments_total ?? 0) > 1) extra.push(`🗓️ En ${p.installments_total} cuotas de ${F.S(Math.round(p.amount_home_cents / p.installments_total!))} al mes.`);
     if (tx.currency === 'USD' && row.fx_rate) extra.push(`Tasa usada: ${Number(row.fx_rate).toFixed(2)} (referencial). Si te cobraron otra, toca "Otra tasa".`);
     const text = prefix ? F.registeredText(tx, p.label, F.hoyLine(s), extra).replace(/^✅ /, prefix) : F.registeredText(tx, p.label, F.hoyLine(s), extra);
-    if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text, list: this.categoryList(ctx, row, 0) });
+    // el comprobante va a su propio nombre: casi seguro es plata entre sus cuentas
+    const propio = ctx.user.name.length > 2 && norm(row.merchant ?? '').split(' ')[0] === norm(ctx.user.name).split(' ')[0];
+    if (tx.type === 'gasto' && tx.status === 'por_clasificar') return this.reply(ctx, { text: propio ? `${text}\n🔄 ¿Era entre tus cuentas? Escribe *era transferencia* y lo cambio.` : text, list: this.categoryList(ctx, row, 0) });
     const buttons: Button[] = [{ id: `undo:${tx.id}`, title: 'Deshacer' }];
     if (tx.type === 'gasto') buttons.push({ id: `cat:${tx.id}`, title: 'Cambiar categoría' });
     if (tx.currency === 'USD') buttons.push({ id: `fr:fx:${tx.id}`, title: 'Otra tasa' });

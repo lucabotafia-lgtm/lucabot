@@ -56,7 +56,7 @@ export type Respuesta =
 interface Preparado {
   type: TxType; amount_cents: number; currency: string; fx_rate: number | null; amount_home_cents: number;
   account_id: string | null; to_account_id: string | null; category_id: string | null; merchant: string | null; note: string | null;
-  occurred_at: string; status: TxStatus; installments_total: number | null; label: string; account_name: string | null; rule_id?: string;
+  occurred_at: string; status: TxStatus; installments_total: number | null; cuotas_fuera?: number; label: string; account_name: string | null; rule_id?: string;
   accion: AccionKey; commitment?: { id: string; period: string } | null;
 }
 
@@ -331,7 +331,11 @@ export class Asistente {
     const currency = (item.currency ?? 'PEN').toUpperCase() === 'USD' ? 'USD' : 'PEN';
     const fx_rate = currency === 'USD' ? usdRate(ctx.user, this.app.env) : null;
     const amount_home_cents = fx_rate ? Math.round(amount_cents * fx_rate) : amount_cents;
-    const account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    let account = item.type === 'transferencia' ? matchAccount(ctx.accounts, item.account_hint) ?? ctx.accounts.find((a) => a.kind === 'gastar' && a.type === 'debito') ?? principalAccount(ctx.accounts) : pickAccount(item, ctx.accounts);
+    // cuotas solo con tarjeta de crédito: si no dijo con cuál y tiene una sola, es esa; si pagó con otra cosa, va como un solo pago
+    const pideCuotas = item.type === 'gasto' && (item.installments ?? 0) > 1;
+    if (pideCuotas && account?.type !== 'credito' && !item.account_hint) { const cr = ctx.accounts.filter((a) => a.type === 'credito' && a.is_active); if (cr.length === 1) account = cr[0]; }
+    const cuotas = pideCuotas && account?.type === 'credito' ? item.installments! : null;
     const to = item.type === 'transferencia' ? pickToAccount(item, ctx.accounts) : null;
     const cat = item.type === 'transferencia' ? { category: null, via: 'ninguna' as const } : categorize(item, ctx.idx, ctx.rules);
     const day = parseDateHint(item.date_hint, ctx.today) ?? ctx.today;
@@ -341,7 +345,7 @@ export class Asistente {
     const pagoTarjeta = item.type === 'transferencia' && (to?.type === 'credito' || /tarjeta/.test(norm(item.to_account_hint ?? '')));
     return {
       type: item.type, amount_cents, currency, fx_rate, amount_home_cents, account_id: account?.id ?? null, to_account_id: to?.id ?? null, category_id: cat.category?.id ?? null,
-      merchant: item.merchant ? stripSymbols(item.merchant) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: item.installments ?? null,
+      merchant: item.merchant ? stripSymbols(item.merchant) || null : null, note, occurred_at: occurred.toISOString(), status, installments_total: cuotas, cuotas_fuera: pideCuotas && !cuotas ? item.installments! : undefined,
       label: cat.category ? ctx.idx.label(cat.category.id) : 'Por clasificar', account_name: account?.name ?? null, rule_id: cat.rule?.id,
       accion: accionDeMovimiento(item.type, { pago_tarjeta: pagoTarjeta })
     };

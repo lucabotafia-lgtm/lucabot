@@ -16,6 +16,8 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   const [monto, setMonto] = useState("");
   const [fx, setFx] = useState("");
   const [catId, setCatId] = useState<string | null>(null);
+  const [tipo, setTipo] = useState<Tx["type"]>("gasto");
+  const [toId, setToId] = useState<string | null>(null);
   const [accId, setAccId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
   const [horaS, setHoraS] = useState("");
@@ -34,6 +36,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     setFx(tx.currency && tx.currency !== "PEN" && tx.amount_cents ? String(Math.round((tx.amount_home_cents / tx.amount_cents) * 10000) / 10000) : "");
     setCatId(tx.category?.id ?? null);
     setAccId(tx.account?.id ?? null);
+    setTipo(tx.type); setToId(tx.to_account?.id ?? null);
     // el API devuelve occurred_at en UTC (Z): fecha y hora se editan en la hora local del navegador
     const local = isoLocal(new Date(tx.occurred_at));
     setFecha(local.slice(0, 10));
@@ -42,8 +45,9 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     setDesc(tx.merchant ?? "");
     setQ(""); setConfirmDel(false); setErr(null);
     void api.accounts().then((r) => setAccounts(r.items));
-    void api.categories(tx.type === "ingreso" ? "ingreso" : "gasto").then((r) => setCats(r.items));
   }, [tx]);
+  useEffect(() => { if (!tx) return; setCats(null); void api.categories(tipo === "ingreso" ? "ingreso" : "gasto").then((r) => setCats(r.items)); }, [tx, tipo]);
+  const cambiarTipo = (t: Tx["type"]) => { setTipo(t); setQ(""); setErr(null); setCatId(t === tx?.type ? tx.category?.id ?? null : null); };
 
   // Categorías: el API trae un árbol (padres con children). Sin búsqueda se muestran los padres y, debajo del elegido, sus hijas.
   // Con búsqueda se aplanan todas (padres e hijas) para encontrar "antojos" directo.
@@ -58,6 +62,8 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     return cats.find((c) => c.id === catId || (c.children ?? []).some((k) => k.id === catId)) ?? null;
   }, [catId, cats]);
   if (!tx) return null;
+  // aporte a una inversión: sale de la cuenta y no llega a otra; se edita el monto, no el destino
+  const aFuera = tx.type === "transferencia" && !tx.to_account && tipo === "transferencia";
 
   async function guardar(extra: { status?: "confirmada" } = {}) {
     if (!tx) return;
@@ -68,8 +74,10 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       const enMoneda = tx.currency && tx.currency !== "PEN";
       const fxNum = enMoneda ? parseFloat(fx.replace(",", ".")) : NaN;
       if (enMoneda && !(fxNum > 0)) throw new Error("Pon el tipo de cambio (mayor a 0).");
+      if (tipo === "transferencia" && !aFuera && (!accId || !toId || accId === toId)) throw new Error("Elige de qué cuenta salió y a cuál llegó.");
       const t = await api.patchTx(tx.id, {
-        amount_cents: cents, category_id: catId, account_id: accId, merchant: desc || null, note: nota || null,
+        ...(tipo !== tx.type ? { type: tipo } : {}), ...(aFuera ? {} : tipo === "transferencia" ? { to_account_id: toId } : tx.type === "transferencia" ? { to_account_id: null } : {}),
+        amount_cents: cents, category_id: tipo === "transferencia" ? null : catId, account_id: accId, merchant: desc || null, note: nota || null,
         occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...(enMoneda ? { currency: tx.currency, fx_rate: fxNum } : {}), ...extra,
       } as Parameters<typeof api.patchTx>[1]);
       onSaved(t);
@@ -101,7 +109,11 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
           <input id="e-monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))} className="kpi"
             style={{ fontSize: 38, width: Math.max(2, monto.length + 1) + "ch", maxWidth: 200, border: 0, borderBottom: "3px solid var(--teal)", background: "transparent", textAlign: "center", padding: 0, outline: "none" }} />
         </div>
-        <small className="muted">{tx.type === "gasto" ? "Gasto" : tx.type === "ingreso" ? "Ingreso" : "Transferencia"} · {tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? "📥 importado" : "💬 WhatsApp"}</small>
+        <small className="muted">{tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? "📥 importado" : "💬 WhatsApp"}</small>
+      </div>
+
+      <div className="seg" role="radiogroup" aria-label="Tipo de movimiento" style={{ marginBottom: 12 }}>
+        {([["gasto", "Gasto"], ["ingreso", "Ingreso"], ["transferencia", "Entre mis cuentas"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={tipo === k} aria-pressed={tipo === k} onClick={() => cambiarTipo(k)}>{l}</button>)}
       </div>
 
       {tx.currency && tx.currency !== "PEN" && (
@@ -117,7 +129,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <label className="lbl" htmlFor="e-desc">Descripción</label>
       <input id="e-desc" className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
 
-      {tx.type !== "transferencia" && (
+      {tipo !== "transferencia" && (
         <div style={{ marginTop: 12 }}>
           <label className="lbl" htmlFor="e-q">Categoría</label>
           <input id="e-q" className="field" placeholder="Buscar categoría…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -136,11 +148,21 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       )}
 
       <div style={{ marginTop: 12 }}>
-        <div className="lbl" style={{ marginBottom: 6 }}>Cuenta</div>
+        <div className="lbl" style={{ marginBottom: 6 }}>{tipo === "transferencia" ? "Salió de" : "Cuenta"}</div>
         <div className="chips">
           {accounts ? accounts.map((a) => <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>) : <Sk h={32} />}
         </div>
       </div>
+
+      {tipo === "transferencia" && !aFuera && (
+        <div style={{ marginTop: 12 }}>
+          <div className="lbl" style={{ marginBottom: 6 }}>Llegó a</div>
+          <div className="chips pur">
+            {accounts ? accounts.filter((a) => a.id !== accId).map((a) => <button key={a.id} aria-pressed={toId === a.id} onClick={() => setToId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>) : <Sk h={32} />}
+          </div>
+          <p className="hint">Es la misma plata cambiando de cuenta: no cuenta como gasto ni como ingreso.</p>
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 12 }}>
         <div><label className="lbl" htmlFor="e-fecha">Fecha</label><input id="e-fecha" type="date" className="field" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>

@@ -2,9 +2,9 @@
 // o, peor, se anotaban como gasto ("mi saldo en yape es 350", "recuérdame pagar la luz el 5", "cambia el corte de la black al 25").
 // Va antes que los demás módulos: nada de lo que atiende crea un gasto.
 import type { BotModule, BotCtx, BotApi } from './index.js';
-import { listTx, matchAccount, updateAccount, createCategory, monthSummary, formatMoney, normalizeText, addDays, addMonths, monthOf, monthFirstDay, monthLastDay, weekMonday, dayLabel, reporteHormiga, setPrefs, updateTx, lastWhatsappTx, type Account, type TxRow } from '@lucabot/core';
+import { listTx, matchAccount, updateAccount, createCategory, monthSummary, formatMoney, normalizeText, addDays, addMonths, monthOf, monthFirstDay, monthLastDay, weekMonday, dayLabel, reporteHormiga, setPrefs, updateTx, lastWhatsappTx, findTx, type Account, type TxRow } from '@lucabot/core';
 import { norm, stripSymbols } from '../rules-parser.js';
-import { categorize } from '../categorize.js';
+import { categorize, dosCuentas } from '../categorize.js';
 import { setBalanceByText } from '../onboarding.js';
 import { detallePorNombre } from './billetera.js';
 import { module as frases } from './frases.js';
@@ -53,6 +53,14 @@ export function parecido(cmd: string): string | null {
 
 export const module: BotModule = {
   name: 'consultas',
+
+  async handleButton(ctx: BotCtx, id: string, api: BotApi): Promise<boolean> {
+    if (!id.startsWith('cons:tr:')) return false;
+    const [, , txId, accId] = id.split(':');
+    const row = await findTx(api.db, ctx.user.id, txId); const to = ctx.accounts.find((a) => a.id === accId); const from = ctx.accounts.find((a) => a.id === row?.account_id);
+    if (!row || !to || !from || from.id === to.id) { await api.reply(ctx, { text: 'Ese movimiento ya cambió. Escríbeme "era transferencia de bbva a bcp" con tus cuentas.' }); return true; }
+    return pasarATransferencia(ctx, api, row, from, to);
+  },
 
   async handleText(ctx: BotCtx, text: string, api: BotApi): Promise<boolean> {
     const db = api.db; const today = ctx.today;
@@ -159,6 +167,20 @@ export const module: BotModule = {
       return say(`✅ Creé la categoría ${c.emoji} *${raiz ? `${raiz.name} › ` : ''}${c.name}*. Para usarla, después de un gasto dime "${c.name.toLowerCase()}".`);
     }
 
+    // ---- "era transferencia de bbva a bcp" · "era transferencia" · "era de bbva a bcp": lo último pasa a ser entre sus cuentas ----
+    m = t.match(/^(?:no[, ]+)?(?:eso\s+)?(?:era|fue|es|ponlo como|cambialo a)\s+(?:un\s+|una\s+)?(transferencia|movimiento|traspaso|pase|de)\b(.*)$/);
+    if (m) {
+      const d = dosCuentas(t, ctx.accounts);
+      if (d || m[1] !== 'de') {
+        const row = await lastWhatsappTx(db, ctx.user.id, 24);
+        if (!row) return say('No encuentro un movimiento reciente para cambiar. Puedes hacerlo en la web, tocando el movimiento.');
+        if (d) return pasarATransferencia(ctx, api, row, d.from, d.to);
+        const otras = ctx.accounts.filter((a) => a.is_active && a.id !== row.account_id && !a.linked_to).slice(0, 10);
+        const de = ctx.accounts.find((a) => a.id === row.account_id);
+        return say(`🔄 ${row.merchant ?? 'El movimiento'} de ${S(row.amount_home_cents)} salió de *${de?.name ?? 'tu cuenta'}*. ¿A cuál de tus cuentas llegó?\nSi salió de otra, escríbeme "era transferencia de bbva a bcp".`, { list: { button: 'Elegir cuenta', rows: otras.map((a) => ({ id: `cons:tr:${row.id}:${a.id}`, title: a.name.slice(0, 24) })) } });
+      }
+    }
+
     // ---- corregir por nombre: "el taxi era con efectivo" · "el taxi era de ayer" · "el taxi era de comida" ----
     m = t.match(/^(?:el|la|los|las)\s+([a-z ]{3,30}?)\s+(?:era|fue|fueron|eran)\s+(?:con|de|en)\s+(?:la |el |mi )?([a-z ]+)$/);
     if (m) {
@@ -248,6 +270,13 @@ async function comoSi(ctx: BotCtx, api: BotApi, texto: string): Promise<boolean>
   for (const x of BOT_MODULES) if (x.handleText && (await x.handleText(ctx, texto, api))) return true;
   if (api.command) { await api.command(ctx, texto); return true; }
   return false;
+}
+
+async function pasarATransferencia(ctx: BotCtx, api: BotApi, row: TxRow, from: Account, to: Account): Promise<boolean> {
+  await updateTx(api.db, ctx.user.id, row.id, { type: 'transferencia', account_id: from.id, to_account_id: to.id, merchant: null });
+  const s = await monthSummary(api.db, ctx.user, api.now());
+  await api.reply(ctx, { text: `🔄 Listo, lo cambié: ${S(row.amount_home_cents)} de *${from.name}* a *${to.name}*. Ya no cuenta como gasto.\nDisponible ${S(s.money.disponible_cents)} · Ahorrado ${S(s.money.ahorrado_cents)}`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] });
+  return true;
 }
 
 async function metasTarjetas(ctx: BotCtx, api: BotApi): Promise<boolean> { const { module: metas } = await import('./metas.js'); return metas.handleText!(ctx, '/tarjetas', api); }

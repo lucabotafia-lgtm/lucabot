@@ -1,10 +1,10 @@
 // Frente home · "Foto del recibo" desde la web (A.5 #9): usa el mismo lector del bot (Gemini visión + categorizador por reglas).
 // Sin Gemini, el movimiento queda Por confirmar con S/ 0 y nota "Foto de voucher (pendiente de leer)", igual que por WhatsApp.
 import type { FastifyInstance } from 'fastify';
-import { entrada, categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
+import { matchAccount, entrada, categoryIndex, listAccounts, listRules, createTx, principalAccount, todayYmd, atTime, resolveCard, parseDateHint, toCents, type UserRow, type TxRow } from '@lucabot/core';
 import { usdRate } from '../env.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
-import { categorize, pickAccount, withCaption } from '../bot/categorize.js';
+import { categorize, pickAccount, withCaption, transferenciaPorTexto } from '../bot/categorize.js';
 import { stripSymbols } from '../bot/rules-parser.js';
 
 let cached: { key: string; client: GeminiClient | null } | null = null;
@@ -34,7 +34,7 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   const context = { categories: idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c)).map((c) => idx.label(c.id)), accounts: accounts.map((a) => a.name), today };
   if (input.caption) input = { ...input, caption: entrada(input.caption, user) };
   const u = await gemini.understand({ text: input.caption ?? undefined, image: { data: input.data, mime: input.mime } }, context);
-  const item = u?.intent === 'registrar' ? withCaption(u.items, input.caption).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
+  const item = u?.intent === 'registrar' ? transferenciaPorTexto(withCaption(u.items, input.caption), input.caption, accounts).find((i) => i.amount !== null && i.amount > 0) ?? null : null;
   if (!item) return pendiente(input.caption ? `Foto: ${input.caption}` : 'Foto de voucher (no se pudo leer)', 'No logré leer el voucher. Lo dejé Por confirmar: ponle el monto y el comercio.');
 
   const amount_cents = toCents(item.amount!);
@@ -47,6 +47,13 @@ export async function registrarFoto(app: FastifyInstance, user: UserRow, input: 
   const occurred = item.time_hint && /^\d{1,2}:\d{2}$/.test(item.time_hint) ? atTime(day, item.time_hint, tz) : day === today ? now : atTime(day, '12:00', tz);
   const merchant = item.merchant ? stripSymbols(item.merchant).trim().slice(0, 120) || null : null;
   const note = [item.note, item.operation_number ? `Op. ${item.operation_number}` : null].filter(Boolean).join(' · ') || null;
+  if (item.type === 'transferencia') { // con las dos cuentas claras entra como transferencia; si no, sigue abajo
+    const from = matchAccount(accounts, item.account_hint); const to = matchAccount(accounts, item.to_account_hint);
+    if (from && to && from.id !== to.id) {
+      const tx = await createTx(db, user.id, { type: 'transferencia', amount_cents, currency, fx_rate, account_id: from.id, to_account_id: to.id, category_id: null, merchant: null, note, occurred_at: occurred, status: 'por_confirmar', source: 'whatsapp_foto' });
+      return { tx, leida: true, mensaje: `Leí un movimiento entre tus cuentas: ${from.name} → ${to.name}. Revisa y confirma.` };
+    }
+  }
   const type = item.type === 'ingreso' ? 'ingreso' : 'gasto'; // una transferencia leída de foto se guarda como gasto por confirmar: falta el destino
   const tx = await createTx(db, user.id, {
     type, amount_cents, currency, fx_rate, account_id: account?.id ?? fallbackAccount?.id ?? null, category_id: cat.category?.id ?? null,

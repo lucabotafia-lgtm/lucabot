@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.14.1 · 28 dic 2026* · Cuotas y movimientos entre tus cuentas',
+  '· Las cuotas solo aparecen si pagas con tarjeta de crédito, y eliges cualquier número de 2 a 48. Pones el precio total y yo lo reparto por mes.',
+  '· Si mandas un voucher y escribes "movimiento de BBVA a BCP", entra como movimiento entre tus cuentas y no como gasto. Si las dos son del mismo banco, uso los 4 últimos números; si las llevas como una sola, no anoto nada.',
+  '· En la web, al editar un movimiento puedes cambiarlo a Gasto, Ingreso o Entre mis cuentas. Por aquí basta con "era transferencia de bbva a bcp".',
+  '',
   '*v0.14.0 · 28 dic 2026* · Te entiendo mejor',
   '· Revisé una por una las funciones por WhatsApp y en la web, y corregí lo que fallaba.',
   '· Ya no anoto como gasto lo que no es: "mi saldo en yape es 350", "recuérdame pagar la luz el 5", "me prestó 100 Juan", "vendí mi bici en 300".',

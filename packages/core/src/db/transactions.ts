@@ -125,8 +125,19 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   const accountId = p.account_id === undefined ? cur.account_id : p.account_id;
   const merchant = p.merchant === undefined ? cur.merchant : p.merchant;
   set('dedupe_hash', dedupeHash(home, accountId, merchant));
+  // pasó de la tarjeta de crédito a otro medio: ya no hay cuotas
+  if (cur.installments_total && p.installments_total === undefined && accountId !== cur.account_id) {
+    const acc = accountId ? await one<{ type: string }>(db, 'select type from accounts where id = $1 and user_id = $2', [accountId, userId]) : null;
+    if (acc?.type !== 'credito') { set('installments_total', null); set('installment_n', null); }
+  }
   // si se asigna categoría a un gasto por clasificar y no se pidió estado, pasa a confirmada
   if (p.category_id && p.status === undefined && cur.status === 'por_clasificar') set('status', 'confirmada');
+  // cambio de tipo (gasto ↔ ingreso ↔ entre mis cuentas): se limpia lo que ya no aplica
+  if (p.type && p.type !== cur.type) {
+    if (p.type === 'transferencia') { if (p.category_id === undefined) set('category_id', null); if (p.status === undefined) set('status', 'confirmada'); }
+    else { if (p.to_account_id === undefined) set('to_account_id', null); if (p.status === undefined && p.type === 'gasto' && !p.category_id) set('status', 'por_clasificar'); if (p.type === 'ingreso' && p.status === undefined && cur.status === 'por_clasificar' && !p.category_id) set('status', 'confirmada'); if (p.category_id === undefined) set('category_id', null); }
+    if (p.type !== 'gasto' && cur.installments_total && p.installments_total === undefined && accountId === cur.account_id) { set('installments_total', null); set('installment_n', null); }
+  }
   set('updated_at', new Date());
   vals.push(userId, id);
   await db.query(`update transactions set ${fields.join(', ')} where user_id = $${vals.length - 1} and id = $${vals.length}`, vals);
