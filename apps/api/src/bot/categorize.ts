@@ -60,7 +60,8 @@ export function categoriaEscrita(text: string, idx: CategoryIndex, kind: Categor
 
 /** Lo que se compró, sin las categorías del final ni el medio de pago: "Pan con queso antojos comida" → "Pan con queso" */
 function tituloDe(caption: string, idx: CategoryIndex): string {
-  let t = caption.replace(/\s+/g, ' ').trim();
+  // el monto ya se sabe por el voucher: "20 de taxi", "taxi 15.50" → "Taxi"
+  let t = caption.replace(/\s+/g, ' ').trim().replace(/^(?:s\/\.?\s*)?\d+(?:[.,]\d{1,2})?\s*(?:soles|sol|lucas)?\s+(?:de|en|del|para|por)\s+/i, '').replace(/\s+(?:s\/\.?\s*)?\d+(?:[.,]\d{1,2})?\s*(?:soles|sol|lucas)?$/i, (m) => (/s\/|sol|lucas|[.,]\d/i.test(m) ? '' : m));
   const nombres = idx.all.filter((c) => c.kind === 'gasto' && !idx.isHidden(c) && rx(c.name).length >= 4).map((c) => rx(c.name)).sort((a, b) => b.length - a.length);
   for (let n = 0; n < 6; n++) {
     const words = t.split(' ');
@@ -78,9 +79,19 @@ function tituloDe(caption: string, idx: CategoryIndex): string {
 }
 
 /** Separa qué compró de a quién le pagó, justo antes de guardar: "metro 50" → pagado a Metro; "cena en metro" → Cena, pagado a Metro */
+const NO_ES_COMPRA = /^(ok|okey|listo|ya|si|no|gracias|toma|aqui|aca|mira|esto|esta|este|voucher|foto|captura|pago|pague|yape|plin|yapeo|anota|anotalo|registra|registralo|hola)$/;
+
+/** "KFC 003 AVIACION" → "KFC Aviacion": sin el número de local ni todo en mayúsculas */
+function nombrePagado(v: string): string {
+  let t = v.replace(/\s+0\d{1,4}(?=\s|$)/g, '').replace(/\s+com$/i, '').trim() || v;
+  if (t.length > 4 && t === t.toUpperCase()) t = t.split(' ').map((w, i) => (w.length <= 4 && !/[AEIOUÁÉÍÓÚ]/.test(w) && w !== 'Y' ? w : i > 0 && /^(DE|DEL|LA|EL|LOS|LAS|Y)$/.test(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
+  return t;
+}
+
 export function quienYQue(item: Item): { merchant: string | null; payee: string | null; payee_person: boolean; payee_phone: string | null } {
   const limpio = (v?: string | null) => stripSymbols(v ?? '').replace(/[*\s]+$/, '').trim().slice(0, 120) || null;
-  let merchant = limpio(item.merchant); let payee = item.type === 'transferencia' ? null : limpio(item.payee);
+  let merchant = item.caption ? item.merchant?.trim().slice(0, 120) || null : limpio(item.merchant); let payee = item.type === 'transferencia' ? null : limpio(item.payee);
+  if (payee) payee = nombrePagado(payee);
   if (item.type === 'gasto' && !payee && merchant) {
     const en = merchant.match(/^(.+?) (?:en (?:el |la )?)?(\S+(?: \S+)?)$/i);
     if (esTienda(merchant)) { payee = merchant; merchant = null; }
@@ -110,6 +121,9 @@ export function tituloDicho(text: string, idx: CategoryIndex): string | null {
 /** Yape corta el apellido a 3 letras ("Melissa Car*"): si el lector no avisó que era una persona, se nota por eso */
 const yapeCortado = (n: string): boolean => /^[a-zñ]{3,} [a-zñ]{3}$/.test(norm(n).trim()) && !esTienda(n) && !KEYWORDS.some(([re]) => re.test(norm(n)));
 
+/** Escribió el nombre de la tienda o persona ("KFC", "Carlos Ruiz"), no lo que compró */
+const esElMismo = (t: string, quien: string | null): boolean => { const a = norm(t).trim(); const b = norm(quien ?? '').replace(/[*]/g, '').trim(); return !!b && (b === a || b.startsWith(`${a} `) || (b.length >= 6 && a.startsWith(b))); };
+
 /** Lo que sale en el voucher es a quién se le pagó; lo que la persona escribió junto a la foto es qué compró, y manda para la categoría.
  *  Si no escribió nada, la descripción queda vacía: no se inventa. */
 export function withCaption(items: Item[], caption: string | null | undefined, idx: CategoryIndex): Item[] {
@@ -121,7 +135,7 @@ export function withCaption(items: Item[], caption: string | null | undefined, i
     const to_person = !!quien && (!!it.to_person || /\*\s*$/.test(quien) || yapeCortado(quien));
     const letras = /[a-zñáéíóú0-9]/i.test(c);
     const titulo = solo && letras ? tituloDe(c, idx) : it.payee ? it.merchant ?? null : null;
-    return { ...it, payee: quien, to_person, merchant: titulo && !esCategoria(titulo, idx) ? titulo : null, caption: solo ? c : null, note: solo && !letras ? [c, it.note].filter(Boolean).join(' · ') : it.note, category_hint: to_person && !solo ? null : it.category_hint };
+    return { ...it, payee: quien, to_person, merchant: titulo && !esCategoria(titulo, idx) && !NO_ES_COMPRA.test(norm(titulo)) && !esElMismo(titulo, quien) ? titulo : null, caption: solo ? c : null, note: solo && !letras ? [c, it.note].filter(Boolean).join(' · ') : it.note, category_hint: to_person && !solo ? null : it.category_hint };
   });
 }
 

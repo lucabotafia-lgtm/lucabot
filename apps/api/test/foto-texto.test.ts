@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { makeApp, reseed, say, BRANDON } from './helpers.js';
-import { tituloDicho } from '../src/bot/categorize.js';
+import { tituloDicho, withCaption, quienYQue } from '../src/bot/categorize.js';
 import { getPool, closePool, categoryIndex } from '@lucabot/core';
 import type { GeminiClient } from '../src/bot/gemini.js';
 
@@ -171,4 +171,15 @@ it('la recarga del Metropolitano es Transporte, no Recargas', async () => {
   await reseed(); const app = await makeApp({ gemini: lector('Metropolitano y Corredores', 30) });
   await say(app, BRANDON, { image_base64: foto, mime: 'image/png', text: 'Recarga metropolitano' });
   expect(await ultimo()).toMatchObject({ cat: 'Transporte', merchant: 'Recarga metropolitano', payee: 'Metropolitano y Corredores' }); await app.close();
+});
+
+describe('cada dato en su campo, con vouchers de todo tipo', () => {
+  it.each([
+    ['KFC 003 AVIACION', 'KFC', null, 'KFC Aviacion'], ['BODEGA DON PEPE', 'gaseosa', 'Gaseosa', 'Bodega Don Pepe'], ['PLAZA VEA RISSO', null, null, 'Plaza Vea Risso'], ['NETFLIX.COM', null, null, 'Netflix'], ['Uber *Trip', null, null, 'Uber Trip'], ['Carlos Rui*', '20 de taxi', 'Taxi', 'Carlos Rui'], ['Carlos Rui*', 'taxi 15.50', 'Taxi', 'Carlos Rui'],
+    ['Carlos Rui*', 'Carlos Ruiz', null, 'Carlos Rui'], ['Maria Lop*', 'ok', null, 'Maria Lop'], ['Maria Lop*', 'comida', null, 'Maria Lop'], ['Tambo', 'agua, galletas y un chocolate', 'Agua, galletas y un chocolate', 'Tambo'], ['Maria Lop*', 'piso 3', 'Piso 3', 'Maria Lop'], ['Metro', 'metro', null, 'Metro']
+  ])('%s + "%s"', async (voucher, texto, que, quien) => {
+    const idx = await categoryIndex(getPool(), await uid());
+    const [it] = withCaption([{ type: 'gasto', amount: 20, currency: 'PEN', merchant: null, payee: voucher }] as never, texto, idx);
+    expect(quienYQue(it)).toMatchObject({ merchant: que, payee: quien });
+  });
 });

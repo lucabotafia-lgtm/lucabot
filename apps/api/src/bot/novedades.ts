@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.16.2 · 28 dic 2026* · Cada dato en su sitio',
+  '· Si junto a la foto escribes "ok", el nombre de la tienda o el monto, ya no lo pongo como lo que compraste.',
+  '· Los nombres de tiendas salen limpios: "KFC 003 AVIACION" queda KFC Aviacion.',
+  '',
   '*v0.16.1 · 28 dic 2026* · Tus gastos anteriores, ordenados',
   '· Lo que escribiste junto a tus fotos anteriores ya está en Descripción, y la tienda o persona en Pagado a.',
   '· La recarga del Metropolitano va a Transporte.',
