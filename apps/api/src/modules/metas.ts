@@ -1,3 +1,4 @@
+import { formatMoney } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -56,7 +57,7 @@ export async function metasResumen(db: Db, u: UserRow, now = new Date()) {
   };
 }
 
-const fmt = (c: number) => `S/ ${Math.round(c / 100).toLocaleString('en-US')}`;
+const fmt = (c: number) => formatMoney(Math.round(c));
 
 /** Crea la transferencia del aporte (cuenta de gastar → cuenta de ahorro de la meta) y lo anota en goal_contributions */
 export async function aportarMeta(db: Db, u: UserRow, goalId: string, amount: number, opts: { from_account_id?: string | null; source?: 'web' | 'whatsapp_texto'; now?: Date } = {}) {
@@ -237,7 +238,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       const l = await findLoan(db, u.id, req.params.id);
       if (!l) throw notFound('Préstamo no encontrado');
       const v = loanView(l, todayYmd(new Date(), u.timezone));
-      const monto = `S/ ${(v.balance_cents / 100).toLocaleString('en-US')}`;
+      const monto = formatMoney(v.balance_cents);
       const text = l.direction === 'me_deben'
         ? `Hola ${l.person} 👋 Te escribo por lo que te presté el ${fechaLarga(l.loan_date)} (${monto}${l.due_date ? `, quedamos para el ${fechaLarga(l.due_date)}` : ''}). ¿Me lo puedes devolver esta semana? Gracias 🙏`
         : `Hola ${l.person} 👋 Te debo ${monto} de lo que me prestaste el ${fechaLarga(l.loan_date)}. Te lo pago ${l.due_date ? `el ${fechaLarga(l.due_date)}` : 'esta semana'}. Gracias 🙏`;

@@ -30,7 +30,7 @@ export function parseAmount(raw: string): number | null {
   return Number(`${intPart}.${decimals}`);
 }
 
-/** "S/. 1,234.50" · con compact=true quita los .00 → "S/. 25" */
+/** "S/. 1,234.50", "S/. 25.00": siempre con 2 decimales, en todas partes (decisión del 29 dic). `compact` ya no quita los .00. */
 export function formatMoney(cents: number, opts: { compact?: boolean; currency?: string } = {}): string {
   const currency = opts.currency ?? 'PEN';
   const sign = cents < 0 ? '-' : '';
@@ -39,11 +39,10 @@ export function formatMoney(cents: number, opts: { compact?: boolean; currency?:
   const dec = abs % 100;
   const intStr = int.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const prefix = currency === 'PEN' ? `${home().symbol} ` : currency === 'USD' ? 'US$ ' : `${currency} `;
-  if (opts.compact && dec === 0) return `${sign}${prefix}${intStr}`;
   return `${sign}${prefix}${intStr}.${dec.toString().padStart(2, '0')}`;
 }
 
-/** Solo el número, sin prefijo: "1,234.50" o "25" con compact */
+/** Solo el número, sin prefijo: "1,234.50", "25.00" */
 export function formatNumber(cents: number, compact = true): string {
   return formatMoney(cents, { compact }).replace(/^(-?)\D+/, '$1');
 }

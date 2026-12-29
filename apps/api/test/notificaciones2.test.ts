@@ -55,11 +55,11 @@ describe('avisos del coach a las 9:00 y 10:00', () => {
     const cobro = await kinds('prestamo_cobro');
     expect(cobro).toHaveLength(1);
     expect(cobro[0].payload.title).toBe('Carlos te paga en 3 días');
-    expect(cobro[0].payload.text).toContain('S/. 200');
+    expect(cobro[0].payload.text).toContain('S/. 200.00');
     const corte = await kinds('tarjeta_corte');
     expect(corte).toHaveLength(1);
     expect(corte[0].payload.title).toContain('Black corta en 3 días');
-    expect(corte[0].payload.text).toContain('S/. 180');
+    expect(corte[0].payload.text).toContain('S/. 180.00');
     await runSchedulerOnce(app, clock);
     expect(await kinds('prestamo_cobro')).toHaveLength(1);
     expect(await kinds('tarjeta_corte')).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('PL por día y misiones', () => {
     const ing = await createTx(db(), otro.id, { type: 'ingreso', amount_cents: 150000, account_id: acc.id, category_id: null, merchant: 'Bono', occurred_at: new Date(), status: 'confirmada' });
     const out = await onExpenseRegistered(db(), otro, ing as TxRow, new Date());
     expect(out.map((n) => n.kind)).toEqual(['ingreso_grande']);
-    expect(out[0].payload.title).toBe('Te llegaron S/. 1,500 extra');
+    expect(out[0].payload.title).toBe('Te llegaron S/. 1,500.00 extra');
     await deleteUserByPhone(db(), '51999000014');
   });
   it('el cierre del día trae misiones, hormigas, bolitas de la semana y "cómo se calculó"', async () => {

@@ -79,7 +79,7 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     const r = await say(app, BRANDON, { text: 'compromiso alquiler 1400 el 21' });
     expect(r.text).toMatch(/Alquiler.*ya existía/);
     const r2 = await say(app, BRANDON, { text: 'compromiso internet 120 el 10' });
-    expect(r2.text).toMatch(/Compromiso \*Internet\* · S\/\. 120 · cada 10/);
+    expect(r2.text).toMatch(/Compromiso \*Internet\* · S\/\. 120\.00 · cada 10/);
     expect(r2.options.map((o) => o.title).slice(0, 2)).toEqual(['Ver compromisos', 'Deshacer']);
     expect(await txCount()).toBe(before);
     const u = await brandon();
@@ -94,11 +94,11 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
   it('"netflix subió a 35" pregunta ¿Desde cuándo? con 3 botones; "Desde ahora" cambia el monto', async () => {
     const before = await txCount();
     const r = await say(app, BRANDON, { text: 'netflix subió a 35' });
-    expect(r.text).toMatch(/Netflix\*: de S\/\. 30 a \*S\/\. 35\*/);
+    expect(r.text).toMatch(/Netflix\*: de S\/\. 30\.00 a \*S\/\. 35\.00\*/);
     expect(r.options.map((o) => o.title)).toEqual(['Solo este mes', 'Desde ahora', 'Todos']);
     expect(await txCount()).toBe(before);
     const ok = await say(app, BRANDON, click(r, /Desde ahora/));
-    expect(ok.text).toMatch(/Netflix\* ahora es S\/\. 35/);
+    expect(ok.text).toMatch(/Netflix\* ahora es S\/\. 35\.00/);
     const u = await brandon();
     expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Netflix')?.amount_cents).toBe(3500);
   });
@@ -107,12 +107,12 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     await say(app, BRANDON, { text: 'compromiso agua 60 el 28' });
     const r = await say(app, BRANDON, { text: 'agua subió a 70' });
     const ok = await say(app, BRANDON, click(r, /Solo este mes/));
-    expect(ok.text).toMatch(/solo en .*vuelve a S\/\. 60/);
+    expect(ok.text).toMatch(/solo en .*vuelve a S\/\. 60\.00/);
     const u = await brandon();
     expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Agua')?.amount_cents).toBe(6000);
     // con commitment_overrides (frente calendario) la excepción vive en la tabla, no en una acción pendiente
     const pay = await say(app, BRANDON, { text: 'pagué agua' });
-    expect(pay.text).toMatch(/Agua está pendiente este mes por S\/\. 70/);
+    expect(pay.text).toMatch(/Agua está pendiente este mes por S\/\. 70\.00/);
     await say(app, BRANDON, click(pay, /Cancelar/));
   });
 
@@ -131,10 +131,10 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     expect((await listCommitments(db(), u.id)).find((x) => x.name === 'Spotify')?.paused_at).toBeNull();
   });
 
-  it('"mis gastos menores a 5 soles guárdalos en hormiga" responde la consulta y no registra S/. 5', async () => {
+  it('"mis gastos menores a 5 soles guárdalos en hormiga" responde la consulta y no registra S/. 5.00', async () => {
     const before = await txCount();
     const r = await say(app, BRANDON, { text: 'mis gastos menores a 5 soles guárdalos en hormiga' });
-    expect(r.text).toMatch(/Gastos de hasta S\/\. 5 este mes|no tienes gastos de S\/\. 5/);
+    expect(r.text).toMatch(/Gastos de hasta S\/\. 5\.00 este mes|no tienes gastos de S\/\. 5\.00/);
     expect(r.text).toContain('Hormiga');
     expect(await txCount()).toBe(before);
   });
@@ -160,11 +160,11 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
     const u = await brandon();
     // el saldo de la tarjeta viene del seed; para el aviso basta con que sea un pago parcial o total
     const r = await say(app, BRANDON, { text: 'pagué 1000 de la black' });
-    expect(r.text).toMatch(/^✅ Pago de tarjeta · S\/\. 1,000 · .* → Crédito BBVA Black/);
+    expect(r.text).toMatch(/^✅ Pago de tarjeta · S\/\. 1,000\.00 · .* → Crédito BBVA Black/);
     expect(r.text).toMatch(/💳 Crédito BBVA Black/);
     const last = await lastWhatsappTx(db(), u.id);
     expect(last).toMatchObject({ type: 'transferencia', amount_cents: 100000, merchant: 'Pago de tarjeta' });
-    expect(r.text).toMatch(/Quedan \*S\/\. [\d,]+\* del cierre|al día|en cero/);
+    expect(r.text).toMatch(/Quedan \*S\/\. [\d,.]+\* del cierre|al día|en cero/);
     if (/Quedan/.test(r.text)) {
       expect(r.text).toMatch(/intereses/);
       expect(r.options.map((o) => o.title)).toContain('Pagar el resto');
@@ -174,7 +174,7 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
 
   it('"pagué la tarjeta bbva 500" ya no pierde la palabra "tarjeta" (bug "Pago de")', async () => {
     const r = await say(app, BRANDON, { text: 'pagué la tarjeta bbva 500' });
-    expect(r.text).toMatch(/^✅ Pago de tarjeta · S\/\. 500/);
+    expect(r.text).toMatch(/^✅ Pago de tarjeta · S\/\. 500\.00/);
     await say(app, BRANDON, { text: 'deshacer' });
   });
 
@@ -189,7 +189,7 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
   it('"tengo una moto de 6,000" entra al patrimonio como activo', async () => {
     const before = await txCount();
     const r = await say(app, BRANDON, { text: 'tengo una moto de 6,000' });
-    expect(r.text).toMatch(/Anoté \*Moto\* por S\/\. 6,000 como activo/);
+    expect(r.text).toMatch(/Anoté \*Moto\* por S\/\. 6,000\.00 como activo/);
     expect(r.text).toMatch(/Patrimonio neto/);
     expect(await txCount()).toBe(before);
     const u = await brandon();
@@ -199,10 +199,10 @@ describe('Prio 1: ninguna frase de configuración crea un gasto', () => {
   it('"tope comida 500" cambia el tope de la categoría', async () => {
     const before = await txCount();
     const r = await say(app, BRANDON, { text: 'tope comida 500' });
-    expect(r.text).toMatch(/Tope de \*🍔 Comida\*: S\/\. 500/);
+    expect(r.text).toMatch(/Tope de \*🍔 Comida\*: S\/\. 500\.00/);
     expect(await txCount()).toBe(before);
     const p = await say(app, BRANDON, { text: '/presupuesto' });
-    expect(p.text).toMatch(/Comida: S\/\. [\d,]+ de S\/\. 500/);
+    expect(p.text).toMatch(/Comida: S\/\. [\d,.]+ de S\/\. 500\.00/);
   });
 
   it('"no me preguntes para registrar gastos, pero sí para mover plata" no crea nada y responde el ajuste', async () => {
@@ -250,8 +250,8 @@ describe('Prio 2: comandos nuevos', () => {
   });
   it('/suscripciones: recurrentes con estimado anual', async () => {
     const r = await say(app, BRANDON, { text: '/suscripciones' });
-    expect(r.text).toMatch(/Suscripciones y recurrentes\* · S\/\. \d+ al mes · \*S\/\. [\d,]+ al año\*/);
-    expect(r.text).toMatch(/Netflix: S\/\. 35\/mes \(día 17\) → S\/\. 420\/año/);
+    expect(r.text).toMatch(/Suscripciones y recurrentes\* · S\/\. [\d,.]+ al mes · \*S\/\. [\d,.]+ al año\*/);
+    expect(r.text).toMatch(/Netflix: S\/\. 35\.00\/mes \(día 17\) → S\/\. 420\.00\/año/);
   });
   it('/registro y /forecast', async () => {
     expect((await say(app, BRANDON, { text: '/registro' })).text).toMatch(/Cómo registrar/);
@@ -268,7 +268,7 @@ describe('Prio 2: comandos nuevos', () => {
     expect(t.text).toMatch(/Crédito BBVA Black: S\/\. /);
     const vs = await say(app, BRANDON, { text: 'vs mes anterior' });
     expect(vs.text).toMatch(/📊 \*\w+ vs \w+\*/);
-    expect(vs.text).toMatch(/Gastos: S\/\. [\d,]+ vs S\/\. [\d,]+/);
+    expect(vs.text).toMatch(/Gastos: S\/\. [\d,.]+ vs S\/\. [\d,.]+/);
     const m = await say(app, BRANDON, click(r, /Mis metas/));
     expect(m.text).toMatch(/Tus metas/);
   });
@@ -320,8 +320,8 @@ describe('R7.6: corrección del último registro con efecto y huella', () => {
     const u = await brandon();
     const before = await lastWhatsappTx(db(), u.id);
     const r = await say(app, BRANDON, { text: 'no, eran 30' });
-    expect(r.text).toMatch(/ahora es S\/\. 30/);
-    expect(r.text).toMatch(/Comida: S\/\. [\d,]+ de S\/\. /);
+    expect(r.text).toMatch(/ahora es S\/\. 30\.00/);
+    expect(r.text).toMatch(/Comida: S\/\. [\d,.]+ de S\/\. /);
     expect(r.text).toMatch(/Libre para gastar: S\/\. /);
     const row = await db().query<{ edited_from_whatsapp: { antes: { amount_cents: number }; despues: { amount_cents: number }; fecha: string } | null }>('select edited_from_whatsapp from transactions where id = $1', [before!.id]);
     expect(row.rows[0].edited_from_whatsapp?.antes.amount_cents).toBe(2000);
@@ -351,7 +351,7 @@ describe('clasificación en lote y metas/préstamos por chat', () => {
   });
   it('"quiero ahorrar para cusco, 2000 para julio" crea la meta en el orden del Preview', async () => {
     const r = await say(app, BRANDON, { text: 'quiero ahorrar para cusco, 2000 para julio' });
-    expect(r.text).toMatch(/Meta \*Cusco\* · S\/\. 2,000/);
+    expect(r.text).toMatch(/Meta \*Cusco\* · S\/\. 2,000\.00/);
     expect(r.options.length).toBe(3);
     const u = await brandon();
     expect((await listGoalsExt(db(), u.id)).some((g) => g.name === 'Cusco')).toBe(true);
@@ -361,14 +361,14 @@ describe('clasificación en lote y metas/préstamos por chat', () => {
     expect(r.text).toMatch(/¿Para cuándo te lo devuelve\?/);
     expect(r.options.map((o) => o.title)).toEqual(['Esta semana', 'Fin de mes', 'Sin fecha']);
     const ok = await say(app, BRANDON, click(r, /Fin de mes/));
-    expect(ok.text).toMatch(/Maria te devuelve S\/\. 150 el/);
+    expect(ok.text).toMatch(/Maria te devuelve S\/\. 150\.00 el/);
     const u = await brandon();
     const l = (await listLoans(db(), u.id, { person: 'maria', status: 'activo' }))[0];
     expect(l.due_date).toBe(monthLastDay(monthOf(todayYmd(new Date(), u.timezone))));
   });
   it('"quiero comprarme una moto de 8,000 hoy" simula; "¿me alcanza para el viaje a cusco en julio?" usa la meta', async () => {
     const r = await say(app, BRANDON, { text: 'quiero comprarme una moto de 8,000 hoy' });
-    expect(r.text).toMatch(/¿Me alcanza\? · Moto · S\/\. 8,000/);
+    expect(r.text).toMatch(/¿Me alcanza\? · Moto · S\/\. 8,000\.00/);
     const g = await say(app, BRANDON, { text: '¿me alcanza para el viaje a cusco en julio?' });
     expect(g.text).toMatch(/¿Me alcanza\?/);
     expect(g.text).toMatch(/Usé lo que le falta a tu meta/);

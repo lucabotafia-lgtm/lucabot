@@ -78,7 +78,7 @@ describe('decisiones aprobadas', () => {
   });
   it('"saldo black 500" es lo que debes', async () => {
     await createAccount(db, u.id, { name: 'BBVA Black', bank: 'BBVA', type: 'credito', kind: 'gastar' });
-    expect((await say(app, TEL, { text: 'saldo black 500' })).text).toContain('ahora debes S/. 500');
+    expect((await say(app, TEL, { text: 'saldo black 500' })).text).toContain('ahora debes S/. 500.00');
     expect((await cuentas())[0].balance_cents).toBe(-50000);
   });
 });
@@ -91,12 +91,12 @@ describe('WhatsApp', () => {
   });
   it('"mi billetera" agrupa por tarjeta', async () => {
     const r = await say(app, TEL, { text: 'mi billetera' });
-    expect(r.text).toContain('BBVA débito ·3498: S/. 1,570 (2 cuentas)'); expect(r.text).toContain('debes S/. 579');
+    expect(r.text).toContain('BBVA débito ·3498: S/. 1,570.00 (2 cuentas)'); expect(r.text).toContain('debes S/. 579.00');
     expect(r.options.map((o) => o.title)).toEqual(['Ver una tarjeta', '+ Agregar']);
   });
   it('"bbva débito" y "black" abren su detalle; un gasto no', async () => {
     expect((await say(app, TEL, { text: 'bbva débito' })).text).toContain('⭐ Independencia');
-    expect((await say(app, TEL, { text: 'black' })).text).toContain('te quedan S/. 4,421');
+    expect((await say(app, TEL, { text: 'black' })).text).toContain('te quedan S/. 4,421.00');
     expect((await say(app, TEL, { text: 'café 12 con black' })).text).toContain('Black');
   });
   it('"café 12 con la 1234": se anota por 12 y ofrece agregarla', async () => {
@@ -142,14 +142,14 @@ describe('secciones y chanchito', () => {
     await say(app, TEL, { text: 'pasé 50 a chanchito' });
     expect((await cuentas()).find((a) => a.pocket_of)!.balance_cents).toBe(35000);
     const w = await say(app, TEL, { text: 'mi billetera' });
-    expect(w.text.indexOf('*Débito*')).toBeLessThan(w.text.indexOf('*Crédito*')); expect(w.text).toContain('Crédito disponible: S/. 4,421'); expect(w.text.trim().split('\n').pop()).toContain('Efectivo');
+    expect(w.text.indexOf('*Débito*')).toBeLessThan(w.text.indexOf('*Crédito*')); expect(w.text).toContain('Crédito disponible: S/. 4,421.00'); expect(w.text.trim().split('\n').pop()).toContain('Efectivo');
   });
   it('si pidió que pregunte antes de mover plata, basta con "ok"', async () => {
     await createAccount(db, u.id, { name: 'Débito BBVA', bank: 'BBVA', type: 'debito', kind: 'gastar', opening_balance_cents: 100000 });
     await createAccount(db, u.id, { name: 'Ahorro', type: 'ahorro', kind: 'guardar' });
     await say(app, TEL, { text: 'no me preguntes para registrar gastos, pero sí para mover plata' });
     const r = await say(app, TEL, { text: 'pasé 500 a ahorro' });
-    expect(r.text).toContain('*S/. 500*: sale de *Débito BBVA* y va a *Ahorro*'); expect((await cuentas()).find((a) => a.name === 'Ahorro')!.balance_cents).toBe(0);
+    expect(r.text).toContain('*S/. 500.00*: sale de *Débito BBVA* y va a *Ahorro*'); expect((await cuentas()).find((a) => a.name === 'Ahorro')!.balance_cents).toBe(0);
     await say(app, TEL, { text: 'ok' });
     expect((await cuentas()).find((a) => a.name === 'Ahorro')!.balance_cents).toBe(50000);
   });
@@ -164,7 +164,7 @@ describe('captura del banco', () => {
     expect(last.text).toContain('Leí 5 cuentas de BBVA'); expect(last.text).toContain('ya la tenías');
     await say(app, TEL, { button_id: last.options[1].id, button_title: 'Corregir' });
     const r2 = await say(app, TEL, { text: '2 350' });
-    expect(r2.text).toContain('2. Independencia ·3498: S/. 350');
+    expect(r2.text).toContain('2. Independencia ·3498: S/. 350.00');
     const ok = await say(app, TEL, { button_id: r2.options[0].id, button_title: r2.options[0].title });
     expect(ok.text).toContain('1 con saldo al día y 4 nuevas');
     const xs = await cuentas();

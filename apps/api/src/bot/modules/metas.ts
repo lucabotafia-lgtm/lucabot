@@ -12,7 +12,7 @@ import { cut } from '../../wa/transports.js';
 // "pagué la tarjeta bbva 500" y "pagué el alquiler" ya los atiende el bot base (no se duplican aquí).
 
 const S = (c: number) => formatMoney(c, { compact: true });
-const N = (c: number) => Math.round(c / 100).toLocaleString('en-US');
+const N = (c: number) => formatMoney(Math.round(c)).replace(/^(-?)\D+/, '$1');
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MES_ALIAS: Record<string, number> = { setiembre: 8, sep: 8, set: 8, ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, oct: 9, nov: 10, dic: 11 };
 

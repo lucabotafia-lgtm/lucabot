@@ -87,13 +87,13 @@ describe('WhatsApp', () => {
   it('crear, actualizar valor, aportar preguntando la cuenta y resumen', async () => {
     let r = await say(app, TEL, { text: '/inversiones' }); expect(r.text).toContain('no tienes ninguna');
     r = await say(app, TEL, { text: 'tengo un fondo mutuo de 5000' }); expect(r.text).toContain('No moví ninguna cuenta');
-    r = await say(app, TEL, { text: 'el fondo vale 5,100' }); expect(r.text).toContain('+S/. 100'); expect(r.text).toContain('+2 %');
+    r = await say(app, TEL, { text: 'el fondo vale 5,100' }); expect(r.text).toContain('+S/. 100.00'); expect(r.text).toContain('+2 %');
     r = await say(app, TEL, { text: 'aporté 200 al fondo' }); expect(r.text).toContain('¿De qué cuenta salió?'); expect(await saldo()).toBe(200000);
     const op = r.options.find((o) => o.title === 'Débito BCP')!;
     r = await say(app, TEL, { button_id: op.id, button_title: op.title }); expect(r.text).toContain('salió de *Débito BCP*'); expect(await saldo()).toBe(180000);
     r = await say(app, TEL, { button_id: op.id, button_title: op.title }); expect(await saldo()).toBe(180000);
     r = await say(app, TEL, { text: 'retiré 100 del fondo' }); expect(r.text).toContain('¿A qué cuenta entró?');
-    r = await say(app, TEL, { text: 'mis inversiones' }); expect(r.text).toContain('Inversiones: S/. 5,300');
+    r = await say(app, TEL, { text: 'mis inversiones' }); expect(r.text).toContain('Inversiones: S/. 5,300.00');
   });
   it('no se roba frases que no son de inversiones', async () => {
     await createInvestment(u, { name: 'Fondo mutuo', kind: 'fondo', invested_cents: 1000 });
@@ -110,5 +110,5 @@ it('avisos: día de aporte y "¿cuánto vale hoy?" el día 1, una vez cada uno',
   const n = async () => (await db.query(`select payload->>'title' as t from notifications where user_id = $1 and kind = 'inversion' order by due_at`, [u.id])).rows.map((r) => r.t);
   await correr(`${mes}-01`); await correr(`${mes}-01`); expect(await n()).toEqual(['¿Cuánto valen hoy tus inversiones?']);
   const fin = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).getUTCDate();
-  await correr(`${mes}-${fin}`); expect(await n()).toHaveLength(2); expect((await n())[1]).toContain('S/. 200');
+  await correr(`${mes}-${fin}`); expect(await n()).toHaveLength(2); expect((await n())[1]).toContain('S/. 200.00');
 });

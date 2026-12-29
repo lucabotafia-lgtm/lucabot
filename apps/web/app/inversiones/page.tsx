@@ -4,7 +4,7 @@ import { moneda, sym, symDe } from "@/lib/moneda";
 import { useCallback, useEffect, useState } from "react";
 import { apiInversiones, type InvKind, type InvMonth, type InvMove, type Inversion, type Portafolio } from "@/lib/api.inversiones";
 import { apiCuentas, type Cuenta } from "@/lib/api.cuentas";
-import { capitalizar, dolares, fechaCorta, num, soles } from "@/lib/format";
+import { capitalizar, dolares, fechaCorta, num, soles, numEje } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { Bars } from "@/components/charts";
 import { BankBadge } from "@/components/BankBadge";
@@ -99,7 +99,7 @@ function Evolucion({ months, cur }: { months: InvMonth[]; cur: string }) {
   return (
     <div className="card">
       <div className="lbl" style={{ marginBottom: 4 }}>Cómo han crecido</div>
-      <Bars bars={xs.map((m, i) => ({ label: m.label, value: m.value_cents, today: i === xs.length - 1 }))} h={180} fmt={(v) => num(Math.round(v / 100) * 100)} unit={cur === "USD" ? "US$" : sym()} legend={[{ color: "var(--teal)", text: "valor" }]} overlay={{ pts: xs.map((m) => Math.max(0, m.contributed_cents)), color: "var(--purple)", label: "lo que pusiste" }} />
+      <Bars bars={xs.map((m, i) => ({ label: m.label, value: m.value_cents, today: i === xs.length - 1 }))} h={180} fmt={(v) => numEje(Math.round(v / 100) * 100)} unit={cur === "USD" ? "US$" : sym()} legend={[{ color: "var(--teal)", text: "valor" }]} overlay={{ pts: xs.map((m) => Math.max(0, m.contributed_cents)), color: "var(--purple)", label: "lo que pusiste" }} />
     </div>
   );
 }

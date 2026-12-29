@@ -1,3 +1,4 @@
+import { formatMoney } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 // Módulo "notificaciones": rutas HTTP de Notificaciones, Configuración, Gamificación y Planes (prefijos /api/notificaciones, /api/configuracion,
@@ -256,7 +257,7 @@ export async function register(app: FastifyInstance): Promise<void> {
     const active = await listChallenges(app.db, u.id, 'en_curso');
     if (active.length >= 3) throw conflict('Ya tienes 3 retos en curso. Termina o abandona uno primero.');
     const today = todayYmd(new Date(), u.timezone);
-    const name = b.name?.trim() || (kind === 'dias_verdes' ? `${b.target_days} días en verde` : kind === 'sin_categoria' ? `${b.target_days} días sin ${catName}` : `${catName} máximo S/. ${Math.round((b.limit_cents ?? 0) / 100)} al día por ${b.target_days} días`);
+    const name = b.name?.trim() || (kind === 'dias_verdes' ? `${b.target_days} días en verde` : kind === 'sin_categoria' ? `${b.target_days} días sin ${catName}` : `${catName} máximo ${formatMoney(Math.round((b.limit_cents ?? 0)))} al día por ${b.target_days} días`);
     const ch = await createChallenge(app.db, u.id, { name, kind, category_id: kind === 'dias_verdes' ? null : b.category_id, target_days: b.target_days, limit_cents: b.limit_cents ?? null, start_date: today, end_date: addDays(today, b.target_days - 1), points: 20 });
     reply.code(201);
     return { ...ch, progress: { done: 0, target: ch.target_days, failed: false, days_left: b.target_days - 1 } };

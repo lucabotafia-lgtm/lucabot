@@ -346,7 +346,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
           ['Gastado hoy', `${formatMoney(s.today.spent_cents, { compact: true })} · ${movs.length} ${movs.length === 1 ? 'movimiento' : 'movimientos'}${movs.length ? ` (${movs.slice(0, 3).map((m) => `${m.label} ${Math.round(m.amount_cents / 100)}`).join(', ')}${movs.length > 3 ? '…' : ''})` : ''}`],
           ...(!s.today.has_goal ? [['Tope del día', 'sin presupuesto variable: ponlo en Presupuestos y aparece tu meta']] : [['Tope del día', `${formatMoney(s.today.goal_cents, { compact: true })} = presupuesto variable que queda ÷ ${Math.max(1, s.info.days_left)} días restantes`]]),
           ['Promedio diario del mes', dayIdx > 1 ? `${formatMoney(avg, { compact: true })} = ${formatMoney(before, { compact: true })} gastados ÷ ${dayIdx - 1} días` : 'primer día del mes: todavía no hay promedio'],
-          ...(!s.today.has_goal ? [] : [['Color', `${Math.round(s.today.spent_cents / 100)} ÷ ${Math.round(s.today.goal_cents / 100)} = ${s.today.pct} % → ${s.today.color} (${user.income_variable ? 'verde hasta 59 %' : 'verde hasta 69 %'})`]]),
+          ...(!s.today.has_goal ? [] : [['Color', `${formatMoney(s.today.spent_cents)} ÷ ${formatMoney(s.today.goal_cents)} = ${s.today.pct} % → ${s.today.color} (${user.income_variable ? 'verde hasta 59 %' : 'verde hasta 69 %'})`]]),
           ['Racha', s.streak_days > 0 ? `${s.streak_days} ${s.streak_days === 1 ? 'día seguido' : 'días seguidos'} en verde` : 'sin racha: hoy puede empezar una']
         ]
       };

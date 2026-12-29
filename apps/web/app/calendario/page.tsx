@@ -89,7 +89,7 @@ export default function Calendario() {
                 {grid.map((d, i) => d === null ? <span key={`p${i}`} /> : (
                   <button key={d.date} className={`d ${d.color ?? "gris"} ${d.date === data.today ? "hoy" : ""} ${d.date === sel ? "sel" : ""}`} onClick={() => setSel(d.date)} aria-label={`${d.day}: ${d.color ? `${d.color}, gastaste ${soles(d.spent_cents)}` : "sin datos"}${d.payments.length ? `, ${plural(d.payments.length, "pago")}` : ""}`} aria-pressed={d.date === sel}>
                     {d.day}
-                    {d.color && d.spent_cents > 0 && <small>{soles(d.spent_cents).replace(`${sym()} `, "")}</small>}
+                    {d.color && d.spent_cents > 0 && <small>{soles(d.spent_cents).replace(`${sym()}\u00a0`, "")}</small>}
                     {d.payments.some((p) => p.kind !== "tarjeta") && <i aria-hidden />}
                   </button>
                 ))}

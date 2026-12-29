@@ -174,7 +174,7 @@ describe('/api/flow y /api/budgets', () => {
     expect(vivienda.color).toBe('verde'); // fijo pagado al 100 % es normal, no alarma
     expect(vivienda.message).toBe('Pagado ✓');
     const variable = b.items.find((i: { category: { is_fixed: boolean } }) => !i.category.is_fixed);
-    expect(variable.message).toMatch(/^(Te quedan|Te pasaste por) S\/\. [\d,]+(\.\d{2})?$/);
+    expect(variable.message).toMatch(/^(Te quedan|Te pasaste por) S\/\. [\d,.]+(\.\d{2})?$/);
     const put = await app.inject({ method: 'PUT', url: '/api/budgets', headers: H, payload: { month: b.month, category_id: vivienda.category.id, limit_cents: 150000 } });
     expect(put.statusCode).toBe(200);
     const r2 = await app.inject({ method: 'GET', url: `/api/budgets?month=${b.month}`, headers: H });

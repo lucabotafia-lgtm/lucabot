@@ -1,3 +1,4 @@
+import { formatMoney } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -204,9 +205,9 @@ export async function register(app: FastifyInstance): Promise<void> {
       let text: string | null = null;
       if (llm) {
         const system = asesorSystemPrompt(`Simulación determinista de "¿Me alcanza?" (usa SOLO estos números, no cambies ninguno):\n${plain}`, todayYmd(new Date(), u.timezone));
-        text = await llm.chat(system, [], `Redacta en 3 frases, de tú y sin inventar cifras, qué pasa si compro ${b.what} por S/. ${Math.round(b.amount_cents / 100)} y cuál de los tres caminos conviene y por qué.`);
+        text = await llm.chat(system, [], `Redacta en 3 frases, de tú y sin inventar cifras, qué pasa si compro ${b.what} por ${formatMoney(Math.round(b.amount_cents))} y cuál de los tres caminos conviene y por qué.`);
       }
-      await addAdvisorMessage(app.db, u.id, 'user', `¿Me alcanza ${b.what} de S/. ${Math.round(b.amount_cents / 100)}${b.mode === 'cuotas' ? ` en ${sim.installments} cuotas` : ''}?`, { source: 'web', kind: 'simulacion' });
+      await addAdvisorMessage(app.db, u.id, 'user', `¿Me alcanza ${b.what} de ${formatMoney(Math.round(b.amount_cents))}${b.mode === 'cuotas' ? ` en ${sim.installments} cuotas` : ''}?`, { source: 'web', kind: 'simulacion' });
       await addAdvisorMessage(app.db, u.id, 'assistant', text ?? plain.replace(/\*/g, ''), { kind: 'simulacion', simulation: sim });
       return { simulation: sim, text: text ?? plain.replace(/\*/g, ''), plain };
     });

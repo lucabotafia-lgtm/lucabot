@@ -131,7 +131,7 @@ describe('alerta de presupuesto al registrar un gasto (70/90 · 60/80 si ingreso
     expect(n1.map((n) => n.kind)).toContain('presupuesto');
     const p = n1.find((n) => n.kind === 'presupuesto')!;
     expect(p.payload.title).toBe('Ropa al 75 %');
-    expect(p.payload.text).toContain('S/. 75 de S/. 100');
+    expect(p.payload.text).toContain('S/. 75.00 de S/. 100.00');
     expect(p.channel).toBe('whatsapp');
     const t2 = await createTx(db(), brandon.id, { type: 'gasto', amount_cents: 1000, category_id: CAT_ROPA, merchant: 'Zara', source: 'web', occurred_at: clock });
     expect((await onExpenseRegistered(db(), brandon, t2, clock)).filter((n) => n.kind === 'presupuesto')).toHaveLength(0); // 85 %: no cruza nada nuevo

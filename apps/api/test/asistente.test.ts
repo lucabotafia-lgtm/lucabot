@@ -122,14 +122,14 @@ describe('3 · registro con permisos (registrar: solo por defecto)', () => {
     // deshacer
     const u = await post('/api/asistente/deshacer', H, { tx_ids: r.body.tx_ids });
     expect(u.body.tipo).toBe('texto');
-    expect(u.body.texto).toMatch(/↩️ Listo, borré Almuerzo · S\/\. 25/);
+    expect(u.body.texto).toMatch(/↩️ Listo, borré Almuerzo · S\/\. 25\.00/);
     expect(await txCount(brandon.id)).toBe(n);
   });
   it('corrección "no, eran 30" sobre el último registro de la web (clasificar: solo)', async () => {
     await ask('taxi 18 con efectivo');
     const r = await ask('no, eran 30');
     expect(r.body.tipo).toBe('texto');
-    expect(r.body.texto).toMatch(/Taxi ahora es S\/\. 30/);
+    expect(r.body.texto).toMatch(/Taxi ahora es S\/\. 30\.00/);
     expect((await lastTx(brandon.id)).amount_cents).toBe(3000);
     const d = await ask('era de ayer');
     expect(d.body.texto).toMatch(/quedó con fecha ayer/);
@@ -222,7 +222,7 @@ describe('4 · R7.7 varios movimientos en un mensaje', () => {
     expect(r.body.acciones[0]).toMatchObject({ tipo: 'deshacer', label: 'Deshacer los 2' });
     expect(await txCount(brandon.id)).toBe(n + 2);
     const u = await post('/api/asistente/deshacer', H, { tx_ids: r.body.tx_ids });
-    expect(u.body.texto).toMatch(/borré 2 movimientos · S\/\. 5/);
+    expect(u.body.texto).toMatch(/borré 2 movimientos · S\/\. 5\.00/);
     expect(await txCount(brandon.id)).toBe(n);
   });
 });

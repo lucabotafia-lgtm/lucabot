@@ -170,7 +170,7 @@ export function monthStatus(i: MonthStatusInput): MonthStatus & { forecast_spent
   if (ratio <= 1.0) { c = 'verde'; title = 'Vas ganando el mes'; }
   else if (ratio <= 1.15) { c = 'amarillo'; title = 'Baja el ritmo'; }
   else { c = 'rojo'; title = 'Frena'; }
-  const soles = (c: number) => formatNumber(Math.round(c / 100) * 100);
+  const soles = (c: number) => formatNumber(Math.round(c));
   // sin presupuesto no hay "te pasaste": se compara contra lo que gana, y si tampoco lo dijo, no se juzga
   if (i.budgetTotalCents <= 0) {
     const con = i.incomeCents > 0;

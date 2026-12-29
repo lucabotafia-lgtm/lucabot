@@ -107,7 +107,7 @@ describe('estado del mes', () => {
     const s = monthStatus({ ...base, spentCents: 85000 }); // esperado 100000
     expect(s.color).toBe('verde');
     expect(s.title).toBe('Vas ganando el mes');
-    expect(s.detail).toBe('150 bajo presupuesto · a este ritmo ahorras 950'); // forecast 255000 → 350000-255000
+    expect(s.detail).toBe('150.00 bajo presupuesto · a este ritmo ahorras 950.00'); // forecast 255000 → 350000-255000
   });
   it('amarillo hasta 15 % sobre el prorrateo', () => {
     expect(monthStatus({ ...base, spentCents: 112000 }).title).toBe('Baja el ritmo');
@@ -116,11 +116,11 @@ describe('estado del mes', () => {
     const s = monthStatus({ ...base, spentCents: 130000 });
     expect(s.color).toBe('rojo');
     expect(s.title).toBe('Frena');
-    expect(s.detail).toContain('300 sobre presupuesto');
+    expect(s.detail).toContain('300.00 sobre presupuesto');
   });
   it('sin ingreso usa el tope como referencia del ahorro', () => {
     const s = monthStatus({ ...base, incomeCents: 0, spentCents: 100000 });
-    expect(s.detail).toBe('0 bajo presupuesto · a este ritmo ahorras 0');
+    expect(s.detail).toBe('0.00 bajo presupuesto · a este ritmo ahorras 0.00');
   });
 });
 
@@ -131,7 +131,7 @@ describe('50/30/20 y hormiga', () => {
   it('sin ingreso usa la suma como base', () => {
     expect(rule503020({ necesidad: 50, gusto: 50, ahorro: 0 }, 0)).toEqual({ necesidad_pct: 50, gusto_pct: 50, ahorro_pct: 0 });
   });
-  it('hormiga = variable < S/. 15', () => {
+  it('hormiga = variable < S/. 15.00', () => {
     expect(isHormiga(1499, false)).toBe(true);
     expect(isHormiga(1500, false)).toBe(false);
     expect(isHormiga(500, true)).toBe(false);
@@ -161,7 +161,7 @@ describe('dedupe', () => {
 describe('dinero', () => {
   it('formatea S/. 1,234.50 y compacto', () => {
     expect(formatMoney(123450)).toBe('S/. 1,234.50');
-    expect(formatMoney(2500, { compact: true })).toBe('S/. 25');
+    expect(formatMoney(2500, { compact: true })).toBe('S/. 25.00');
     expect(formatMoney(-150)).toBe('-S/. 1.50');
   });
   it('parsea montos escritos de varias formas', () => {

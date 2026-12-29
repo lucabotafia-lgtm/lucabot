@@ -14,7 +14,7 @@ const ZEBRA = '#F4F7F6';
 const BAD = '#D9534F';
 const OK = '#2E9E6B';
 
-const S = (c: number) => formatMoney(Math.round(c / 100) * 100, { compact: true });
+const S = (c: number) => formatMoney(Math.round(c));
 
 /** Quita emojis y símbolos que Helvetica no dibuja; conserva tildes, ñ y signos ¿¡ */
 export function limpiarTexto(s: string | null | undefined): string {

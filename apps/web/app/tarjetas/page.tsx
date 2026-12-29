@@ -78,7 +78,7 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
           <b className="tnum">{soles(c.debt_cents)} ›</b>
         </div>
       ))}
-      {data.items.some((c) => c.by_person.length > 1) && data.items.map((c) => c.by_person.length > 1 ? <div key={`p-${c.account.id}`} style={{ fontSize: 11, color: "var(--muted)", padding: "2px 0 6px 24px" }}>{c.account.name} · ciclo actual: {c.by_person.map((p) => `${p.person === "yo" ? "🙋 tú" : `👤 ${p.person}`} ${soles(p.amount_cents).replace(`${sym()} `, "")}`).join(" · ")}</div> : null)}
+      {data.items.some((c) => c.by_person.length > 1) && data.items.map((c) => c.by_person.length > 1 ? <div key={`p-${c.account.id}`} style={{ fontSize: 11, color: "var(--muted)", padding: "2px 0 6px 24px" }}>{c.account.name} · ciclo actual: {c.by_person.map((p) => `${p.person === "yo" ? "🙋 tú" : `👤 ${p.person}`} ${soles(p.amount_cents).replace(`${sym()}\u00a0`, "")}`).join(" · ")}</div> : null)}
       <div className="row" style={{ border: 0, paddingTop: 8 }}><b>En tarjetas, por pagar este mes</b><b style={{ color: data.total_por_pagar_cents ? "var(--warn-t)" : undefined }}>{soles(data.total_por_pagar_cents)}</b></div>
       <div className="row" style={{ border: 0, padding: 0 }}><span>Cuotas ya comprometidas (todas)</span><b>{soles(data.cuotas_mensuales_cents)} al mes</b></div>
       {data.interes_estimado_cents > 0 && <div className="row" style={{ border: 0, padding: 0 }}><span>Interés estimado si no pagas el total</span><b style={{ color: "var(--bad)" }}>{soles(data.interes_estimado_cents)}</b></div>}

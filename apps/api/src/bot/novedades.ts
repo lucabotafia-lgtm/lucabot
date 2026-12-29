@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.17.0 · 28 dic 2026* · Todos los montos con 2 decimales',
+  '· S/. 10 ahora sale S/. 10.00 en toda la web, el chat y los PDF, para que los números cuadren uno debajo del otro.',
+  '· El PDF ya no quita los céntimos.',
+  '· Solo la escala de los gráficos sigue redondeada (2k).',
+  '',
   '*v0.16.2 · 28 dic 2026* · Cada dato en su sitio',
   '· Si junto a la foto escribes "ok", el nombre de la tienda o el monto, ya no lo pongo como lo que compraste.',
   '· Los nombres de tiendas salen limpios: "KFC 003 AVIACION" queda KFC Aviacion.',

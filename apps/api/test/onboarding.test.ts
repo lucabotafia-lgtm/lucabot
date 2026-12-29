@@ -172,7 +172,7 @@ describe('API · bienvenida web con perfil, presupuesto y meta', () => {
     // el aviso por WhatsApp menciona presupuesto y meta
     const out = (await db().query(`select payload from wa_messages where user_id = $1 and direction = 'out' order by id desc limit 1`, [u.id])).rows[0].payload as { text: string };
     expect(out.text).toMatch(/Presupuesto del mes: S\/\. /);
-    expect(out.text).toMatch(/Meta Viaje: S\/\. 1,500 · S\/\. 300 al mes/);
+    expect(out.text).toMatch(/Meta Viaje: S\/\. 1,500\.00 · S\/\. 300\.00 al mes/);
     // ya registrado: GET refleja has_budget y has_goal; reabrir el paso guarda encima
     const st2 = await app.inject({ method: 'GET', url: '/api/onboarding', headers: H });
     expect(st2.json().pending).toBe(false);
@@ -231,10 +231,10 @@ describe('Bot · pregunta final del registro por chat', () => {
     expect(fin.options.map((o) => o.title)).toEqual(['Sí', 'Después', 'Ver mi plata']);
     const si = await say(app, P_CHAT, { button_id: 'onboarding:presu:si', button_title: 'Sí' });
     expect(si.text).toMatch(/Tu presupuesto 50\/30\/20 de este mes/);
-    expect(si.text).toMatch(/Necesidades 50 %\* · S\/\. 1,500 \(S\/\. 900 ya van en pagos fijos\)/);
+    expect(si.text).toMatch(/Necesidades 50 %\* · S\/\. 1,500\.00 \(S\/\. 900\.00 ya van en pagos fijos\)/);
     expect(si.text).not.toMatch(/Vivienda/); // las fijas no reciben tope: ya van en pagos fijos
-    expect(si.text).toMatch(/Gustos 30 %\* · S\/\. 900/);
-    expect(si.text).toMatch(/Ahorro 20 %\* · S\/\. 600/);
+    expect(si.text).toMatch(/Gustos 30 %\* · S\/\. 900\.00/);
+    expect(si.text).toMatch(/Ahorro 20 %\* · S\/\. 600\.00/);
     const u = (await findUserByPhone(db(), P_CHAT))!;
     const month = todayYmd(new Date(), u.timezone).slice(0, 7);
     const b = await effectiveBudgets(db(), u.id, month);

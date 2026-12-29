@@ -1,5 +1,6 @@
 // Módulo reportes · vistas de Reportes: gastos por categoría y subcategoría mes a mes, ingresos por tipo, transferencias por destino,
 // hormiga, por dónde pagas, 50/30/20 real vs meta y patrón por día de la semana. Todo sale de agregados SQL (db/reportes.ts).
+import { formatMoney } from '../money.js';
 import { hormigaMax } from '../calc.js';
 import type { Db } from '../db/pool.js';
 import { listAccounts } from '../db/accounts.js';
@@ -214,7 +215,7 @@ export async function reporteMedios(db: Db, user: UserRow, range: RepRange, acco
   const credit = items.filter((i) => i.type === 'credito').reduce((s, i) => s + i.amount_cents, 0);
   const credit_pct = total > 0 ? Math.round((credit / total) * 100) : 0;
   const top = items[0];
-  const tip = !top ? 'Sin gastos en el periodo.' : credit_pct >= 35 ? `${credit_pct} % salió con tarjeta de crédito: S/. ${Math.round(credit / 100).toLocaleString('en-US')} que pagas después. Revisa si te conviene.` : `Pagas sobre todo con ${top.name} (${top.pct} %).`;
+  const tip = !top ? 'Sin gastos en el periodo.' : credit_pct >= 35 ? `${credit_pct} % salió con tarjeta de crédito: ${formatMoney(Math.round(credit))} que pagas después. Revisa si te conviene.` : `Pagas sobre todo con ${top.name} (${top.pct} %).`;
   return { total_cents: total, items, credit_pct, tip };
 }
 
@@ -245,7 +246,7 @@ export async function reporteRegla(db: Db, user: UserRow, range: RepRange, accou
     { key: 'ahorro', name: 'Ahorro', goal_pct: 20, real_pct: pct(saving), amount_cents: saving, ok: pct(saving) >= 20 }
   ];
   const worst = parts.find((p) => !p.ok);
-  const tip = base <= 0 ? 'Sin ingreso en el periodo: registra tu sueldo o ponlo en Configuración para medir la regla.' : !worst ? 'Cumples la regla 50/30/20. Sigue así.' : worst.key === 'ahorro' ? `Ahorro en ${worst.real_pct} %: te faltan S/. ${Math.round((base * 0.2 - saving) / 100).toLocaleString('en-US')} para llegar al 20 %.` : `${worst.name} ${worst.real_pct - worst.goal_pct} puntos arriba de la meta (S/. ${Math.round((worst.amount_cents - base * worst.goal_pct / 100) / 100).toLocaleString('en-US')} de más).`;
+  const tip = base <= 0 ? 'Sin ingreso en el periodo: registra tu sueldo o ponlo en Configuración para medir la regla.' : !worst ? 'Cumples la regla 50/30/20. Sigue así.' : worst.key === 'ahorro' ? `Ahorro en ${worst.real_pct} %: te faltan ${formatMoney(Math.round((base * 0.2 - saving)))} para llegar al 20 %.` : `${worst.name} ${worst.real_pct - worst.goal_pct} puntos arriba de la meta (${formatMoney(Math.round((worst.amount_cents - base * worst.goal_pct / 100)))} de más).`;
   return { income_cents: base, months: range.months.length, parts, unclassified_cents: sin, tip };
 }
 
@@ -259,7 +260,7 @@ export async function reporteSemana(db: Db, user: UserRow, range: RepRange, acco
   const withData = items.filter((i) => i.days > 0);
   const max = withData.length ? withData.reduce((a, b) => (b.avg_cents > a.avg_cents ? b : a)) : null;
   const min = withData.length ? withData.reduce((a, b) => (b.avg_cents < a.avg_cents ? b : a)) : null;
-  const tip = !max || !min ? 'Sin gastos en el periodo.' : max.dow === min.dow ? `Solo hay gastos los ${DOW_LONG[max.dow]}.` : `Tu día caro es el ${DOW_LONG[max.dow]} (S/. ${Math.round(max.avg_cents / 100)} en promedio); el más tranquilo, el ${DOW_LONG[min.dow]} (S/. ${Math.round(min.avg_cents / 100)}).`;
+  const tip = !max || !min ? 'Sin gastos en el periodo.' : max.dow === min.dow ? `Solo hay gastos los ${DOW_LONG[max.dow]}.` : `Tu día caro es el ${DOW_LONG[max.dow]} (${formatMoney(Math.round(max.avg_cents))} en promedio); el más tranquilo, el ${DOW_LONG[min.dow]} (${formatMoney(Math.round(min.avg_cents))}).`;
   return { items, max_dow: max?.dow ?? null, min_dow: min?.dow ?? null, tip };
 }
 
@@ -364,7 +365,7 @@ export async function reporteDondeVa(db: Db, user: UserRow, range: RepRange, acc
   const total = g.total_cents;
   const categories = g.lines.slice(0, 10).map((l) => ({ id: l.id, name: l.name, emoji: l.emoji, amount_cents: l.total_cents, count: l.count, per_time_cents: Math.round(l.total_cents / Math.max(1, l.count)), pct: l.pct }));
   const merchants = rows.map((r) => ({ name: r.merchant, amount_cents: r.amount_cents, count: r.count, per_time_cents: Math.round(r.amount_cents / Math.max(1, r.count)), pct: total > 0 ? Math.round((r.amount_cents / total) * 100) : 0 }));
-  const fmt = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+  const fmt = (c: number) => formatMoney(Math.round(c));
   let insight: string;
   if (!total) insight = 'Sin gastos en este periodo.';
   else {
@@ -408,7 +409,7 @@ export interface AnualInputs {
   year: string; current_month: string;
 }
 
-const fmtS = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+const fmtS = (c: number) => formatMoney(Math.round(c));
 
 /** Cálculo puro del resumen anual (probable sin BD) */
 export function calcularAnual(i: AnualInputs): AnualReport {

@@ -155,7 +155,7 @@ function LibreCard({ h }: { h: Home }) {
       </div>
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="kpi" style={{ color: "var(--teal-d)", fontSize: 32 }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
+          <div className="kpi" style={{ color: "var(--teal-d)", fontSize: Math.abs(m.libre_cents) >= 1000000 ? 25 : 32 }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
           <div style={{ fontSize: 13 }}><b>{soles(m.libre_per_day_cents)} al día · {m.days_left} días</b></div>
           <small className="muted">Lo que te queda sin tocar compromisos ni ahorro</small>
         </div>
@@ -170,7 +170,7 @@ function LibreCard({ h }: { h: Home }) {
       </div>
       <Link href="/flujo?p=mes" style={{ display: "block" }}>
         <LibreCurve curve={m.curve} forecast={m.curve_forecast} redDays={m.red_days} days={m.days_in_month} today={m.day} libre={m.libre_cents}
-          note={`el ${m.days_in_month}: ${num(Math.round((m.curve_forecast.at(-1)?.libre_cents ?? 0) / 100) * 100)} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
+          note={`el ${m.days_in_month}: ${num(Math.round(m.curve_forecast.at(-1)?.libre_cents ?? 0))} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
       </Link>
       <Link href="/flujo?p=mes" className="row" style={{ borderTop: "1px solid var(--line)", borderBottom: 0, padding: "8px 0 0", marginTop: 6 }}>
         <span><b>{m.budget_total_cents > 0 ? semaforoEmoji(m.status.color) : "📊"} {m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>

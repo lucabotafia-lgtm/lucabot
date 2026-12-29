@@ -9,7 +9,7 @@ const MESES = [
 const MESES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 
 export function soles(cents: number, opts: { decimals?: "auto" | "always" | "never"; sign?: boolean } = {}): string {
-  const { decimals = "auto", sign = false } = opts;
+  const { decimals = "always", sign = false } = opts; // 2 decimales en toda la app, para que los números cuadren uno debajo del otro
   const abs = Math.abs(cents);
   const hasCents = abs % 100 !== 0;
   const showDec = decimals === "always" || (decimals === "auto" && hasCents);
@@ -19,11 +19,16 @@ export function soles(cents: number, opts: { decimals?: "auto" | "always" | "nev
     maximumFractionDigits: showDec ? 2 : 0,
   });
   const prefix = sign ? (cents < 0 ? "−" : cents > 0 ? "+" : "") : cents < 0 ? "−" : "";
-  return `${prefix}${sym()} ${body}`;
+  return `${prefix}${sym()}\u00a0${body}`; // espacio que no se corta: "S/." nunca queda solo en un renglón
 }
 
-/** Solo el número, sin "S/." (para textos como "150 bajo presupuesto"). */
+/** Solo el número, sin "S/.": "150.00". */
 export function num(cents: number): string {
+  return (Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Número corto para ejes y barras de gráficos, donde no hay espacio: "407", "61.5". */
+export function numEje(cents: number): string {
   const n = Math.abs(cents) / 100;
   return n.toLocaleString("en-US", { maximumFractionDigits: n % 1 ? 2 : 0 });
 }

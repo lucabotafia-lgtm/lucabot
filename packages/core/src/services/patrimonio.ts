@@ -105,7 +105,7 @@ export function forecastPatrimonio(hist: { month: string; assets_cents: number; 
   const dA = slope('assets_cents'), dL = slope('liabilities_cents');
   const out = [] as { month: string; assets_cents: number; liabilities_cents: number; net_cents: number }[];
   for (let i = 1; i <= months; i++) {
-    const sol = (c: number) => Math.round(c / 100) * 100; // en soles enteros
+    const sol = (c: number) => Math.round(c);
     const a = Math.max(0, sol(last.assets_cents + dA * i)); const l = Math.max(0, sol(last.liabilities_cents + dL * i));
     out.push({ month: addMonths(last.month, i), assets_cents: a, liabilities_cents: l, net_cents: a - l });
   }
@@ -128,7 +128,7 @@ export async function patrimonio(db: Db, user: UserRow, now = new Date()): Promi
   const fc = forecastPatrimonio(hist);
   const prev = hist.length > 1 ? hist[hist.length - 2] : null;
   const trend = hist.length > 1 ? Math.round((hist[hist.length - 1].net_cents - hist[0].net_cents) / (hist.length - 1)) : 0;
-  const L = (c: number) => `S/. ${Math.round(Math.abs(c) / 100).toLocaleString('en-US')}`;
+  const L = (c: number) => formatMoney(Math.abs(Math.round(c)));
   const tip = hist.length < 2
     ? (cur.liabilities_cents > 0 ? `Tus deudas son el ${Math.round((cur.liabilities_cents / Math.max(1, cur.assets_cents)) * 100)} % de tus activos. La evolución aparece desde el segundo mes.` : 'Por ahora tu patrimonio son tus cuentas. Agrega bienes o inversiones y el neto se completa; la curva aparece desde el segundo mes.')
     : trend >= 0 ? `A este ritmo (+${L(trend)} al mes) llegas a ${L(fc[fc.length - 1]?.net_cents ?? cur.net_cents)} en ${monthLabel(fc[fc.length - 1]?.month ?? info.month)}.` : `Tu neto baja ${L(trend)} al mes. Lo que más pesa: ${cur.liabilities[0] ? `${cur.liabilities[0].name} (${L(cur.liabilities[0].amount_cents)})` : 'el gasto por encima del ingreso'}.`;

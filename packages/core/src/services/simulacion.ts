@@ -2,6 +2,7 @@
 // Tres caminos con número (contado hoy · en cuotas · esperar) y su impacto en Libre (este mes y el siguiente),
 // fondo de emergencia (ahorro / gasto mensual promedio), meta afectada y forecast de cierre del mes.
 // Gemini solo redacta a partir de estos números; nunca los inventa.
+import { formatMoney } from '../money.js';
 import type { Db } from '../db/pool.js';
 import { listCommitments } from '../db/commitments.js';
 import { avgMonthlyExpense } from '../db/reportes.js';
@@ -63,7 +64,7 @@ export interface Simulation {
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const soles = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+const soles = (c: number) => formatMoney(Math.round(c));
 
 /** Cuota fija con interés compuesto mensual (sistema francés). Con tasa 0 es monto / n. */
 export function cuotaMensual(amountCents: number, n: number, teaPct: number): number {
@@ -170,7 +171,7 @@ export async function contextoSimulacion(db: Db, user: UserRow, now = new Date()
 
 /** Texto corto y determinista de la simulación (para el bot y como respaldo si Gemini no está) */
 export function simulacionTexto(sim: Simulation): string {
-  const L = (c: number) => `S/. ${Math.round(c / 100).toLocaleString('en-US')}`;
+  const L = (c: number) => formatMoney(Math.round(c));
   const [c, q, e] = sim.paths;
   const lines = [
     `🧮 *¿Me alcanza? · ${sim.what} · ${L(sim.amount_cents)}*`,

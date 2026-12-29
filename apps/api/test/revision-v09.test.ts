@@ -105,7 +105,7 @@ describe('choques entre frentes corregidos', () => {
     expect(r1.text).toMatch(/sale de .* y va a .*¿Lo confirmo\?/);
     expect(Number((await db.query('select count(*) from transactions where user_id = $1', [uid])).rows[0].count)).toBe(before + 1);
     const r2 = await say(app, PHONE, { button_id: r1.options[0].id }); await settle(app);
-    expect(r2.text).toMatch(/✅ Transferencia · S\/\. 40/);
+    expect(r2.text).toMatch(/✅ Transferencia · S\/\. 40\.00/);
     expect((await listAccounts(db, uid)).find((a) => a.id === ahorro.id)!.balance_cents).toBe(7000);
   });
   it('onboarding por chat: "Yape, BCP y tarjeta black" crea la tarjeta como crédito y no pregunta su saldo', async () => {

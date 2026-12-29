@@ -19,8 +19,8 @@ const cuenta = async (n: string) => (await listAccounts(db, uid)).find((a) => a.
 
 describe('ajustes que llevan número no crean gastos', () => {
   it('saldo dictado, corte y pago de tarjeta, recordatorio, adelanto simulado', async () => {
-    expect(await s('mi saldo en yape es 350')).toContain('S/. 350'); expect((await cuenta('Yape')).balance_cents).toBe(35000);
-    expect(await s('en efectivo tengo 80')).toContain('S/. 80');
+    expect(await s('mi saldo en yape es 350')).toContain('S/. 350.00'); expect((await cuenta('Yape')).balance_cents).toBe(35000);
+    expect(await s('en efectivo tengo 80')).toContain('S/. 80.00');
     await s('cambia el corte de la black al 25'); await s('la black se paga el 8'); const b = await cuenta('BBVA Black'); expect([b.credit_cut_day, b.credit_pay_day]).toEqual([25, 8]);
     expect(await s('recuérdame pagar la luz el 5')).toContain('compromiso luz 80 el 5');
     expect(await s('recuérdame pagar 80 de agua el 7')).toContain('Agua'); expect((await listCommitments(db, uid)).map((c) => [c.name, c.amount_cents, c.due_day])).toEqual([['Agua', 8000, 7]]);
@@ -31,7 +31,7 @@ describe('ajustes que llevan número no crean gastos', () => {
     const g = await listGoalsExt(db, uid); expect(g).toHaveLength(1); expect(g[0].deadline).toMatch(/-07-31$/); expect(await txs()).toHaveLength(0);
   });
   it('plata que entra no es gasto', async () => {
-    expect(await s('me prestó 100 Juan')).toContain('te prestó S/. 100'); expect((await listLoans(db, uid, { direction: 'debo' }))[0].person).toBe('Juan');
+    expect(await s('me prestó 100 Juan')).toContain('te prestó S/. 100.00'); expect((await listLoans(db, uid, { direction: 'debo' }))[0].person).toBe('Juan');
     await s('Pablito me devolvió 20'); const r = await txs(); expect(r.find((x) => x.merchant === 'Pablito')!.type).toBe('ingreso');
     await s('me pagaron 3500 sueldo en la cuenta sueldo'); expect((await cuenta('Sueldo CCECC')).balance_cents).toBe(350000);
   });
@@ -44,14 +44,14 @@ it('corregir por nombre no toca otro movimiento; borrar el último gasto', async
 });
 it('compromiso con cuenta, pausa de algo que no existe, cuotas', async () => {
   expect(await s('compromiso netflix 45 el 30 con la black')).toContain('con BBVA Black'); expect(await s('pausa disney')).toContain('No tengo un compromiso');
-  expect(await s('zapatillas 300 en 6 cuotas con la black')).toContain('6 cuotas de S/. 50');
+  expect(await s('zapatillas 300 en 6 cuotas con la black')).toContain('6 cuotas de S/. 50.00');
 });
 it('tope nuevo gana al tope que el mes ya tenía', async () => {
-  await s('/ingreso 5000'); await s('armar presupuesto'); expect(await s('tope comida 500')).toMatch(/S\/\. 500 desde este mes.*te quedan S\/\. 500/);
+  await s('/ingreso 5000'); await s('armar presupuesto'); expect(await s('tope comida 500')).toMatch(/S\/\. 500\.00 desde este mes.*te quedan S\/\. 500\.00/);
 });
 it('consultas: categoría con periodo, comercio, cuenta, ingresos, tarjeta, hormiga', async () => {
-  await s('taxi 18 con yape'); expect(await s('cuánto gasté en taxi este mes')).toMatch(/S\/\. 18.*Transporte|S\/\. 18.*taxi/); expect(await s('cuánto gasté en taxi la semana pasada')).toContain('No encontré');
-  expect(await s('cuánto gasté con la black este mes')).toContain('S/. 300'); expect(await s('cuánto me pagaron este mes')).toContain('S/. 3,520');
+  await s('taxi 18 con yape'); expect(await s('cuánto gasté en taxi este mes')).toMatch(/S\/\. 18\.00.*Transporte|S\/\. 18\.00.*taxi/); expect(await s('cuánto gasté en taxi la semana pasada')).toContain('No encontré');
+  expect(await s('cuánto gasté con la black este mes')).toContain('S/. 300.00'); expect(await s('cuánto me pagaron este mes')).toContain('S/. 3,520.00');
   expect(await s('cuánto debo en la black')).toContain('BBVA Black'); expect(await s('qué día corta mi black')).toContain('Debes en total');
   expect(await s('en qué se me va la plata')).toContain('Dónde se te va'); expect(await s('/hormiga')).toMatch(/hormiga/i); expect(await s('/movimientos')).toContain('Tus últimos movimientos'); expect(await s('quién eres')).toContain('asistente automático');
 });
@@ -99,5 +99,5 @@ it('compromiso con día que ya pasó: ofrece "Ya lo pagué este mes" y deja de d
 
 it('cuotas solo con tarjeta de crédito, cualquier número, y se reparten del total', async () => {
   expect(await s('tele 1200 en 4 cuotas con yape')).toMatch(/un solo pago/); expect((await txs()).find((x) => x.merchant === 'Tele')!.installments_total).toBeNull();
-  expect(await s('lavadora 1000 en 5 cuotas')).toMatch(/BBVA Black.*5 cuotas de S\/\. 200/s);
+  expect(await s('lavadora 1000 en 5 cuotas')).toMatch(/BBVA Black.*5 cuotas de S\/\. 200\.00/s);
 });

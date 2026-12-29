@@ -164,7 +164,7 @@ describe('compartidos · espacios', () => {
     expect(g.text.toLowerCase()).toContain('taxi');
     const s = await say(app, BRANDON, { text: 'comparte el gasto de taxi con brenda 50/50' });
     expect(s.text).toContain('Brandon y Brenda');
-    expect(s.text).toContain('S/. 20');
+    expect(s.text).toContain('S/. 20.00');
     const inv = await say(app, BRANDON, { text: 'invita a brenda' });
     expect(inv.text).toMatch(/[A-HJ-NP-Z]{6}/);
     expect(inv.text).toContain('/compartidos?codigo=');

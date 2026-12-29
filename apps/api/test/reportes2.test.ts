@@ -89,7 +89,7 @@ describe('Reportes · Tipos y categorías', () => {
     expect(a.best_month?.month).toBe('2026-02');
     expect(a.net_worth_delta_cents).toBe(80000);
     expect(a.goals_done).toBe(1); expect(a.goals_on_track).toBe(1);
-    expect(a.kpis.find((k) => k.key === 'deuda')?.value).toBe('S/. 1,500');
+    expect(a.kpis.find((k) => k.key === 'deuda')?.value).toBe('S/. 1,500.00');
     expect(a.cards.some((c) => c.emoji === '🔥')).toBe(true);
   });
 });
@@ -152,7 +152,7 @@ describe('Asesor', () => {
     expect(keys).toContain('ingreso_extra');
     if (cur.day <= 10) expect(keys).toContain('sueldo_llego');
     const extra = r.json().items.find((s: { rule_key: string }) => s.rule_key === 'ingreso_extra');
-    expect(extra.title).toContain('S/. 1,200 extra');
+    expect(extra.title).toContain('S/. 1,200.00 extra');
     expect(extra.how_calculated).toContain('30 %');
   });
   it('GET /api/asesor trae retos en curso y el cupo de consultas (beta: sin límite)', async () => {

@@ -236,7 +236,7 @@ describe('7 · pending_actions validadas con zod', () => {
     const q = await say(app, BRANDON, { text: '2 polos a 30 con yape' });
     expect(q.text).toContain('¿Fueron');
     const r = await say(app, BRANDON, { button_id: q.options[1].id, button_title: q.options[1].title });
-    expect(r.text).toContain('S/. 60');
+    expect(r.text).toContain('S/. 60.00');
   });
 });
 

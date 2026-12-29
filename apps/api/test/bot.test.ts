@@ -25,7 +25,7 @@ async function brandon() {
 describe('registro por WhatsApp (transporte fake)', () => {
   it('"café 12 con yape" se registra de una vez con Hoy y botones Deshacer / Cambiar categoría', async () => {
     const r = await say(app, BRANDON, { text: 'café 12 con yape' });
-    expect(r.text).toMatch(/^✅ Café · S\/\. 12 · Yape · Comida › Cafés\./);
+    expect(r.text).toMatch(/^✅ Café · S\/\. 12\.00 · Yape · Comida › Cafés\./);
     expect(r.text).toMatch(/Hoy llevas S\/\. \d/);
     expect(r.options.map((o) => o.title)).toEqual(['Deshacer', 'Cambiar categoría']);
     const u = await brandon();
@@ -52,7 +52,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('deshacer borra el último registrado por WhatsApp', async () => {
     const r = await say(app, BRANDON, { text: 'deshacer' });
-    expect(r.text).toMatch(/borré Café · S\/\. 12/i);
+    expect(r.text).toMatch(/borré Café · S\/\. 12\.00/i);
     const u = await brandon();
     const list = await listTx(db(), u.id, u.timezone, { period: 'hoy', q: 'Café' });
     expect(list.items.filter((t) => t.amount_cents === 1200).length).toBe(1);
@@ -60,11 +60,11 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('varios gastos piden confirmación; "Sí, los 3" los registra', async () => {
     const r = await say(app, BRANDON, { text: 'café 12, taxi 18 y almuerzo 25 con la tarjeta' });
-    expect(r.text).toMatch(/^Entendí 3 gastos · S\/\. 55/);
+    expect(r.text).toMatch(/^Entendí 3 gastos · S\/\. 55\.00/);
     expect(r.text).toContain('Crédito BBVA Black');
     expect(r.options.map((o) => o.title)).toEqual(['Sí, los 3', 'Corregir uno', 'Después']);
     const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(ok.text).toMatch(/Registré 3 movimientos · S\/\. 55/);
+    expect(ok.text).toMatch(/Registré 3 movimientos · S\/\. 55\.00/);
     const u = await brandon();
     const taxi = await lastWhatsappTx(db(), u.id, 2, 'taxi');
     expect(taxi).toMatchObject({ amount_cents: 1800, acc_name: 'Crédito BBVA Black', cat_name: 'Transporte', status: 'confirmada' });
@@ -82,7 +82,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
   it('corrección de monto ("no, eran 30") y de fecha ("era de ayer") sobre el último movimiento', async () => {
     await say(app, BRANDON, { text: 'menú 14 con efectivo' });
     const r = await say(app, BRANDON, { text: 'no, eran 30' });
-    expect(r.text).toMatch(/Menú ahora es S\/\. 30/);
+    expect(r.text).toMatch(/Menú ahora es S\/\. 30\.00/);
     const u = await brandon();
     let last = await lastWhatsappTx(db(), u.id, 2, 'menú');
     expect(last?.amount_cents).toBe(3000);
@@ -94,7 +94,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('"cambia el taxi a 20" corrige por comercio', async () => {
     const r = await say(app, BRANDON, { text: 'cambia el taxi a 20' });
-    expect(r.text).toMatch(/Taxi ahora es S\/\. 20/);
+    expect(r.text).toMatch(/Taxi ahora es S\/\. 20\.00/);
   });
 
   it('gasto sin monto pregunta y acepta el número', async () => {
@@ -114,7 +114,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('ingreso y transferencia a ahorro', async () => {
     const r = await say(app, BRANDON, { text: 'me pagaron 3500 sueldo' });
-    expect(r.text).toMatch(/^✅ Sueldo · S\/\. 3,500 · /);
+    expect(r.text).toMatch(/^✅ Sueldo · S\/\. 3,500\.00 · /);
     expect(r.text).toMatch(/Libre para gastar/);
     const t = await say(app, BRANDON, { text: 'pasé 200 a ahorro' });
     expect(t.text).toMatch(/Débito BCP → Ahorro BCP/);
@@ -154,7 +154,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('la categoría escrita en texto se aplica al último gasto por clasificar', async () => {
     const r = await say(app, BRANDON, { text: 'Chisitos 2 yape' });
-    expect(r.text).toMatch(/^✅ Chisitos · S\/\. 2 · /); // "yape" no es parte del comercio
+    expect(r.text).toMatch(/^✅ Chisitos · S\/\. 2\.00 · /); // "yape" no es parte del comercio
     expect(r.text).toMatch(/Por clasificar/);
     const ask = await say(app, BRANDON, { text: 'Antojos que sería la subcategoría de comida' });
     expect(ask.text).toMatch(/Chisitos → Comida › Antojos/);
@@ -173,7 +173,7 @@ describe('registro por WhatsApp (transporte fake)', () => {
 
   it('sin presupuesto no hay semáforo rojo en la línea de hoy', async () => {
     const r = await say(app, BRANDON, { text: 'taxi 12 con yape' });
-    expect(r.text).not.toMatch(/de S\/\. 0/);
+    expect(r.text).not.toMatch(/de S\/\. 0\.00/);
   });
 
   it('audio sin lector (sin Gemini) queda Por confirmar y lo dice', async () => {
@@ -204,7 +204,7 @@ describe('consultas', () => {
   });
   it('/mes', async () => {
     const r = await say(app, BRANDON, { text: '/mes' });
-    expect(r.text).toContain('Ingresos: S/. 3,500');
+    expect(r.text).toContain('Ingresos: S/. 3,500.00');
     expect(r.text).toMatch(/Libre que te queda: \*S\/\. /);
     expect(r.text).toMatch(/Vas ganando el mes|Baja el ritmo|Frena/);
     expect(r.text).toContain('Top 3:');
@@ -314,13 +314,13 @@ describe('acceso y webhooks', () => {
     const ok = await post({ ...base, Body: 'chicha 4 con efectivo', MessageSid: 'SM1' });
     expect(ok.statusCode).toBe(200);
     expect(ok.headers['content-type']).toMatch(/xml/);
-    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/^✅ Chicha · S\/\. 4 · Efectivo/);
+    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/^✅ Chicha · S\/\. 4\.00 · Efectivo/);
     // multi + "1"
     await post({ ...base, Body: 'pan 3 y jugo 6 con efectivo', MessageSid: 'SM2' });
     const offer = mem.sent[mem.sent.length - 1].msg;
     expect(offer.buttons?.[0].title).toBe('Sí, los 2');
     await post({ ...base, Body: '1', MessageSid: 'SM3' });
-    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/Registré 2 movimientos · S\/\. 9/);
+    expect(mem.sent[mem.sent.length - 1].msg.text).toMatch(/Registré 2 movimientos · S\/\. 9\.00/);
     await tw.close();
   });
 
@@ -354,7 +354,7 @@ describe('acceso y webhooks', () => {
     const r3 = await say(open, phone, { button_id: 'ob:ingreso:varia', button_title: 'Varía' });
     expect(r3.text).toMatch(/Cuánto te entra al mes/);
     const r4 = await say(open, phone, { text: '3000' });
-    expect(r4.text).toMatch(/Ingreso: S\/\. 3,000 al mes/);
+    expect(r4.text).toMatch(/Ingreso: S\/\. 3,000\.00 al mes/);
     expect(r4.text).toMatch(/¿Dónde guardas tu plata\?/);
     expect(r4.options.length).toBeGreaterThan(3); // lista, no botones
     // una por lista, otras por texto, y "Listo"
@@ -366,15 +366,15 @@ describe('acceso y webhooks', () => {
     expect(r7.text).toMatch(/Cuentas: Yape, Débito BCP, Ahorro/);
     expect(r7.text).toMatch(/Cuánto tienes hoy en \*Yape\*/);
     const r8 = await say(open, phone, { text: '350' });
-    expect(r8.text).toMatch(/Yape: S\/\. 350/);
+    expect(r8.text).toMatch(/Yape: S\/\. 350\.00/);
     expect(r8.text).toMatch(/Débito BCP/);
     const r9 = await say(open, phone, { text: '1200' });
     expect(r9.text).toMatch(/Ahorro/);
     const r10 = await say(open, phone, { button_id: 'ob:saldo:despues', button_title: 'Después' });
     expect(r10.text).toMatch(/pagos fijos/);
     const r11 = await say(open, phone, { text: 'alquiler 1400 el 21, netflix 45 el 5' });
-    expect(r11.text).toMatch(/Pagos fijos: 🏠 Alquiler S\/\. 1,400 el 21 · 📺 Netflix S\/\. 45 el 5/);
-    expect(r11.text).toMatch(/Disponible: \*S\/\. 1,550\*/);
+    expect(r11.text).toMatch(/Pagos fijos: 🏠 Alquiler S\/\. 1,400\.00 el 21 · 📺 Netflix S\/\. 45\.00 el 5/);
+    expect(r11.text).toMatch(/Disponible: \*S\/\. 1,550\.00\*/);
     expect(r11.text).toMatch(/Libre para gastar/);
     const u = (await findUserByPhone(db(), phone))!;
     expect(u.name).toBe('Carolina');
@@ -383,7 +383,7 @@ describe('acceso y webhooks', () => {
     const accs = await listAccounts(db(), u.id);
     expect(accs.map((a) => `${a.name}:${a.balance_cents}`).sort()).toEqual(['Ahorro:0', 'Débito BCP:120000', 'Yape:35000']);
     const r12 = await say(open, phone, { text: 'café 12 con yape' });
-    expect(r12.text).toMatch(/^✅ Café · S\/\. 12 · Yape/);
+    expect(r12.text).toMatch(/^✅ Café · S\/\. 12\.00 · Yape/);
     await open.close();
   });
 
@@ -425,7 +425,7 @@ describe('acceso y webhooks', () => {
     const r1 = await say(app, BRANDON, { text: '/ingreso' });
     expect(r1.text).toMatch(/Tu ingreso/);
     const r2 = await say(app, BRANDON, { text: '/ingreso variable 4200' });
-    expect(r2.text).toMatch(/Ingreso variable .* S\/\. 4,200 al mes/);
+    expect(r2.text).toMatch(/Ingreso variable .* S\/\. 4,200\.00 al mes/);
     const u = (await findUserByPhone(db(), BRANDON))!;
     expect(u.income_variable).toBe(true);
     expect(u.monthly_income_cents).toBe(420000);
@@ -436,12 +436,12 @@ describe('acceso y webhooks', () => {
     expect(r3.text).toMatch(/Yape: S\/\./);
     const before = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
     const r4 = await say(app, BRANDON, { text: 'saldo yape 350' });
-    expect(r4.text).toMatch(/Yape: ahora tienes S\/\. 350/);
+    expect(r4.text).toMatch(/Yape: ahora tienes S\/\. 350\.00/);
     const after = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
     expect(after.balance_cents).toBe(35000);
     expect(after.opening_balance_cents - before.opening_balance_cents).toBe(35000 - before.balance_cents);
     const r5 = await say(app, BRANDON, { text: 'tengo 80 en efectivo' });
-    expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80/);
+    expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80\.00/);
     const r6 = await say(app, BRANDON, { text: '/novedades' });
     // el texto pasa de 4096: sale en varios mensajes; el encabezado va en el primero y nada se corta
     const outs = r6.items.slice(r6.items.map((m) => m.direction).lastIndexOf('in') + 1).filter((m) => m.direction === 'out');
@@ -536,15 +536,15 @@ describe('revisión v0.1.1 (bot)', () => {
     const yes = await say(app, BRANDON, { text: 'sí' });
     expect(yes.text).toMatch(/Dime el monto/);
     const r2 = await say(app, BRANDON, { text: '2' }); // "2" es el monto, no la opción 2 del último mensaje
-    expect(r2.text).toMatch(/^✅ Taxi · S\/\. 2 · Efectivo · Transporte/);
+    expect(r2.text).toMatch(/^✅ Taxi · S\/\. 2\.00 · Efectivo · Transporte/);
   });
 
   it('"yapeé 20 a mi mamá" propone gasto (no cae a Ahorro) y "pasé 50 a ahorro" sí transfiere', async () => {
     const r = await say(app, BRANDON, { text: 'yapeé 20 a mi mamá' });
-    expect(r.text).toMatch(/pago a Mamá · S\/\. 20 desde Yape/);
+    expect(r.text).toMatch(/pago a Mamá · S\/\. 20\.00 desde Yape/);
     expect(r.options.map((o) => o.title)).toEqual(['✅ Sí', 'Era transferencia', 'Cancelar']);
     const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(ok.text).toMatch(/^✅ S\/\. 20 a Mamá · Yape · Otros/);
+    expect(ok.text).toMatch(/^✅ S\/\. 20\.00 a Mamá · Yape · Otros/);
     const g = await say(app, BRANDON, { text: 'plineé 30 a juan por su regalo' });
     expect(g.text).toMatch(/Regalos/);
     const t = await say(app, BRANDON, { text: 'pasé 50 a ahorro' });
@@ -560,23 +560,23 @@ describe('revisión v0.1.1 (bot)', () => {
     expect(last?.cat_name).toBe('Préstamo recuperado');
     const after = await say(app, BRANDON, { text: '/mes' });
     expect(after.text.match(/Ingresos: (S\/\. [\d,.]+)/)![1]).toBe(before);
-    expect(after.text).toMatch(/Entró además S\/\. 100 que no es ingreso/);
+    expect(after.text).toMatch(/Entró además S\/\. 100\.00 que no es ingreso/);
   });
 
   it('duplicados en el lote: se marcan y no se repiten al confirmar', async () => {
     await say(app, BRANDON, { text: 'chifa 28 con yape' });
     const r = await say(app, BRANDON, { text: 'chifa 28 con yape y gaseosa 3 con yape' });
-    expect(r.text).toMatch(/1\. Chifa · S\/\. 28 · Yape · [^\n]*⚠️ ya registrado hoy/);
+    expect(r.text).toMatch(/1\. Chifa · S\/\. 28\.00 · Yape · [^\n]*⚠️ ya registrado hoy/);
     const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(ok.text).toMatch(/Registré 1 movimientos · S\/\. 3/);
+    expect(ok.text).toMatch(/Registré 1 movimientos · S\/\. 3\.00/);
     expect(ok.text).toMatch(/No repetí Chifa/);
   });
 
   it('cantidad × precio pregunta si es el total', async () => {
     const r = await say(app, BRANDON, { text: '2 polos a 30 con la tarjeta' });
-    expect(r.text).toMatch(/¿Fueron S\/\. 30 en total por 2 polos\?/);
+    expect(r.text).toMatch(/¿Fueron S\/\. 30\.00 en total por 2 polos\?/);
     const cada = await say(app, BRANDON, { button_id: r.options[1].id, button_title: r.options[1].title });
-    expect(cada.text).toMatch(/^✅ Polos · S\/\. 60 · Crédito BBVA Black · Ropa/);
+    expect(cada.text).toMatch(/^✅ Polos · S\/\. 60\.00 · Crédito BBVA Black · Ropa/);
   });
 
   it('"pagué el alquiler" propone el monto del compromiso y lo marca pagado', async () => {
@@ -586,10 +586,10 @@ describe('revisión v0.1.1 (bot)', () => {
     const { createCommitment } = await import('@lucabot/core');
     await createCommitment(db(), u.id, { name: 'Internet', emoji: '📡', amount_cents: 8900, category_id: '00000000-0000-0000-0000-000000000104', frequency: 'mensual', due_day: 28 });
     const r = await say(app, BRANDON, { text: 'pagué el internet' });
-    expect(r.text).toMatch(/Internet está pendiente este mes por S\/\. 89/);
-    expect(r.options.map((o) => o.title)).toEqual(['Sí, 89', 'Otro monto', 'Cancelar']);
+    expect(r.text).toMatch(/Internet está pendiente este mes por S\/\. 89\.00/);
+    expect(r.options.map((o) => o.title)).toEqual(['Sí, 89.00', 'Otro monto', 'Cancelar']);
     const ok = await say(app, BRANDON, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(ok.text).toMatch(/^✅ Internet · S\/\. 89 · /);
+    expect(ok.text).toMatch(/^✅ Internet · S\/\. 89\.00 · /);
     expect(ok.text).toMatch(/Internet marcado como pagado/);
     const occ = await commitmentOccurrences(db(), u.id, info.first, info.last);
     expect(occ.find((o) => o.name === 'Internet')?.paid).toBe(true);
@@ -605,7 +605,7 @@ describe('revisión v0.1.1 (bot)', () => {
 
   it('dólares: se registra con tipo de cambio y responde US$ ≈ S/.', async () => {
     const r = await say(app, BRANDON, { text: 'libros 20 dólares con la tarjeta' });
-    expect(r.text).toMatch(/^✅ Libros · US\$ 20 ≈ S\/\. 75 · Crédito BBVA Black/);
+    expect(r.text).toMatch(/^✅ Libros · US\$ 20\.00 ≈ S\/\. 75\.00 · Crédito BBVA Black/);
     const u = await brandon();
     const last = await lastWhatsappTx(db(), u.id, 2, 'libros');
     expect(last).toMatchObject({ currency: 'USD', amount_cents: 2000, amount_home_cents: 7500 });
@@ -636,13 +636,13 @@ describe('revisión v0.1.1 (bot)', () => {
     const dia = await say(app, BRANDON, { text: '/dia' });
     const goal = dia.text.match(/de S\/\. ([\d,]+)(\.\d+)? \(/);
     expect(goal).toBeTruthy();
-    expect(goal![2]).toBeUndefined();
+    expect(goal![2]).toBe('.00');
   });
 
   it('"recarga 20 claro" va a Servicios › Recargas y cuenta como variable en Hoy', async () => {
     const before = (await say(app, BRANDON, { text: '/dia' })).text.match(/Gastado: \*S\/\. ([\d,.]+)\*/)![1];
     const r = await say(app, BRANDON, { text: 'recarga 20 claro con yape' });
-    expect(r.text).toMatch(/^✅ Recarga Claro · S\/\. 20 · Yape · Servicios › Recargas/);
+    expect(r.text).toMatch(/^✅ Recarga Claro · S\/\. 20\.00 · Yape · Servicios › Recargas/);
     const after = (await say(app, BRANDON, { text: '/dia' })).text.match(/Gastado: \*S\/\. ([\d,.]+)\*/)![1];
     expect(Number(after.replace(/,/g, ''))).toBeCloseTo(Number(before.replace(/,/g, '')) + 20, 2);
   });

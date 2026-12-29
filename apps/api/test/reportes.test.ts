@@ -114,7 +114,7 @@ describe('Reportes · agregados', () => {
     expect(r.gastos.lines[0].name).toBe('Comida');
   });
 
-  it('hormiga: gastos ≤ S/. 15 agrupados, con filtros', async () => {
+  it('hormiga: gastos ≤ S/. 15.00 agrupados, con filtros', async () => {
     const mes = (await app.inject({ method: 'GET', url: '/api/reportes/hormiga?period=mes', headers: H })).json();
     expect(mes).toMatchObject({ period: 'mes', threshold_cents: 1500, total_cents: 1600, count: 2, pct_of_expense: 1 });
     expect(mes.groups[0]).toMatchObject({ name: 'Comida › Cafés', count: 2, amount_cents: 1600 });
@@ -227,7 +227,7 @@ describe('Asesor IA (Gemini falso)', () => {
     expect(j.simulation.cooling).toBe(true);
     expect(j.text).toMatch(/^RESPUESTA FALSA/);
     expect(calls).toHaveLength(1);
-    expect(calls[0].system).toContain('¿Me alcanza? · Moto · S/. 8,000');
+    expect(calls[0].system).toContain('¿Me alcanza? · Moto · S/. 8,000.00');
     const h = (await app.inject({ method: 'GET', url: '/api/asesor', headers: H })).json();
     expect(h.has_llm).toBe(true);
     expect(h.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
@@ -238,8 +238,8 @@ describe('Asesor IA (Gemini falso)', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json().assistant.content).toMatch(/^RESPUESTA FALSA/);
     expect(calls[0].system).toContain('Usuario: Rita');
-    expect(calls[0].system).toContain('Ingreso real del mes: S/. 3,000');
-    expect(calls[0].system).toContain('Moto S/. 2,000/S/. 8,000');
+    expect(calls[0].system).toContain('Ingreso real del mes: S/. 3,000.00');
+    expect(calls[0].system).toContain('Moto S/. 2,000.00/S/. 8,000.00');
     expect(calls[0].system).not.toContain('Brandon');
     const h = (await app.inject({ method: 'GET', url: '/api/asesor', headers: H })).json();
     expect(h.messages).toHaveLength(4);
@@ -264,9 +264,9 @@ describe('Asesor IA (Gemini falso)', () => {
     const roja = r.items.find((s: { rule_key: string }) => s.rule_key === `categoria_roja:${CAT.comida}`);
     expect(roja).toBeTruthy();
     expect(roja.status).toBe('nueva');
-    expect(roja.how_calculated).toContain('S/. 166 / tope S/. 100');
+    expect(roja.how_calculated).toContain('S/. 166.00 / tope S/. 100.00');
     const atrasada = r.items.find((s: { rule_key: string }) => s.rule_key.startsWith('meta_atrasada:'));
-    expect(atrasada.body).toMatch(/Te faltan S\/\. 6,000/);
+    expect(atrasada.body).toMatch(/Te faltan S\/\. 6,000\.00/);
     const sin = r.items.find((s: { rule_key: string }) => s.rule_key === `sin_presupuesto:${CAT.vivienda}`);
     expect(sin).toBeFalsy(); // Vivienda es fija: no se sugiere tope
     const p = await app.inject({ method: 'PATCH', url: `/api/asesor/sugerencias/${roja.id}`, headers: H, payload: { status: 'vista' } });
@@ -304,7 +304,7 @@ describe('Diagnóstico', () => {
 describe('Bot', () => {
   it('"¿me alcanza una moto de 8000?" → simulación resumida con Esperar 48 h / Ver caminos', async () => {
     const r = await say(app, RITA, { text: '¿me alcanza una moto de 8000?' });
-    expect(r.text).toMatch(/¿Me alcanza\? · Moto · S\/\. 8,000/);
+    expect(r.text).toMatch(/¿Me alcanza\? · Moto · S\/\. 8,000\.00/);
     expect(r.text).toContain('Fondo:');
     expect(r.options.map((o) => o.title)).toEqual(['⏳ Esperar 48 h', 'Ver caminos', '🧠 Asesor']);
     const caminos = await say(app, RITA, { button_id: r.options[1].id, button_title: r.options[1].title });
@@ -316,8 +316,8 @@ describe('Bot', () => {
   });
   it('/reporte, /patrimonio, /asesor y /diagnostico', async () => {
     const r = await say(app, RITA, { text: '/reporte' });
-    expect(r.text).toContain('Gastaste *S/. 1,166*');
-    expect(r.text).toContain('Vivienda S/. 1,000 (86 %)');
+    expect(r.text).toContain('Gastaste *S/. 1,166.00*');
+    expect(r.text).toContain('Vivienda S/. 1,000.00 (86 %)');
     expect(r.text).toContain('/entrar/');
     const p = await say(app, RITA, { text: '/patrimonio' });
     expect(p.text).toMatch(/Patrimonio neto S\/\. 8,224\.74/); // con interés estimado de tarjeta y cuotas comprometidas aparte

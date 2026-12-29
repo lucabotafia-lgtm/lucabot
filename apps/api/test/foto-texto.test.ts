@@ -39,13 +39,13 @@ describe('Texto junto a la foto', () => {
     await app.close();
   });
 
-  it('/dia y /mes sin presupuesto no muestran "de S/. 0"', async () => {
+  it('/dia y /mes sin presupuesto no muestran "de S/. 0.00"', async () => {
     await getPool().query('delete from budgets where user_id=$1', [await uid()]);
     app = await makeApp();
     for (const q of ['/dia', '/mes']) {
       const r = await say(app, BRANDON, { text: q });
       expect(r.text).toMatch(/Aún no tienes presupuesto/);
-      expect(r.text).not.toMatch(/de S\/\. 0\b/);
+      expect(r.text).not.toMatch(/de S\/\. 0\.00\b/);
     }
   });
 });

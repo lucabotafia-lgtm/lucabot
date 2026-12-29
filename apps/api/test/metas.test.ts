@@ -236,20 +236,20 @@ describe('tarjetas de crédito', () => {
 describe('bot del módulo', () => {
   it('"meta cusco 2000 julio" crea la meta y ofrece ritmo; el botón fija el aporte', async () => {
     const r = await say(app, PHONE, { text: 'meta moto 3000 en 6 meses' });
-    expect(r.text).toMatch(/Meta \*Moto\* · S\/\. 3,000/);
+    expect(r.text).toMatch(/Meta \*Moto\* · S\/\. 3,000\.00/);
     expect(r.options.length).toBe(3);
     expect(r.options[0].title).toMatch(/^Mensual · /);
     expect(r.options[1].title).toMatch(/^Semanal · /);
     expect(r.options[2].title).toMatch(/^Diario · /);
     const r2 = await say(app, PHONE, { button_id: r.options[0].id, button_title: r.options[0].title });
-    expect(r2.text).toMatch(/\*Moto\*: apartas S\/\. \d+ al mes/);
+    expect(r2.text).toMatch(/\*Moto\*: apartas S\/\. [\d,.]+ al mes/);
     const r3 = await say(app, PHONE, { text: 'quiero ahorrar 1200 para cusco en julio' });
-    expect(r3.text).toMatch(/Meta \*Cusco\* · S\/\. 1,200 para el \S+ 31 jul/);
+    expect(r3.text).toMatch(/Meta \*Cusco\* · S\/\. 1,200\.00 para el \S+ 31 jul/);
   });
   it('"aporté 200 a moto" registra el aporte', async () => {
     const r = await say(app, PHONE, { text: 'aporté 200 a moto' });
-    expect(r.text).toMatch(/Aporte de S\/\. 200 a \*Moto\*/);
-    expect(r.text).toMatch(/S\/\. 200 de S\/\. 3,000/);
+    expect(r.text).toMatch(/Aporte de S\/\. 200\.00 a \*Moto\*/);
+    expect(r.text).toMatch(/S\/\. 200\.00 de S\/\. 3,000\.00/);
   });
   it('/metas lista con progreso y botón de aporte', async () => {
     const r = await say(app, PHONE, { text: '/metas' });
@@ -261,11 +261,11 @@ describe('bot del módulo', () => {
   });
   it('préstamos por texto: presté, me pagó, /prestamos', async () => {
     const r = await say(app, PHONE, { text: 'le presté 200 a Pedro' });
-    expect(r.text).toMatch(/le prestaste S\/\. 200 a \*Pedro\*/);
+    expect(r.text).toMatch(/le prestaste S\/\. 200\.00 a \*Pedro\*/);
     const r2 = await say(app, PHONE, { text: 'pedro me pagó 50' });
-    expect(r2.text).toMatch(/Todavía te debe S\/\. 150/);
+    expect(r2.text).toMatch(/Todavía te debe S\/\. 150\.00/);
     const r3 = await say(app, PHONE, { text: '/prestamos' });
-    expect(r3.text).toMatch(/Te deben S\/\. 150/);
+    expect(r3.text).toMatch(/Te deben S\/\. 150\.00/);
     expect(r3.options[0].title).toBe('Recordar a Pedro');
     const r4 = await say(app, PHONE, { text: 'pedro me pagó 150' });
     expect(r4.text).toMatch(/saldado/);
@@ -275,7 +275,7 @@ describe('bot del módulo', () => {
     expect(r.text).toMatch(/Próximos 7 días|No tienes pagos/);
     expect(r.text).toMatch(/Racha/);
     const t = await say(app, PHONE, { text: '/tarjetas' });
-    expect(t.text).toMatch(/Crédito BBVA\* · deuda S\/\. 540/);
+    expect(t.text).toMatch(/Crédito BBVA\* · deuda S\/\. 540\.00/);
     expect(t.text).toMatch(/Interbank Visa/);
   });
   it('/menu incluye las líneas del módulo', async () => {
