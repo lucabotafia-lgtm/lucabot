@@ -62,7 +62,10 @@ export async function explicarConLote(db: Db, userId: string, batchId: string): 
   const out: Record<string, number> = {};
   for (const a of (await listAjustes(db, userId)).filter((x) => x.pending_cents !== 0)) {
     const prev = await one<{ t: Date }>(db, 'select max(created_at) as t from balance_adjustments where account_id = $1 and created_at < $2 and removed_at is null', [a.account_id, a.created_at]);
-    const hasta = new Date(a.created_at); const min = new Date(hasta.getTime() - DIAS * 86_400_000); const desde = prev?.t && new Date(prev.t) > min ? new Date(prev.t) : min;
+    const hasta = new Date(a.created_at); const min = new Date(hasta.getTime() - DIAS * 86_400_000); let desde = prev?.t && new Date(prev.t) > min ? new Date(prev.t) : min;
+    // una corrección de días que el historial ya cubría no explica la diferencia: ese saldo ya la traía
+    const cub = await one<{ t: Date | null }>(db, `select least(max(t.occurred_at), (select created_at from accounts where id = $2)) as t from transactions t where t.user_id = $1 and (t.account_id = $2 or t.to_account_id = $2) and t.import_key is not null and t.import_batch_id is distinct from $3 having count(*) > 0`, [userId, a.account_id, batchId]);
+    if (cub?.t && new Date(cub.t) > desde) desde = new Date(cub.t);
     const r = await one<{ e: number }>(db, `select coalesce(sum(case when t.to_account_id = x.id then 1 when t.type = 'ingreso' then 1 else -1 end * case when $6 = t.currency then t.amount_cents else t.amount_home_cents end), 0)::float8 as e
       from transactions t join accounts x on (x.id = $3 or x.linked_to = $3) and (x.id = t.account_id or x.id = t.to_account_id)
       where t.user_id = $1 and t.import_batch_id = $2 and t.occurred_at > $4 and t.occurred_at <= $5`, [userId, batchId, a.account_id, desde, hasta, a.currency]);

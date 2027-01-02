@@ -55,5 +55,8 @@ describe('ajuste de saldo', () => {
     const fila = (key: string, type: string, c: number, date: string) => ({ key, include: true, type, amount_cents: c, currency: 'PEN', account_id: bcp.id, category_id: null, description: key, date, time: '10:00', state: 'nuevo' });
     await insertHistorial(db, uid, lote.id, [fila('sueldo', 'ingreso', 60000, dia), fila('super', 'gasto', 15000, dia), fila('viejo', 'gasto', 99900, addDays(dia, -200))] as never, TZ, (d, t) => new Date(`${d}T${t}:00-05:00`));
     expect(await explicarConLote(db, uid, lote.id)).toEqual({ [a.id]: 45000 }); expect((await listAjustes(db, uid, { account_id: bcp.id }))[0].pending_cents).toBe(5000); expect(await bal(bcp.id)).toBe(b0 + 50000);
+    // después, una corrección de un día que el historial ya cubría no explica nada
+    const l2 = await createImportBatch(db, uid, { kind: 'tabla', filename: 'y.csv', size_bytes: 1 } as never); await insertHistorial(db, uid, l2.id, [fila('seguro', 'gasto', 2000, addDays(dia, -3))] as never, TZ, (d, t) => new Date(`${d}T${t}:00-05:00`));
+    expect(await explicarConLote(db, uid, l2.id)).toEqual({}); expect(await bal(bcp.id)).toBe(b0 + 50000);
   });
 });
