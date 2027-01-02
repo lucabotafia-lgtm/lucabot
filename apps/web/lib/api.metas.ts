@@ -26,7 +26,7 @@ const qs = (o: Record<string, string | number | undefined>) => {
 // ---------- tipos ----------
 export type Rhythm = "diario" | "semanal" | "mensual";
 export type GoalStatus = "activa" | "pausada" | "completada";
-export type Suggestion = { mensual: number; semanal: number; diario: number; periods: { mensual: number; semanal: number; diario: number }; plazos?: { months: number; deadline: string; mensual: number; semanal: number; diario: number }[]; llegada?: string | null };
+export type Suggestion = { mensual: number; semanal: number; diario: number; periods: { mensual: number; semanal: number; diario: number } };
 export type GoalView = {
   id: string; name: string; emoji: string; target_cents: number; saved_cents: number; deadline: string | null; priority: number;
   monthly_cents: number; account_id: string | null; rhythm: Rhythm; period_cents: number; status: GoalStatus; completed_at: string | null; created_at?: string;
@@ -45,7 +45,7 @@ export type CalDay = { date: string; day: number; color: Color | null; spent_cen
 export type Calendar = {
   month: string; today: string; days: CalDay[]; overdue: CalPayment[]; upcoming: CalPayment[];
   heat: { date: string; color: Color | null; registered: number }[]; heat_from: string; streak_days: number; record_days: number; green_days: number; tracked_days: number;
-  year_green_days: number; year_tracked_days: number; record_registro_days: number; streak_registro_days: number; daily_goal_cents: number;
+  year_green_days: number; year_tracked_days: number; record_registro_days: number; streak_registro_days: number; daily_goal_cents: number; month_avg_cents?: number | null;
 };
 // ---- frente calendario: compromisos con alcance, recurrentes, próximos 30 días ----
 export type Scope = "solo_este" | "siguientes" | "todos";
@@ -115,7 +115,7 @@ export const apiMetas = {
   goals: () => call<GoalsResponse>("GET", "/api/metas/metas"),
   goal: (id: string) => call<GoalDetail>("GET", `/api/metas/metas/${id}`),
   reorderGoals: (ids: string[]) => call<{ ok: boolean; items: GoalView[] }>("POST", "/api/metas/metas/reordenar", { ids }),
-  suggest: (target_cents: number, saved_cents: number, deadline?: string, aporte_cents?: number, ritmo?: Rhythm) => call<Suggestion>("GET", `/api/metas/metas/sugerir${qs({ target_cents, saved_cents, deadline, aporte_cents, ritmo })}`),
+  suggest: (target_cents: number, saved_cents: number, deadline?: string) => call<Suggestion>("GET", `/api/metas/metas/sugerir${qs({ target_cents, saved_cents, deadline })}`),
   createGoal: (b: GoalInput) => call<GoalView>("POST", "/api/metas/metas", b),
   patchGoal: (id: string, b: Partial<GoalInput> & { status?: GoalStatus }) => call<GoalView>("PATCH", `/api/metas/metas/${id}`, b),
   contribute: (id: string, amount_cents: number, from_account_id?: string | null) => call<{ ok: boolean; goal: GoalView; transaction_id: string | null }>("POST", `/api/metas/metas/${id}/aportar`, { amount_cents, from_account_id }),

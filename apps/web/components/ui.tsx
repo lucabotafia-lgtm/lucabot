@@ -179,7 +179,7 @@ export function useToast(): [string | null, (m: string) => void] {
 /* ---------- barra de periodo con flechas ---------- */
 
 export type Per = "hoy" | "7dias" | "mes" | "anio";
-export const PER_LABEL: Record<Per, string> = { hoy: "Hoy", "7dias": "7 días", mes: "Mes", anio: "Año" };
+export const PER_LABEL: Record<Per, string> = { hoy: "Día", "7dias": "Semana", mes: "Mes", anio: "Año" };
 
 export function PeriodBar({ period, onPeriod, offset, onOffset, label }: {
   period: Per; onPeriod: (p: Per) => void; offset: number; onOffset: (n: number) => void; label?: string;

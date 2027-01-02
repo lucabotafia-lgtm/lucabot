@@ -63,7 +63,7 @@ export type FlowExtra = Omit<Flow, "by_account" | "by_category" | "income_by_typ
 
 export type Nature = "necesidad" | "gusto" | "ahorro";
 export type GrupoCat = { id: string; name: string; emoji: string; limit_cents: number; used_cents: number; pct: number; color: Color; message: string; is_fixed: boolean; origin?: "mes" | "regla" | "base"; base_cents?: number | null };
-export type FijoItem = { id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null };
+export type FijoItem = { id: string; commitment_id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null };
 export type Grupo = { key: Nature; title: string; meta_pct: number; pct: number; amount_cents: number; limit_cents: number; plan_cents: number; plan_pct: number; subgroups: { key: "obligatorios" | "necesarios" | "membresias" | "discrecionales" | "ahorro"; title: string; items: GrupoCat[]; fijos?: FijoItem[]; plan_cents?: number }[] };
 export type RepasoItem = { category: { id: string; name: string; emoji: string; nature: Nature | null; is_fixed: boolean }; used_cents: number; limit_cents: number; pct: number; estado: "cumplida" | "excedida" | "holgada"; suggested_cents: number | null; reason: string };
 export type Repaso = { prev_month: string; prev_label: string; month: string; label: string; items: RepasoItem[]; cumplidas: RepasoItem[]; excedidas: RepasoItem[]; sugerencias: { category_id: string; name: string; emoji: string; from_cents: number; to_cents: number; reason: string }[]; has_data: boolean };

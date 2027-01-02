@@ -365,7 +365,7 @@ function Transferencias({ r }: { r: Resumen }) {
 
 /* ---------- Hormiga ---------- */
 
-const HP: [HormigaPeriod, string][] = [["hoy", "Hoy"], ["7dias", "7 días"], ["mes", "Mes"], ["anio", "Año"]];
+const HP: [HormigaPeriod, string][] = [["hoy", "Día"], ["7dias", "Semana"], ["mes", "Mes"], ["anio", "Año"]];
 
 function HormigaTab({ cuenta, pc }: { cuenta: string; pc: boolean }) {
   const [hp, setHp] = useState<HormigaPeriod>("7dias");

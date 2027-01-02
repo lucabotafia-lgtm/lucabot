@@ -2,7 +2,7 @@
 
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { enDias, fechaCorta, soles } from "@/lib/format";
 import type { Commitment } from "@/lib/types";
@@ -23,6 +23,10 @@ export function Compromisos() {
   const [abierto, setAbierto] = useState<string | null>(null); // celular: la fila tocada
   const [busy, setBusy] = useState(false);
   const [toast, show] = useToast();
+  // se llega desde una cuenta o tarjeta con ?cuenta=: muestra solo lo suyo y "+ Pago fijo" ya la trae elegida
+  const [solo, setSolo] = useState<string[]>([]);
+  const cuentas = useQuery(() => api.accounts(), []);
+  useEffect(() => { setSolo((new URLSearchParams(window.location.search).get("cuenta") ?? "").split(",").filter(Boolean)); }, []);
   const refreshAll = () => { apiMetas.invalidate(); void refetch(); void todos.refetch(); };
   const byId = (id: string): Compromiso | undefined => todos.data?.items.find((c) => c.id === id);
   async function pagar() {
@@ -39,12 +43,15 @@ export function Compromisos() {
   }
   if (error) return <ErrorCard msg={error} retry={refetch} />;
   if (loading || !data) return <SkCard lines={4} />;
-  const pend = data.items.filter((k) => !k.paid && !k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
-  const pagados = data.items.filter((k) => k.paid && !k.on_card);
+  const deAqui = (id?: string | null) => !solo.length || (!!id && solo.includes(id));
+  const items = data.items.filter((k) => deAqui(k.account?.id));
+  const nombres = (cuentas.data?.items ?? []).filter((a) => solo.includes(a.id)).map((a) => a.name).join(" y ");
+  const pend = items.filter((k) => !k.paid && !k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
+  const pagados = items.filter((k) => k.paid && !k.on_card);
   const total = pend.reduce((s, k) => s + k.amount_cents, 0);
   // lo que se cobra en una tarjeta va en su propio bloque
-  const mios = todos.data?.items ?? [];
-  const tarjeta = data.items.filter((k) => !k.paid && k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
+  const mios = (todos.data?.items ?? []).filter((c) => deAqui(c.account_id));
+  const tarjeta = items.filter((k) => !k.paid && k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
   const esTarjeta = (k: Commitment) => k.account?.type === "credito" && !k.category && (byId(k.id)?.amount_cents ?? 1) === 0;
   const activos = mios.filter((c) => !c.paused);
   const pausados = mios.filter((c) => c.paused);
@@ -52,7 +59,7 @@ export function Compromisos() {
   const clave = (k: Commitment) => `${k.id}-${k.due_date}`;
   const acciones = (k: Commitment, largo: boolean, enTarjeta = false) => (
     <>
-      {enTarjeta ? null : esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
+      {enTarjeta ? <button className={`btn sm${largo ? "" : " ghost"}`} title="Anótalo cuando ya te lo cobraron" onClick={() => setSel(k)}>Ya se cobró</button> : esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
       <button className="btn sm ghost" aria-label={`Editar ${k.name}`} title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>{largo ? "Editar" : <Icono n="editar" size={15} />}</button>
       <button className="btn sm ghost" aria-label={`Pausar ${k.name}`} title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>{largo ? "Pausar" : <Icono n="pausar" size={15} />}</button>
     </>
@@ -63,7 +70,8 @@ export function Compromisos() {
         <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, servicios, el pago de tu tarjeta, membresías.</span>
         <button className="btn sm" onClick={() => setEditar("nuevo")} style={{ whiteSpace: "nowrap" }}>+ Pago fijo</button>
       </div>
-      {pend.length === 0 ? (
+      {solo.length > 0 && <div className="chips" style={{ marginBottom: 10 }}><button aria-pressed onClick={() => { setSolo([]); history.replaceState(null, "", "/compromisos"); }}>Solo {nombres || "esta cuenta"} · ver todos ✕</button></div>}
+      {pend.length === 0 && tarjeta.length > 0 ? null : pend.length === 0 ? (
         <Empty icono="compromisos" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Pago fijo” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
       ) : (
         <div className="card">
@@ -140,7 +148,7 @@ export function Compromisos() {
           </>
         )}
       </Sheet>
-      <CompromisoEditor open={editar !== null} target={editar && editar !== "nuevo" ? editar.t : null} period={editar && editar !== "nuevo" ? editar.period : undefined} onClose={() => setEditar(null)} onDone={(m) => { setEditar(null); show(m); refreshAll(); }} />
+      <CompromisoEditor cuenta={solo[0]} open={editar !== null} target={editar && editar !== "nuevo" ? editar.t : null} period={editar && editar !== "nuevo" ? editar.period : undefined} onClose={() => setEditar(null)} onDone={(m) => { setEditar(null); show(m); refreshAll(); }} />
       <PausaSheet target={pausa} onClose={() => setPausa(null)} onDone={(m) => { setPausa(null); show(m); refreshAll(); }} />
       <Toast msg={toast} />
     </div>

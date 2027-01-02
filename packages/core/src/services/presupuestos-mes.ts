@@ -154,7 +154,7 @@ export async function comoVienes(db: Db, user: UserRow, month: string, n = 6, id
 // ---------- grupos por naturaleza (Necesidades · Gustos · Ahorro) ----------
 export interface GrupoCat { id: string; name: string; emoji: string; limit_cents: number; used_cents: number; pct: number; color: Color; message: string; is_fixed: boolean; origin?: EffectiveBudget['origin']; base_cents?: number | null }
 /** Un pago fijo del mes dentro del presupuesto: no lleva tope, su tope es el pago */
-export interface FijoItem { id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null }
+export interface FijoItem { id: string; commitment_id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null }
 export interface FijoInput extends FijoItem { root_id: string | null; nature: Nature | null }
 export interface Subgrupo { key: 'obligatorios' | 'necesarios' | 'membresias' | 'discrecionales' | 'ahorro'; title: string; items: GrupoCat[]; fijos?: FijoItem[]; plan_cents?: number }
 export interface Grupo {
@@ -202,7 +202,7 @@ export function agruparPresupuesto(items: GroupInput[], incomeCents: number, sav
     { key: 'necesidad', title: 'Necesidades', meta_pct: 50, pct: pctOf(sum(nec, 'used_cents')), amount_cents: sum(nec, 'used_cents'), limit_cents: sum(nec, 'limit_cents'), plan_cents: obl + necVar, plan_pct: planPct(obl + necVar), subgroups: ([
       { key: 'obligatorios', title: 'Obligatorios · fijo', items: nec.filter((i) => i.is_fixed).map(strip), fijos: fNec.map(sinRaiz), plan_cents: obl },
       { key: 'necesarios', title: 'Necesarios · variable', items: nec.filter((i) => !i.is_fixed).map(strip), plan_cents: necVar }
-    ] as Subgrupo[]).filter((s) => s.items.length || s.fijos?.length) },
+    ] as Subgrupo[]).filter((s) => s.items.length || s.fijos) },
     { key: 'gusto', title: 'Gustos', meta_pct: 30, pct: pctOf(sum(gus, 'used_cents')), amount_cents: sum(gus, 'used_cents'), limit_cents: sum(gus, 'limit_cents'), plan_cents: mem + disc, plan_pct: planPct(mem + disc), subgroups: ([
       { key: 'membresias', title: 'Membresías · fijo', items: [], fijos: fGus.map(sinRaiz), plan_cents: mem },
       { key: 'discrecionales', title: 'Discrecionales · variable', items: gus.map(strip), plan_cents: disc }

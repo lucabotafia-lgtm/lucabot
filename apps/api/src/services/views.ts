@@ -127,7 +127,7 @@ export async function budgetsFullView(db: Db, user: UserRow, month: string, now 
     s.commitments.filter((o) => o.amount_cents > 0 && !(o.account?.type === 'credito' && !o.category)).map((o) => {
       const cat = o.category?.id ?? null;
       const root = cat ? (s.idx.get(cat)?.parent_id ?? cat) : null;
-      return { id: `${o.id}-${o.due_date}`, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, paid: o.paid, day: Number((o.due_date ?? o.next_due).slice(8, 10)), with_card: !!o.on_card || o.account?.type === 'credito', account: o.account?.name ?? null, root_id: root, nature: s.idx.nature(cat) };
+      return { id: `${o.id}-${o.due_date}`, commitment_id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, paid: o.paid, day: Number((o.due_date ?? o.next_due).slice(8, 10)), with_card: !!o.on_card || o.account?.type === 'credito', account: o.account?.name ?? null, root_id: root, nature: s.idx.nature(cat) };
     }),
     plan_income
   );

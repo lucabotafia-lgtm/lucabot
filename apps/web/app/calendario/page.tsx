@@ -90,12 +90,12 @@ export default function Calendario() {
                 {grid.map((d, i) => d === null ? <span key={`p${i}`} /> : (
                   <button key={d.date} className={`d ${d.color ?? "gris"} ${d.date === data.today ? "hoy" : ""} ${d.date === sel ? "sel" : ""}`} onClick={() => setSel(d.date)} aria-label={`${d.day}: ${d.color ? `${d.color}, gastaste ${soles(d.spent_cents)}` : "sin datos"}${d.payments.length ? `, ${plural(d.payments.length, "pago")}` : ""}`} aria-pressed={d.date === sel}>
                     {d.day}
-                    {d.color && d.spent_cents > 0 && <small>{soles(d.spent_cents).replace(`${sym()}\u00a0`, "")}</small>}
+                    {d.spent_cents > 0 && <small>{soles(d.spent_cents).replace(`${sym()}\u00a0`, "")}</small>}
                     {d.payments.some((p) => p.kind !== "tarjeta") && <i aria-hidden />}
                   </button>
                 ))}
               </div>
-              <div className="mt-legend"><span>Verde / amarillo / rojo según tu meta diaria · gris: sin datos aún</span><span>• pago ese día</span></div>
+              <div className="mt-legend"><span>{data.month_avg_cents ? `Este mes no tenía topes: el color compara cada día con tu promedio, ${soles(data.month_avg_cents)}, sin contar los días muy altos` : "Verde / amarillo / rojo según tu meta diaria · gris: sin datos aún"}</span><span>• pago ese día</span></div>
               <div className="row" style={{ marginTop: 8 }}><span><Icono n="racha" size={16} style={{ marginRight: 6 }} />Racha actual</span><b>{plural(data.streak_days, "día")} en verde</b></div>
               <div className="row"><span><Icono n="gamificacion" size={16} style={{ marginRight: 6 }} />Mejor racha (12 meses)</span><b>{plural(data.record_days, "día")}</b></div>
               <div className="row"><span><Icono n="grafico" size={16} style={{ marginRight: 6 }} />Días en verde este mes</span><b>{data.green_days}/{data.tracked_days}{data.tracked_days ? ` (${Math.round((data.green_days / data.tracked_days) * 100)} %)` : ""}</b></div>

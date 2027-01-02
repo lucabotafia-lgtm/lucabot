@@ -290,7 +290,7 @@ function PlataCard({ h }: { h: Home }) {
   const cuentas = (accounts.data?.items ?? []).filter((a) => a.type !== "credito" && !a.linked_to && a.currency !== "USD").slice(0, 6);
   return (
     <div className="card">
-      <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
+      <div className="row" style={{ border: 0, padding: "0 0 8px" }}><span className="lbl" style={{ margin: 0 }}>Tu plata hoy · todas las cuentas</span><Link href="/billetera" className="link" style={{ whiteSpace: "nowrap" }}>Mi billetera ›</Link></div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
         <Link href="/billetera" className="tile"><small>Disponible</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
         <Link href="/metas" className="tile"><small>Ahorrado</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>para guardar</small></Link>
@@ -310,11 +310,11 @@ function CompromisosCard({ h }: { h: Home }) {
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
-        <span className="lbl">Pagos fijos pendientes · {h.month.label}</span>
-        <Link href="/compromisos" className="link">ver todos ›</Link>
+        <span className="lbl">Por pagar · {h.month.label}</span>
+        <Link href="/compromisos" className="link" style={{ whiteSpace: "nowrap" }}>Pagos fijos ›</Link>
       </div>
       {h.commitments.length === 0 ? (
-        <Empty icono="compromisos" title="Sin pagos fijos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Pagos fijos y se descuentan de tu Libre.`} action={<Link href="/compromisos" className="btn sm ghost">Agregar compromiso</Link>} />
+        <Empty icono="compromisos" title="Sin pagos fijos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Pagos fijos y se descuentan de tu Libre.`} action={<Link href="/compromisos" className="btn sm ghost">Agregar pago fijo</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
           <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{!k.paid ? <small className="muted"> · {enDias(k.due_date)}</small> : null}{k.paid ? <small className="muted"> · pagado</small> : null}</span>

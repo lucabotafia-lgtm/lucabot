@@ -2,7 +2,7 @@ import { formatMoney } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts, plazosMeta, etaFor,
+  listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts,
   listLoans, findLoan, createLoan, addLoanPayment, settleLoan, listLoanPayments, loanView, loansSummary,
   cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT, cardSettingsFor, setCardSettings, rolloverProjection, minimumPayment,
   calendarView, overduePayments, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, ensureCardPayment, listCommitments,
@@ -107,13 +107,8 @@ export async function register(app: FastifyInstance): Promise<void> {
     });
     r.get('/api/metas/metas/sugerir', async (req) => {
       const u = currentUser(req);
-      const q = parse(z.object({ target_cents: cents.positive(), saved_cents: cents.min(0).optional(), deadline: ymd.optional(), aporte_cents: cents.positive().optional(), ritmo: z.enum(['mensual', 'semanal', 'diario']).optional() }), req.query);
-      const today = todayYmd(new Date(), u.timezone); const saved = q.saved_cents ?? 0;
-      return {
-        ...suggestGoalAmounts(q.target_cents, saved, q.deadline ?? null, today),
-        plazos: plazosMeta(q.target_cents, saved, today),
-        llegada: q.aporte_cents ? etaFor({ rhythm: q.ritmo ?? 'mensual', target_cents: q.target_cents, saved_cents: saved }, q.aporte_cents, today) : null
-      };
+      const q = parse(z.object({ target_cents: cents.positive(), saved_cents: cents.min(0).optional(), deadline: ymd.optional() }), req.query);
+      return suggestGoalAmounts(q.target_cents, q.saved_cents ?? 0, q.deadline ?? null, todayYmd(new Date(), u.timezone));
     });
     r.post('/api/metas/metas', async (req, reply) => {
       const u = currentUser(req);

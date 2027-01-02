@@ -99,13 +99,13 @@ export const apiCuentas = {
     if (IS_DEMO) return d({ items: DEMO_CATALOGO });
     return call("GET", "/api/cuentas/catalogo");
   },
-  crearCuenta(b: { key?: string; name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; opening_balance_cents?: number; linked_to?: string | null; last4?: string | null; currency?: "PEN" | "USD"; is_main?: boolean; is_cts?: boolean }): Promise<Cuenta> {
+  crearCuenta(b: { key?: string; name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; opening_balance_cents?: number; linked_to?: string | null; last4?: string | null; currency?: "PEN" | "USD"; is_main?: boolean; is_cts?: boolean; credit_limit_cents?: number | null; credit_cut_day?: number; credit_pay_day?: number }): Promise<Cuenta> {
     if (IS_DEMO) { const cat = DEMO_CATALOGO.find((c) => c.key === b.key); const a: Cuenta = { id: `demo-${Date.now()}`, name: b.name ?? cat?.name ?? "Cuenta", bank: b.bank ?? cat?.bank ?? "", type: b.type ?? cat?.type ?? "debito", purpose: b.kind ?? cat?.kind ?? "gastar", kind: b.kind ?? cat?.kind ?? "gastar", emoji: "💳", balance_cents: b.opening_balance_cents ?? 0, currency: "PEN", is_active: true, sort_order: demoCuentas.length, opening_balance_cents: b.opening_balance_cents ?? 0, linked_to: b.linked_to ?? null, linked_name: null, linked_count: 0, credit_cut_day: null, credit_pay_day: null, credit_limit_cents: null, last4: b.last4 ?? null, is_main: false, is_cts: b.is_cts ?? false, pocket_of: null }; demoCuentas.push(a); return d(a); }
     return call("POST", "/api/cuentas", b);
   },
   /** name, type, kind, is_active, linked_to (null = desligar) y balance_cents (= saldo de hoy; ajusta la apertura, de la madre si está ligada) */
   crearChanchito(id: string, b: { name: string; amount_cents: number }): Promise<Cuenta> { return call("POST", `/api/cuentas/${id}/chanchito`, b); },
-  editarCuenta(id: string, b: { name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; is_active?: boolean; linked_to?: string | null; balance_cents?: number; last4?: string | null; is_main?: boolean; is_cts?: boolean }): Promise<Cuenta> {
+  editarCuenta(id: string, b: { name?: string; bank?: string | null; type?: Account["type"]; kind?: "gastar" | "guardar"; is_active?: boolean; linked_to?: string | null; balance_cents?: number; last4?: string | null; is_main?: boolean; is_cts?: boolean; credit_limit_cents?: number | null; credit_cut_day?: number; credit_pay_day?: number }): Promise<Cuenta> {
     if (IS_DEMO) { const a = demoCuentas.find((x) => x.id === id)!; const { balance_cents, linked_to, ...rest } = b; Object.assign(a, rest); if (rest.kind) a.purpose = rest.kind; if (linked_to !== undefined) { const m = demoCuentas.find((x) => x.id === linked_to); a.linked_to = linked_to; a.linked_name = m?.name ?? null; if (m) { a.balance_cents = m.balance_cents; m.linked_count += 1; } } if (balance_cents !== undefined) a.balance_cents = balance_cents; return d(a); }
     return call("PATCH", `/api/cuentas/${id}`, b);
   },

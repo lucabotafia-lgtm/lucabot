@@ -1,7 +1,8 @@
 "use client";
 
 import { ReglaBarra, TONO } from "@/components/ReglaBarra";
-import { PagosFijosLinea } from "@/components/PagosFijosDe";
+import { CompromisoEditor, type EditTarget } from "@/app/calendario/CompromisoEditor";
+import { apiMetas } from "@/lib/api.metas";
 import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
@@ -27,6 +28,10 @@ export default function Presupuestos() {
   const [nuevo, setNuevo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, show] = useToast();
+  // misma lista que Pagos fijos: aquí se arma el mes, allá se marca lo pagado
+  const fijos = useQuery(() => apiMetas.compromisos(), []);
+  const [fijo, setFijo] = useState<EditTarget | "nuevo" | null>(null);
+  const abrirFijo = (id: string | null) => setFijo(id ? fijos.data?.items.find((c) => c.id === id) ?? null : "nuevo");
   const mes = capitalizar(mesNombre(d.getMonth()));
   const moyActual = d.getMonth() + 1;
 
@@ -50,7 +55,6 @@ export default function Presupuestos() {
     <div className="fade-up">
       <PageTitle extra={data && data.items.length > 0 ? <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm ghost">Proponer topes</Link>{data.without_budget.length > 0 && <button className="btn sm" onClick={() => setNuevo(true)}>+ Poner tope</button>}</span> : undefined}>Presupuestos · {mes}</PageTitle>
       {error && <ErrorCard msg={error} retry={refetch} />}
-      <PagosFijosLinea />
       {loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={1} /><div className="hm-cards">{Array.from({ length: 6 }).map((_, i) => <SkCard key={i} lines={1} />)}</div></div>}
 
       {sinDatos && (
@@ -76,7 +80,7 @@ export default function Presupuestos() {
           </div>
 
           <div id="hm-grupos" className={pc ? "hm-cols3" : ""} style={{ marginBottom: 12 }}>
-            {data.groups.map((g) => <GrupoBlock key={g.key} g={g} onAbrir={(i) => abrir(i)} />)}
+            {data.groups.map((g) => <GrupoBlock key={g.key} g={g} onAbrir={(i) => abrir(i)} onFijo={abrirFijo} />)}
           </div>
 
           <ComoVienes v={data} />
@@ -85,6 +89,8 @@ export default function Presupuestos() {
         </>
       )}
 
+      {sinDatos && data!.groups.map((g) => g.key === "necesidad" && <GrupoBlock key={g.key} g={g} onAbrir={(i) => abrir(i)} onFijo={abrirFijo} />)}
+      <CompromisoEditor open={fijo !== null} target={fijo === "nuevo" ? null : fijo} onClose={() => setFijo(null)} onDone={(m) => { setFijo(null); apiMetas.invalidate(); void fijos.refetch(); void recargar(m); }} />
       <EditorTope sel={sel} month={month} mes={mes} onClose={() => setSel(null)} onDone={(m) => { setSel(null); void recargar(m); }} />
 
       <Sheet open={nuevo} onClose={() => setNuevo(false)} title="+ Poner tope">
@@ -191,7 +197,7 @@ function ExcepcionesCard({ v, moyActual, onEditar, onRecargar }: { v: BudgetsFul
 }
 
 /** Grupos del Preview: Necesidades (Obligatorios, salen de Pagos fijos · Necesarios, con tope) · Gustos (Membresías · Discrecionales) · Ahorro (mínimo, no tope). */
-function GrupoBlock({ g, onAbrir }: { g: Grupo; onAbrir: (i: GrupoCat) => void }) {
+function GrupoBlock({ g, onAbrir, onFijo }: { g: Grupo; onAbrir: (i: GrupoCat) => void; onFijo: (id: string | null) => void }) {
   const inv = g.key === "ahorro";
   const col = g.key === "necesidad" ? "var(--purple)" : g.key === "gusto" ? "var(--warn)" : "var(--teal)";
   const mal = inv ? g.plan_pct < g.meta_pct : g.plan_pct > g.meta_pct;
@@ -211,10 +217,12 @@ function GrupoBlock({ g, onAbrir }: { g: Grupo; onAbrir: (i: GrupoCat) => void }
       {g.subgroups.map((s) => (
         <div key={s.key}>
           <div className="row" style={{ border: 0, padding: "0 0 0 6px", margin: "10px 0 6px", borderLeft: `3px solid ${TONO[s.key] ?? col}` }}><span className="lbl" style={{ margin: 0 }}>{s.title}</span>{(s.plan_cents ?? 0) > 0 && <small className="tnum muted">{soles(s.plan_cents!)}</small>}</div>
-          {(s.fijos?.length ?? 0) > 0 && (
+          {s.fijos && (s.fijos.length > 0 || s.key === "obligatorios") && (
             <div className="card" style={{ margin: "0 0 8px", padding: "4px 14px 8px" }}>
-              {s.fijos!.map((f) => <div className="row" key={f.id}><span>{f.emoji} {f.name}<br /><small className="muted"><Icono n={f.with_card ? "tarjetas" : "billetera"} size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />{f.paid ? "✓ pagado" : `el ${f.day}`}{f.account ? ` · con ${f.account}` : ""}</small></span><span className={`amt ${f.paid ? "muted" : ""}`}>{soles(f.amount_cents)}</span></div>)}
-              <Link href="/compromisos" className="link" style={{ display: "inline-block", paddingTop: 8 }}>Cambiar en Pagos fijos ›</Link>
+              {s.fijos.length === 0 && <p className="hint" style={{ margin: "8px 0 0" }}>Lo que pagas sí o sí cada mes: alquiler, teléfono, servicios.</p>}
+              {s.fijos.map((f) => <button className="row bl-fila" key={f.id} onClick={() => onFijo(f.commitment_id)} aria-label={`Editar ${f.name}`}><span>{f.emoji} {f.name}<br /><small className="muted"><Icono n={f.with_card ? "tarjetas" : "billetera"} size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />{f.paid ? "✓ pagado" : `el ${f.day}`}{f.account ? ` · con ${f.account}` : ""}</small></span><span className={`amt ${f.paid ? "muted" : ""}`}>{soles(f.amount_cents)} ›</span></button>)}
+              <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => onFijo(null)}>+ Pago fijo</button>
+              {s.key === "obligatorios" && <p className="hint" style={{ marginBottom: 2 }}>El pago de tu tarjeta sale solo en <Link href="/compromisos" className="link">Pagos fijos</Link>. Aquí no suma: esas compras ya cuentan en su categoría.</p>}
             </div>
           )}
           <div className="hm-cards">

@@ -1,5 +1,6 @@
 "use client";
 
+import { PagosFijosDe } from "@/components/PagosFijosDe";
 import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
@@ -91,41 +92,12 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
   );
 }
 
-/** Lo que se va a cobrar solo en esta tarjeta (suscripciones y otros compromisos): se ve, se edita y se pausa aquí, y también en Pagos fijos */
-function CargosCard({ c, onDone }: { c: CardView; onDone: (m: string) => void }) {
-  const todos = useQuery(() => apiMetas.compromisos(), []);
-  const [editar, setEditar] = useState<{ t: EditTarget | null; period?: string } | null>(null);
-  const [pausa, setPausa] = useState<EditTarget | null>(null);
-  const [busy, setBusy] = useState("");
-  const xs = c.charges ?? [];
-  const de = (id: string) => todos.data?.items.find((k) => k.id === id);
-  const pagos = [...new Set(xs.map((x) => x.pay_date))];
-  const listo = (m: string) => { setEditar(null); setPausa(null); void todos.refetch(); onDone(m); };
-  async function cobrado(x: (typeof xs)[number]) {
-    setBusy(x.id);
-    try { await api.payCommitment(x.id, x.due_date); listo(`Anotado: ${x.name} · ${soles(x.amount_cents)} en ${c.account.name}`); }
-    catch (e) { onDone(e instanceof Error ? e.message : "No se pudo registrar"); } finally { setBusy(""); }
-  }
+/** Los pagos fijos de esta tarjeta en una línea (se agregan y editan en Pagos fijos) y el aviso si no alcanza la línea */
+function CargosLinea({ c }: { c: CardView }) {
   return (
-    <div className="card">
-      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Cargos que vienen</span><b className="tnum">{soles(xs.reduce((s, x) => s + x.amount_cents, 0))}</b></div>
-      {xs.map((x) => (
-        <div className="row" key={`${x.id}-${x.due_date}`}>
-          <span>{x.emoji} {x.name}<br /><small className="muted">se cobra el {fechaCorta(x.due_date)}{pagos.length > 1 && x.pay_date ? ` · lo pagas el ${fechaCorta(x.pay_date)}` : ""}</small></span>
-          <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <span className="amt">{soles(x.amount_cents)}</span>
-            <button className="btn sm ghost" title="Ya se cobró" aria-label={`${x.name}: ya se cobró`} disabled={busy === x.id} onClick={() => void cobrado(x)}>✓</button>
-            <button className="btn sm ghost" title="Editar" aria-label={`Editar ${x.name}`} disabled={!de(x.id)} onClick={() => setEditar({ t: de(x.id)!, period: x.due_date })}><Icono n="editar" size={16} /></button>
-            <button className="btn sm ghost" title="Pausar o terminar" aria-label={`Pausar ${x.name}`} disabled={!de(x.id)} onClick={() => setPausa(de(x.id)!)}><Icono n="pausar" size={16} /></button>
-          </span>
-        </div>
-      ))}
-      {xs.length === 0 && <p className="hint" style={{ margin: 0 }}>Aquí van tus membresías y suscripciones con esta tarjeta: el gimnasio, Netflix, Google One.</p>}
-      <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setEditar({ t: null })}>+ Pago fijo con esta tarjeta</button>
+    <div>
+      <PagosFijosDe ids={[c.account.id]} tarjeta />
       {c.line_alert && <p style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, borderLeft: "3px solid var(--bad)", background: "var(--panel-2)", fontSize: 13 }}><Icono n="aviso" size={16} style={{ marginRight: 6 }} />Te quedan {soles(c.line_alert.available_cents)} de línea. El {fechaCorta(c.line_alert.due_date)} entra {c.line_alert.name} por {soles(c.line_alert.amount_cents)} y podría rechazarse.</p>}
-      {xs.length > 0 && <p className="hint">{pagos.length === 1 && pagos[0] ? `Entran en tu pago del ${fechaCorta(pagos[0])}. ` : ""}No se restan de tu Libre: los pagas con la tarjeta. ✓ cuando ya te lo cobraron.</p>}
-      <CompromisoEditor open={editar !== null} target={editar?.t ?? null} period={editar?.period} cuenta={c.account.id} onClose={() => setEditar(null)} onDone={listo} />
-      <PausaSheet target={pausa} onClose={() => setPausa(null)} onDone={listo} />
     </div>
   );
 }
@@ -142,7 +114,7 @@ function Detalle({ c, month, onPagar, onAjustar, onAjustes, onCambio }: { onCamb
     <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
         <div className="card">
-          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl" style={{ margin: 0 }}><Icono n="tarjetas" size={16} style={{ marginRight: 6 }} />{c.account.name}{c.account.last4 ? ` · ${c.account.last4}` : ""}</span>{c.limit_cents ? <span className="chip c-line">línea {soles(c.limit_cents)}</span> : null}</div>
+          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl" style={{ margin: 0 }}><Icono n="tarjetas" size={16} style={{ marginRight: 6 }} />{c.account.name}{c.account.last4 ? ` · ${c.account.last4}` : ""}</span><button className="btn sm ghost" onClick={onAjustes}><Icono n="editar" size={14} style={{ marginRight: 5 }} />Datos</button></div>
           <div className="mt-grid2">
             <div><small className="muted">Corte</small><br /><b>{c.current ? fechaCorta(c.current.cut) : c.cut_day ? `día ${c.cut_day}` : "—"}</b></div>
             <div><small className="muted">Pago</small><br /><b>{c.closed ? fechaCorta(c.closed.pay_date) : c.pay_day ? `día ${c.pay_day}` : "—"}</b></div>
@@ -186,7 +158,7 @@ function Detalle({ c, month, onPagar, onAjustar, onAjustes, onCambio }: { onCamb
           {c.last_reconciliation && <p className="hint">Último sincerado {fechaCorta(c.last_reconciliation.created_at)}: banco {soles(c.last_reconciliation.statement_cents)} · LucaBot {soles(c.last_reconciliation.computed_cents)} · ajuste {c.last_reconciliation.diff_cents >= 0 ? "+" : "−"}{soles(Math.abs(c.last_reconciliation.diff_cents))}.</p>}
         </div>
 
-        <CargosCard c={c} onDone={onCambio} />
+        <CargosLinea c={c} />
         {c.next_cycle && (c.next_cycle.partial || c.next_cycle.overdue) && (
           <div className="card" style={{ borderLeft: "4px solid var(--bad)" }}>
             <div className="lbl" style={{ marginBottom: 4 }}>Lo que pasa al siguiente ciclo</div>
@@ -349,35 +321,45 @@ function PagarSheet({ c, from, onClose, onDone }: { c: CardView | null; from: Ca
 }
 
 function AjustesSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () => void; onDone: (m: string) => void }) {
-  const [tea, setTea] = useState("");
-  const [min, setMin] = useState("");
+  const [f, setF] = useState({ linea: "", corte: "", pago: "", tea: "", min: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (c) { setTea(String(c.rates.tea_pct)); setMin(String(c.rates.min_pct)); setErr(null); } }, [c]);
+  useEffect(() => { if (c) { setF({ linea: c.limit_cents ? String(c.limit_cents / 100) : "", corte: c.cut_day ? String(c.cut_day) : "", pago: c.pay_day ? String(c.pay_day) : "", tea: String(c.rates.tea_pct), min: String(c.rates.min_pct) }); setErr(null); } }, [c]);
   if (!c) return null;
+  const dia = (k: "corte" | "pago") => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value.replace(/\D/g, "").slice(0, 2) });
   async function save() {
-    const t = Number(tea), m = Number(min);
+    const t = Number(f.tea), m = Number(f.min), co = Number(f.corte), pa = Number(f.pago), li = f.linea.trim() ? aCentavos(f.linea) : null;
+    if (!(co >= 1 && co <= 31) || !(pa >= 1 && pa <= 31)) { setErr("Los días de corte y de pago van del 1 al 31."); return; }
+    if (f.linea.trim() && (li === null || li <= 0)) { setErr("Revisa el monto de tu línea."); return; }
     if (!(t >= 0 && t <= 300) || !(m >= 0 && m <= 100)) { setErr("TEA entre 0 y 300 %, mínimo entre 0 y 100 %."); return; }
     setBusy(true); setErr(null);
-    try { await apiMetas.cardSettings(c!.account.id, { tea_pct: t, min_pct: m }); onDone(`${c!.account.name}: TEA ${t} % y mínimo ${m} % guardados.`); }
-    catch (e) { setErr(e instanceof Error ? e.message : "No se pudo"); }
+    try {
+      await apiCuentas.editarCuenta(c!.account.id, { credit_limit_cents: li, credit_cut_day: co, credit_pay_day: pa });
+      await apiMetas.cardSettings(c!.account.id, { tea_pct: t, min_pct: m });
+      onDone(`${c!.account.name}: datos guardados.`);
+    } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo"); }
     finally { setBusy(false); }
   }
   return (
-    <Sheet open={!!c} onClose={onClose} title={`Tasas de ${c.account.name}`}>
-      <p className="mt-sub">Están en tu contrato o en el estado de cuenta. Con ellas LucaBot estima el interés de lo que no pagues y el pago mínimo.</p>
-      <div className="mt-grid2">
-        <div><label className="lbl">TEA (%)</label><input className="field" inputMode="decimal" value={tea} onChange={(e) => setTea(e.target.value)} placeholder="45" /></div>
-        <div><label className="lbl">Pago mínimo (% del revolvente)</label><input className="field" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="5" /></div>
+    <Sheet open={!!c} onClose={onClose} title={`Datos de ${c.account.name}`}>
+      <p className="mt-sub">Están en tu estado de cuenta o en la app de tu banco.</p>
+      <label className="lbl">Línea de crédito ({sym()})</label>
+      <input className="field" inputMode="decimal" value={f.linea} onChange={(e) => setF({ ...f, linea: e.target.value })} placeholder="5000" />
+      <div className="mt-grid2" style={{ marginTop: 10 }}>
+        <div><label className="lbl">Día de corte</label><input className="field" inputMode="numeric" value={f.corte} onChange={dia("corte")} placeholder="20" /></div>
+        <div><label className="lbl">Día de pago</label><input className="field" inputMode="numeric" value={f.pago} onChange={dia("pago")} placeholder="15" /></div>
       </div>
-      <p className="hint">TEA {tea || 0} % ≈ {Math.round((Math.pow(1 + (Number(tea) || 0) / 100, 1 / 12) - 1) * 10000) / 100} % al mes. El mínimo suma las cuotas del mes completas más ese % del resto (piso {sym()} 50).</p>
+      <div className="mt-grid2" style={{ marginTop: 10 }}>
+        <div><label className="lbl">TEA (%)</label><input className="field" inputMode="decimal" value={f.tea} onChange={(e) => setF({ ...f, tea: e.target.value })} placeholder="45" /></div>
+        <div><label className="lbl">Mínimo (% del revolvente)</label><input className="field" inputMode="decimal" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} placeholder="5" /></div>
+      </div>
+      <p className="hint">Si cambias el corte o el pago, se recalcula cuánto te toca este mes. Con la TEA estimo el interés de lo que no pagues: {f.tea || 0} % al año es {Math.round((Math.pow(1 + (Number(f.tea) || 0) / 100, 1 / 12) - 1) * 10000) / 100} % al mes.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
     </Sheet>
   );
 }
 
-/** Un solo camino para cuadrar la tarjeta: lo que debes hoy. La diferencia queda como ajuste, no como gasto. */
 function AjustarDeudaSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () => void; onDone: (m: string) => void }) {
   const [monto, setMonto] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (c) { setMonto(""); setErr(null); } }, [c]);

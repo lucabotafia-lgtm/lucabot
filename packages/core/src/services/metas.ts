@@ -68,18 +68,6 @@ export function suggestGoalAmounts(targetCents: number, savedCents: number, dead
   };
 }
 
-/** Plazos para comparar al crear una meta: cuánto toca apartar si se quiere llegar en 6 meses, 1, 2 o 3 años. */
-export const PLAZOS_META = [6, 12, 24, 36] as const;
-export interface GoalPlazo { months: number; deadline: Ymd; mensual: number; semanal: number; diario: number }
-export function plazosMeta(targetCents: number, savedCents: number, today: Ymd): GoalPlazo[] {
-  return PLAZOS_META.map((months) => {
-    const m = addMonths(monthOf(today), months);
-    const deadline = `${m}-${String(Math.min(Number(today.slice(8, 10)), daysInMonth(m))).padStart(2, '0')}`;
-    const { mensual, semanal, diario } = suggestGoalAmounts(targetCents, savedCents, deadline, today);
-    return { months, deadline, mensual, semanal, diario };
-  });
-}
-
 export interface GoalCommitmentItem {
   goal: GoalExt;
   due: Ymd;
@@ -210,7 +198,7 @@ export interface GoalRhythmView {
 }
 
 /** Cuándo se llega a la meta aportando `periodCents` cada periodo */
-export function etaFor(g: Pick<GoalExt, 'rhythm' | 'target_cents' | 'saved_cents'>, periodCents: number, today: Ymd): Ymd | null {
+function etaFor(g: Pick<GoalExt, 'rhythm' | 'target_cents' | 'saved_cents'>, periodCents: number, today: Ymd): Ymd | null {
   const left = Math.max(0, g.target_cents - g.saved_cents);
   if (left <= 0 || periodCents <= 0) return null;
   const periods = Math.ceil(left / periodCents);
@@ -263,6 +251,7 @@ export interface CalendarView {
   record_days: number;          // mejor racha en verde de los últimos 12 meses
   green_days: number;           // del mes consultado
   tracked_days: number;         // del mes consultado
+  month_avg_cents?: number | null; // mes sin topes: promedio diario contra el que se colorea
   year_green_days: number;      // de los últimos 12 meses
   year_tracked_days: number;
   record_registro_days: number; // mejor racha de días con registro
@@ -343,6 +332,16 @@ export async function overduePayments(db: Db, user: UserRow, today: Ymd, account
   return back.filter((p) => p.overdue && !p.on_card && p.kind !== 'tarjeta' && !(p.created_on && p.due < p.created_on && monthOf(p.due) < monthOf(today)));
 }
 
+/** Promedio diario sin los días sueltos muy altos (más de 3 veces el promedio): una compra grande no pinta todo el mes de verde */
+export function diaNormal(dias: number[]): number {
+  const media = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const corte = media(dias) * 3;
+  return Math.round(media(dias.filter((v) => v <= corte)));
+}
+
+/** Color de un día frente al promedio del mes: hasta el promedio, verde; hasta 50 % más, amarillo; de ahí, rojo */
+export const comparado = (gasto: number, promedio: number): Color => (gasto <= promedio ? 'verde' : gasto <= promedio * 1.5 ? 'amarillo' : 'rojo');
+
 export async function calendarView(db: Db, user: UserRow, month: string, summaryFn: (m: string) => Promise<MonthSummary>, now = new Date()): Promise<CalendarView> {
   const tz = user.timezone;
   const today = todayYmd(now, tz);
@@ -351,9 +350,12 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   const s = await summaryFn(info.month);
   const payments = await paymentsBetween(db, user, info.first, info.last, today, accounts);
   const days: CalendarDay[] = [];
+  // un mes sin topes no tiene meta: cada día se compara con el promedio de ese mes, solo para verlo (no cuenta para rachas ni días en verde)
+  const conGasto = s.variable_by_day.slice(0, Math.max(1, info.day)).filter((v) => v > 0);
+  const promedio = s.budget_variable_cents <= 0 && conGasto.length >= 5 ? diaNormal(s.variable_by_day.slice(0, Math.max(1, info.day))) : 0;
   for (let d = 1; d <= info.days_in_month; d++) {
     const date = `${info.month}-${String(d).padStart(2, '0')}`;
-    days.push({ date, day: d, color: d <= info.day && s.expense_cents > 0 ? s.day_colors[d - 1] ?? null : null, spent_cents: s.expense_by_day[d - 1] ?? 0, variable_cents: s.variable_by_day[d - 1] ?? 0, payments: payments.filter((p) => p.due === date) });
+    days.push({ date, day: d, color: d <= info.day && s.expense_cents > 0 ? s.day_colors[d - 1] ?? (promedio > 0 ? comparado(s.variable_by_day[d - 1] ?? 0, promedio) : null) : null, spent_cents: s.expense_by_day[d - 1] ?? 0, variable_cents: s.variable_by_day[d - 1] ?? 0, payments: payments.filter((p) => p.due === date) });
   }
   const overdue = await overduePayments(db, user, today, accounts);
   const upcoming = (await paymentsBetween(db, user, today, addDays(today, 14), today, accounts)).filter((p) => !p.paid || p.kind === 'tarjeta');
@@ -385,10 +387,10 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   for (const r of regSeq) { runReg = r ? runReg + 1 : 0; recordReg = Math.max(recordReg, runReg); }
   let streakReg = 0;
   for (let i = regSeq.length - 1; i >= 0 && regSeq[i]; i--) streakReg++;
-  const tracked = days.filter((d) => d.color).length;
+  const tracked = promedio > 0 ? 0 : days.filter((d) => d.color).length;
   return {
     month: info.month, today, days, overdue, upcoming, heat, heat_from: heatFrom,
-    streak_days: streak(seq), record_days: record, green_days: days.filter((d) => d.color === 'verde').length, tracked_days: tracked,
+    streak_days: streak(seq), record_days: record, green_days: promedio > 0 ? 0 : days.filter((d) => d.color === 'verde').length, month_avg_cents: promedio || null, tracked_days: tracked,
     year_green_days: seq.filter((c) => c === 'verde').length, year_tracked_days: seq.length, record_registro_days: recordReg, streak_registro_days: streakReg,
     daily_goal_cents: s.today.goal_cents
   };
