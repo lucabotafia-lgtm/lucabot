@@ -1,3 +1,4 @@
+import { ensureCardPayment } from './commitments.js';
 import type { Db } from './pool.js';
 import { one, many } from './pool.js';
 import type { Account, AccountKind, AccountType } from '../types.js';
@@ -77,6 +78,7 @@ export async function createAccount(db: Db, userId: string, a: NewAccount): Prom
     [userId, a.name, a.bank ?? null, a.kind, a.type, a.currency ?? 'PEN', a.opening_balance_cents ?? 0, a.credit_cut_day ?? null, a.credit_pay_day ?? null, a.credit_limit_cents ?? null, a.last4 ?? null, a.sort_order ?? 0, a.linked_to ?? null, a.is_cts ?? false, a.pocket_of ?? null]
   );
   if (a.is_main) await setMainAccount(db, userId, r!.id, true);
+  if (a.type === 'credito') await ensureCardPayment(db, userId, r!.id);
   return (await findAccount(db, userId, r!.id))!;
 }
 
@@ -96,6 +98,11 @@ export async function updateAccount(db: Db, userId: string, id: string, p: Accou
   if (!fields.length) return findAccount(db, userId, id);
   vals.push(userId, id);
   await db.query(`update accounts set ${fields.join(', ')} where user_id = $${vals.length - 1} and id = $${vals.length}`, vals);
+  if (p.credit_pay_day) {
+    // si cambia el día de pago de la tarjeta, su compromiso se mueve con ella
+    await db.query(`update commitments set due_day = $3 where user_id = $1 and account_id = $2 and amount_cents = 0 and frequency = 'mensual'`, [userId, id, p.credit_pay_day]);
+    await ensureCardPayment(db, userId, id);
+  }
   return findAccount(db, userId, id);
 }
 

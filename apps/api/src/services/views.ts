@@ -2,7 +2,7 @@
 import {
   monthSummary, weekColors, orderCommitments, budgetItems, greeting, monthLabel, toUser, type UserRow, type Db, type MonthSummary,
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
-  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveCommitmentAmount, addDays, cardDueByAccount,
+  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveOccurrences, addDays, cardDues,
   type Account, type Goal,
   savingDelta,
   // frente home
@@ -52,6 +52,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
       days_left: s.info.days_left,
       libre_cents: s.libre_cents,
       libre_per_day_cents: s.libre_per_day_cents,
+      libre_parts: { disponible_cents: s.money.disponible_cents, expected_income_cents: s.expected_income_cents, expected_income_day: s.expected_income_day, expected_income_late: s.expected_income_late, commitments_cents: s.commitments_pending_cents, goals_cents: s.goals_pending_cents, card_commitments_cents: s.card_commitments_cents },
       libre_month_start_cents: s.libre_month_start_cents,
       libre_used_pct: s.libre_used_pct,
       libre_used_color: color(s.libre_used_pct, user.income_variable),
@@ -79,7 +80,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
     },
     pending: { ...s.pending, ...(s.card_payment ? { card_payment: s.card_payment } : {}), suggestions_new },
     money: { ...s.money, ...(usd_cents > 0 ? { usd_cents } : {}) },
-    commitments: top3.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid })),
+    commitments: top3.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid, ...(o.on_card ? { on_card: true } : {}) })),
     commitments_total: s.commitments.length,
     report_ready,
     month_close
@@ -392,8 +393,7 @@ export async function upcomingCommitments(db: Db, user: UserRow, days = 30, now 
   const first = monthInfo(now, user.timezone).first;
   const accounts = await listAccounts(db, user.id);
   const occ = await commitmentOccurrences(db, user.id, first, addDays(today, days));
-  const dueByCard = await cardDueByAccount(db, user, now, accounts).catch(() => undefined); // "pago de tarjeta" vale lo que vence del corte cerrado
-  return occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts, dueByCard) }));
+  return resolveOccurrences(occ, accounts, await cardDues(db, user, now, accounts)); // "pago de tarjeta" vale lo que vence del corte cerrado, en el mes que toca
 }
 
 export { color, dayLabel, type MonthSummary };

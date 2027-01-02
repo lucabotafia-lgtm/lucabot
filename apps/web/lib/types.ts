@@ -30,6 +30,7 @@ export type Home = {
     libre_cents: number;
     libre_per_day_cents: number;
     libre_month_start_cents: number;
+    libre_parts?: { disponible_cents: number; expected_income_cents: number; expected_income_day: number | null; expected_income_late: boolean; commitments_cents: number; goals_cents: number; card_commitments_cents: number };
     libre_used_pct: number;
     libre_used_color?: Color;         // semáforo del anillo según income_variable (lo calcula el API)
     income_total_cents?: number;      // todo lo que entró; income_cents es el ingreso real
@@ -74,6 +75,8 @@ export type Commitment = {
   amount_cents: number;
   due_date: string;
   paid: boolean;
+  /** se cobra en una tarjeta: se paga con ella y no se resta otra vez del Libre */
+  on_card?: boolean;
   /** Solo en GET /api/commitments (CAMBIO del backend): la web lo arma desde `next_due`; cuenta y categoría del compromiso. */
   account?: { id: string; name: string; bank: string | null; type: string } | null;
   category?: CategoryRef | null;

@@ -33,7 +33,7 @@ export function useBadges(): Badges | null {
   return b;
 }
 
-const POR_RUTA: Record<string, keyof Badges> = { "/transacciones": "trans", "/mas": "mas", "/asesor": "asesor" };
+const POR_RUTA: Record<string, keyof Badges> = { "/transacciones": "trans", "/mas": "mas", "/notificaciones": "mas", "/asesor": "asesor" };
 
 export function NavBadge({ href, className = "" }: { href: string; className?: string }) {
   const b = useBadges();

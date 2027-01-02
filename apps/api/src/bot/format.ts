@@ -23,7 +23,8 @@ export function saldoText(s: MonthSummary): string {
     `Total: ${S(s.money.total_cents)}`,
     ``,
     `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}* hasta el ${s.info.days_in_month}`,
-    `Por día: ${S(s.libre_per_day_cents)} (${s.info.days_left} días, hoy incluido)`
+    `Por día: ${S(s.libre_per_day_cents)} (${s.info.days_left} días, hoy incluido)`,
+    ...(s.expected_income_cents > 0 ? [`Ya cuenta tu sueldo de ${S(s.expected_income_cents)}, que ${s.expected_income_late ? 'se atrasó' : 'aún no entra'}.`] : [])
   ];
   // cuentas ligadas (módulo cuentas): Yape muestra el saldo de su madre, se aclara para no leerlo dos veces
   const cuentas = s.accounts.filter((a) => a.is_active).map((a) => `· ${a.name}: ${a.currency === 'USD' ? formatMoney(a.balance_cents, { currency: 'USD' }) : S(a.balance_cents)}${a.linked_to ? ` (mismo saldo que ${s.accounts.find((m) => m.id === a.linked_to)?.name ?? 'su cuenta madre'})` : ''}`);
@@ -31,12 +32,16 @@ export function saldoText(s: MonthSummary): string {
   return lines.join('\n');
 }
 
+/** El sueldo fijo que aún no entra ya está contado en el Libre: se dice siempre para que no confunda */
+export const sueldoLinea = (s: MonthSummary): string[] => s.expected_income_cents > 0 ? [`+ Sueldo que ${s.expected_income_late ? 'se atrasó' : 'aún no entra'} ${S(s.expected_income_cents)}`] : [];
+
 export function libreText(s: MonthSummary): string {
   return [
     `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}*`,
     `Por día: ${S(s.libre_per_day_cents)} · faltan ${s.info.days_left} días`,
     ``,
     `Disponible ${S(s.money.disponible_cents)}`,
+    ...sueldoLinea(s),
     `− Compromisos pendientes ${S(s.commitments_pending_cents)}`,
     `− Aportes a metas ${S(s.goals_pending_cents)}`
   ].join('\n');

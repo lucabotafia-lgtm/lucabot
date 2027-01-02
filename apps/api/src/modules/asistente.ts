@@ -262,7 +262,7 @@ export class Asistente {
       }
       case 'libre': {
         const s = await monthSummary(db, ctx.user, ctx.now);
-        return { tipo: 'tarjeta', texto: `Te quedan ${S(s.libre_cents)} libres para gastar, ${S(s.libre_per_day_cents)} por día.`, titulo: `Libre para gastar · ${s.info.days_left} días`, lineas: [{ a: 'Disponible', b: S(s.money.disponible_cents) }, { a: '− Compromisos pendientes', b: S(s.commitments_pending_cents) }, { a: '− Aportes a metas', b: S(s.goals_pending_cents) }, { a: 'Libre', b: S(s.libre_cents) }, { a: 'Por día', b: S(s.libre_per_day_cents) }], acciones: [{ tipo: 'navegar', label: 'Ver Flujo › Mes', href: '/flujo?p=mes' }] };
+        return { tipo: 'tarjeta', texto: `Te quedan ${S(s.libre_cents)} libres para gastar, ${S(s.libre_per_day_cents)} por día.`, titulo: `Libre para gastar · ${s.info.days_left} días`, lineas: [{ a: 'Disponible', b: S(s.money.disponible_cents) }, ...(s.expected_income_cents > 0 ? [{ a: s.expected_income_late ? '+ Sueldo que se atrasó' : '+ Sueldo que aún no entra', b: S(s.expected_income_cents) }] : []), { a: '− Compromisos pendientes', b: S(s.commitments_pending_cents) }, { a: '− Aportes a metas', b: S(s.goals_pending_cents) }, { a: 'Libre', b: S(s.libre_cents) }, { a: 'Por día', b: S(s.libre_per_day_cents) }], acciones: [{ tipo: 'navegar', label: 'Ver Flujo › Mes', href: '/flujo?p=mes' }] };
       }
       case 'dia': {
         const s = await monthSummary(db, ctx.user, ctx.now);

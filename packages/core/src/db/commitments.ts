@@ -34,6 +34,17 @@ export async function createCommitment(db: Db, userId: string, c: NewCommitment)
   return (await findCommitment(db, userId, r!.id))!;
 }
 
+/** Toda tarjeta con día de pago tiene su compromiso "Pago <tarjeta>" (monto 0: vale lo que vence del corte cerrado). Si el usuario lo borró o lo pausó, no se vuelve a crear. */
+export async function ensureCardPayment(db: Db, userId: string, accountId: string): Promise<void> {
+  await db.query(
+    `insert into commitments (user_id, name, emoji, amount_cents, currency, account_id, frequency, due_day)
+     select a.user_id, left('Pago ' || a.name, 60), '💳', 0, 'PEN', a.id, 'mensual', a.credit_pay_day from accounts a
+     where a.user_id = $1 and a.id = $2 and a.type = 'credito' and a.is_active and a.credit_pay_day is not null
+       and not exists (select 1 from commitments c where c.account_id = a.id and c.amount_cents = 0)`,
+    [userId, accountId]
+  );
+}
+
 export type CommitmentPatch = Partial<NewCommitment> & { is_active?: boolean };
 
 export async function updateCommitment(db: Db, userId: string, id: string, p: CommitmentPatch): Promise<Commitment | null> {

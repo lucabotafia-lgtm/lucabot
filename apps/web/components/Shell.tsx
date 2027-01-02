@@ -19,6 +19,7 @@ const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)
   { href: "/billetera", icon: "👛", label: "Mi billetera" },
   { href: "/flujo", icon: "📈", label: "Flujo de caja" },
   { href: "/transacciones", icon: "💰", label: "Transacciones" },
+  { href: "/compromisos", icon: "🧾", label: "Compromisos" },
   { href: "/reportes", icon: "📋", label: "Reportes", key: "reportes" },
   { href: "/calendario", icon: "📅", label: "Calendario", key: "calendario" },
   { href: "/compartidos", icon: "👥", label: "Compartidos", key: "compartidos" },
@@ -35,7 +36,6 @@ const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)
   null,
   { href: "/notificaciones", icon: "🔔", label: "Notificaciones", key: "notificaciones" },
   { href: "/configuracion", icon: "⚙️", label: "Configuración", key: "configuracion" },
-  { href: "/mas", icon: "👤", label: "Más" },
 ];
 /** Barra inferior del celular, igual al Preview: Home · Billetera · Flujo · Trans. · Más (Calendario va primero dentro de Más) */
 const MOBILE: { href: string; icon: string; short: string; key?: string }[] = [
@@ -85,6 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div style={{ padding: "4px 10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span className="brandmark" style={{ fontSize: 18 }}>● LucaBot</span>
         </div>
+        <div className="side-list">
         {side.map((n, i) => n === null
           ? (side[i - 1] !== null && side[i + 1] !== null ? <hr key={`sep${i}`} className="side-sep" /> : null)
           : (
@@ -93,7 +94,8 @@ export function Shell({ children }: { children: ReactNode }) {
               <span>{n.label}</span><NavBadge href={n.href} />
             </Link>
           ))}
-        <div style={{ marginTop: "auto", padding: "8px 10px" }}>
+        </div>
+        <div style={{ marginTop: "auto", padding: "8px 10px 0" }}>
           {IS_DEMO && <p className="hint" style={{ margin: "0 0 10px" }}>Modo demo: datos de ejemplo del 15 de abril.</p>}
           <button className="btn sm block" onClick={() => setNuevo(true)}>+ Nuevo gasto</button>
         </div>

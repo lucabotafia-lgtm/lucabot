@@ -7,7 +7,7 @@ import { createUser, deleteUserByPhone } from './db/users.js';
 import { createAccount } from './db/accounts.js';
 import { createTx } from './db/transactions.js';
 import { upsertBudget } from './db/budgets.js';
-import { createCommitment, payCommitment, monthlyDue } from './db/commitments.js';
+import { createCommitment, listCommitments, updateCommitment, payCommitment, monthlyDue } from './db/commitments.js';
 import { createGoal } from './db/misc.js';
 import { addDays, addMonths, atTime, daysInMonth, monthInfo, todayYmd, weekdayOf, DEFAULT_TZ, type Ymd } from './dates.js';
 
@@ -102,7 +102,9 @@ export async function seedUser(db: Db, su: SeedUser, variant: number, now: Date)
   const netflix = await createCommitment(db, uid, { name: 'Netflix', emoji: '📺', amount_cents: 3000, category_id: CAT.suscripciones, account_id: credito.id, frequency: 'mensual', due_day: 17 });
   const spotify = await createCommitment(db, uid, { name: 'Spotify', emoji: '🎵', amount_cents: 2000, category_id: CAT.suscripciones, account_id: credito.id, frequency: 'mensual', due_day: 3 });
   const rayban = await createCommitment(db, uid, { name: 'Cuota Rayban', emoji: '🕶️', amount_cents: 11300, category_id: CAT.cuotas, account_id: credito.id, frequency: 'mensual', due_day: 25, remaining: 4 });
-  const pagoTarjeta = await createCommitment(db, uid, { name: 'Pago tarjeta BBVA', emoji: '💳', amount_cents: 0, account_id: credito.id, frequency: 'mensual', due_day: 5 });
+  // el pago de la tarjeta se crea solo al crear la tarjeta
+  const auto = (await listCommitments(db, uid)).find((c) => c.account_id === credito.id && c.amount_cents === 0)!;
+  const pagoTarjeta = (await updateCommitment(db, uid, auto.id, { name: 'Pago tarjeta BBVA' }))!;
 
   // meta
   await createGoal(db, uid, { name: 'Viaje a Cusco', emoji: '✈️', target_cents: 200000, saved_cents: 60000, monthly_cents: 20000, priority: 1, account_id: ahorro.id });

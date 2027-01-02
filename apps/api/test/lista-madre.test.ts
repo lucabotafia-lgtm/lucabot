@@ -23,7 +23,7 @@ describe('ajustes que llevan número no crean gastos', () => {
     expect(await s('en efectivo tengo 80')).toContain('S/. 80.00'); await s('2');
     await s('cambia el corte de la black al 25'); await s('la black se paga el 8'); const b = await cuenta('BBVA Black'); expect([b.credit_cut_day, b.credit_pay_day]).toEqual([25, 8]);
     expect(await s('recuérdame pagar la luz el 5')).toContain('compromiso luz 80 el 5');
-    expect(await s('recuérdame pagar 80 de agua el 7')).toContain('Agua'); expect((await listCommitments(db, uid)).map((c) => [c.name, c.amount_cents, c.due_day])).toEqual([['Agua', 8000, 7]]);
+    expect(await s('recuérdame pagar 80 de agua el 7')).toContain('Agua'); expect((await listCommitments(db, uid)).map((c) => [c.name, c.amount_cents, c.due_day])).toEqual([['Pago BBVA Black', 0, 8], ['Agua', 8000, 7]]);
     expect(await s('simular adelanto cusco 500')).toContain('no lo entendí'); expect(await txs()).toHaveLength(0);
   });
   it('meta con mes sin "para" y aporte a algo que no existe', async () => {

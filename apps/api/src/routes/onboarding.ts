@@ -103,7 +103,7 @@ export async function onboardingRoutes(app: FastifyInstance) {
     const goal = d.goal ? await crearMetaPrincipal(app.db, fresh, d.goal) : null;
     const s = await monthSummary(app.db, fresh, new Date());
     const summary = {
-      disponible_cents: s.money.disponible_cents, ahorrado_cents: s.money.ahorrado_cents, commitments_pending_cents: s.commitments_pending_cents, libre_cents: s.libre_cents, libre_per_day_cents: s.libre_per_day_cents, days_left: s.info.days_left,
+      disponible_cents: s.money.disponible_cents, ahorrado_cents: s.money.ahorrado_cents, commitments_pending_cents: s.commitments_pending_cents, expected_income_cents: s.expected_income_cents, libre_cents: s.libre_cents, libre_per_day_cents: s.libre_per_day_cents, days_left: s.info.days_left,
       budget_total_cents: budget?.total_cents ?? 0,
       goal: goal ? { id: goal.id, name: goal.name, emoji: goal.emoji, target_cents: goal.target_cents, monthly_cents: goal.monthly_cents, deadline: goal.deadline } : null
     };

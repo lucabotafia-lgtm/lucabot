@@ -27,7 +27,7 @@ export async function contextoAsesor(db: Db, user: UserRow, now = new Date()): P
   lines.push(`Usuario: ${user.name}. Mes: ${s.info.month} (día ${s.info.day} de ${s.info.days_in_month}, faltan ${s.info.days_left}).`);
   lines.push(`Ingreso real del mes: ${S(s.income_cents)} (declarado ${S(user.monthly_income_cents ?? 0)}). Gastado: ${S(s.expense_cents)} (variable ${S(s.variable_cents)}).`);
   lines.push(`Disponible en cuentas para gastar: ${S(s.money.disponible_cents)}. Ahorrado (cuentas para guardar): ${S(s.money.ahorrado_cents)}.`);
-  lines.push(`Libre para gastar hoy: ${S(s.libre_cents)} (${S(s.libre_per_day_cents)} por día). Forecast de cierre del mes: ${S(sim.forecast_close_cents)}. Libre estimado del mes siguiente: ${S(sim.libre_next_cents)}.`);
+  lines.push(`Libre para gastar hoy: ${S(s.libre_cents)} (${S(s.libre_per_day_cents)} por día${s.expected_income_cents > 0 ? `; ya incluye el sueldo de ${S(s.expected_income_cents)} que todavía no entra` : ''}). Forecast de cierre del mes: ${S(sim.forecast_close_cents)}. Libre estimado del mes siguiente: ${S(sim.libre_next_cents)}.`);
   lines.push(`Fondo de emergencia: ${(s.money.ahorrado_cents / Math.max(1, sim.avg_monthly_expense_cents)).toFixed(1)} meses (gasto mensual promedio ${S(sim.avg_monthly_expense_cents)}).`);
   lines.push(`Compromisos pendientes del mes: ${S(s.commitments_pending_cents)}${s.commitments.filter((c) => !c.paid).slice(0, 6).map((c) => ` · ${c.name} ${S(c.amount_cents)} (${c.next_due})`).join('')}.`);
   if (b.items.length) lines.push(`Presupuestos: ${b.items.slice(0, 8).map((i) => `${i.category.name} ${S(i.used_cents)}/${S(i.limit_cents)} (${i.pct} %, ${i.color})`).join(' · ')}.`);
@@ -122,7 +122,7 @@ export async function generarSugerencias(db: Db, user: UserRow, now = new Date()
       rule_key: 'sueldo_llego',
       title: `💼 Llegó tu ingreso · ${S(s.income_cents)}`,
       body: `Así queda ${monthLabel(s.info.month)}: compromisos ${S(s.commitments_pending_cents + s.commitments.filter((c) => c.paid).reduce((a, c) => a + c.amount_cents, 0))} · aportes a metas ${S(s.goals_pending_cents)} · libre ${S(s.libre_cents)}. ¿Algo grande este mes? Simúlalo antes.`,
-      how_calculated: `Ingreso real del mes = ${S(s.income_cents)}. Libre = disponible en cuentas para gastar − compromisos pendientes − aportes pendientes a metas = ${S(s.libre_cents)}. Se muestra los primeros 10 días del mes con ingreso registrado.`,
+      how_calculated: `Ingreso real del mes = ${S(s.income_cents)}. Libre = disponible en cuentas para gastar + sueldo fijo que aún no entra − compromisos pendientes − aportes pendientes a metas = ${S(s.libre_cents)}. Se muestra los primeros 10 días del mes con ingreso registrado.`,
       data: { income_cents: s.income_cents, libre_cents: s.libre_cents }
     });
   }

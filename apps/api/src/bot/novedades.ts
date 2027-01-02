@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.21.0 · 2 ene 2027* · Tu Libre mira todo el mes',
+  '· Si tu ingreso es fijo, tu *Libre* ya cuenta el sueldo que aún no entra, igual que ya restaba los pagos que vienen. Te lo digo siempre para que no confunda.',
+  '· El *pago de cada tarjeta* entra solo en Compromisos, con lo que toca pagar este mes y no con toda tu deuda.',
+  '· Lo que se cobra en tu tarjeta (suscripciones, por ejemplo) ya no se resta dos veces: lo pagas junto con ella.',
+  '· En la web: *Compromisos* tiene su propio lugar en el menú, y en Configuración › Perfil cambias tu ingreso y tu día de pago.',
+  '',
   '*v0.20.2 · 1 ene 2027* · Corregir tu historial no mueve tu saldo',
   '· Si borras o corriges un movimiento importado, tu saldo de hoy se queda igual: solo cambian tus reportes.',
   '',

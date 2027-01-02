@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { cut } from '../wa/transports.js';
 import {
   type Db, type UserRow, type TxRow, type Tx, type Color, type MonthSummary, type NotificationPrefs, type NotificationRow, type NotificationPayload, type ChallengeRow,
-  listUsers, findUserById, monthSummary, commitmentOccurrences, resolveCommitmentAmount, aggregateByDay, classifyAgg,
+  cardDueByAccount, listUsers, findUserById, monthSummary, commitmentOccurrences, resolveCommitmentAmount, aggregateByDay, classifyAgg,
   enqueueNotification, notificationExists, allPrefs, getPrefs, claimDue, pendingForUser, setNotificationStatus, expireStale, withinWindow,
   addPoints, PL_BY_KIND, pointsFor, getUserSettings, updateUserSettings, upsertMedal, medalFor, MEDALS, listChallenges, setChallengeStatus, spentByDayInCategory, registeredDays,
   todayYmd, atTime, dayStart, dayEnd, addDays, addMonths, weekdayOf, weekMonday, dayLabel, dayLongLabel, monthLabel, monthInfo, dayOfMonth, monthOf, formatMoney, color, colorEmoji, withTransaction,
@@ -246,14 +246,15 @@ async function pagosProximos(g: Gen): Promise<boolean> {
   const key = `pago_proximo:${g.user.id}:${tomorrow}`;
   if (await notificationExists(g.db, key)) return false;
   const s = await monthSummary(g.db, g.user, g.now);
-  const occ = (await commitmentOccurrences(g.db, g.user.id, tomorrow, tomorrow)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts) }));
+  const due = await cardDueByAccount(g.db, g.user, g.now, s.accounts); // la tarjeta avisa lo que toca pagar, no toda la deuda
+  const occ = (await commitmentOccurrences(g.db, g.user.id, tomorrow, tomorrow)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0);
   if (!occ.length) return false;
   const total = occ.reduce((a, o) => a + o.amount_cents, 0);
   const lista = occ.map((o) => `${o.emoji} ${o.name} ${S(o.amount_cents)}`).join(' · ');
   const title = occ.length === 1 ? `Mañana pagas ${occ[0].name} ${S(occ[0].amount_cents)}` : `Mañana vencen ${occ.length} pagos · ${S(total)}`;
   const text = [`📅 *Mañana vence*`, lista, `Ya están descontados de tu Libre para gastar (${S(s.libre_cents)}).`].join('\n');
-  const options = occ.length === 1 ? [{ id: `notif:pagado:${occ[0].id}:${occ[0].period}`, title: 'Ya lo pagué' }, { id: 'notif:web:/mas', title: 'Ver compromisos' }] : [{ id: 'notif:web:/mas', title: 'Ver compromisos' }];
-  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'pago_proximo', due_at: dueAt(g, 9), dedupe_key: key, payload: { title, text, emoji: '📅', href: '/mas#compromisos', options, data: { total_cents: total, ids: occ.map((o) => o.id) } } });
+  const options = occ.length === 1 ? [{ id: `notif:pagado:${occ[0].id}:${occ[0].period}`, title: 'Ya lo pagué' }, { id: 'notif:web:/compromisos', title: 'Ver compromisos' }] : [{ id: 'notif:web:/compromisos', title: 'Ver compromisos' }];
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'pago_proximo', due_at: dueAt(g, 9), dedupe_key: key, payload: { title, text, emoji: '📅', href: '/compromisos', options, data: { total_cents: total, ids: occ.map((o) => o.id) } } });
   return true;
 }
 
@@ -264,13 +265,14 @@ async function pagosAtrasados(g: Gen): Promise<boolean> {
   const key = `pago_atrasado:${g.user.id}:${yesterday}`;
   if (await notificationExists(g.db, key)) return false;
   const s = await monthSummary(g.db, g.user, g.now);
-  const occ = (await commitmentOccurrences(g.db, g.user.id, yesterday, yesterday)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts) }));
+  const due = await cardDueByAccount(g.db, g.user, g.now, s.accounts);
+  const occ = (await commitmentOccurrences(g.db, g.user.id, yesterday, yesterday)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0);
   if (!occ.length) return false;
   const lista = occ.map((o) => `${o.emoji} ${o.name} ${S(o.amount_cents)}`).join(' · ');
   const title = occ.length === 1 ? `Ayer venció ${occ[0].name} ${S(occ[0].amount_cents)}` : `Ayer vencieron ${occ.length} pagos`;
   const text = [`⚠️ *Ayer venció y no lo veo registrado*`, lista, `Si ya lo pagaste, dímelo y lo marco. Si no, sigue descontado de tu Libre.`].join('\n');
-  const options = occ.length === 1 ? [{ id: `notif:pagado:${occ[0].id}:${occ[0].period}`, title: 'Sí, ya lo pagué' }, { id: 'notif:ok', title: 'Todavía no' }] : [{ id: 'notif:web:/mas', title: 'Ver compromisos' }];
-  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'pago_atrasado', due_at: dueAt(g, 9), dedupe_key: key, payload: { title, text, emoji: '⚠️', href: '/mas#compromisos', options, data: { ids: occ.map((o) => o.id) } } });
+  const options = occ.length === 1 ? [{ id: `notif:pagado:${occ[0].id}:${occ[0].period}`, title: 'Sí, ya lo pagué' }, { id: 'notif:ok', title: 'Todavía no' }] : [{ id: 'notif:web:/compromisos', title: 'Ver compromisos' }];
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'pago_atrasado', due_at: dueAt(g, 9), dedupe_key: key, payload: { title, text, emoji: '⚠️', href: '/compromisos', options, data: { ids: occ.map((o) => o.id) } } });
   return true;
 }
 
@@ -345,7 +347,7 @@ async function metaAporte(g: Gen): Promise<boolean> {
   const goals = s.goals.filter((x) => x.is_active && x.monthly_cents > 0 && x.saved_cents < x.target_cents);
   const lista = goals.map((x) => `${x.emoji} ${x.name} ${S(x.monthly_cents)}`).join(' · ');
   const text = [`🎯 *Aporte a tus metas · ${monthLabel(monthOf(g.today))}*`, lista, `Te toca pasar ${S(s.goals_pending_cents)} a tus cuentas para guardar. Ya está descontado de tu Libre; cuando lo transfieras, regístralo y te lo marco.`].join('\n');
-  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'meta_aporte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Aporte a tus metas: ${S(s.goals_pending_cents)}`, text, emoji: '🎯', href: '/mas#metas', options: [{ id: 'notif:web:/mas', title: 'Ver mis metas' }, { id: 'notif:ok', title: 'Después' }] } });
+  await enqueueNotification(g.db, { user_id: g.user.id, kind: 'meta_aporte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Aporte a tus metas: ${S(s.goals_pending_cents)}`, text, emoji: '🎯', href: '/mas#metas', options: [{ id: 'notif:web:/compromisos', title: 'Ver mis metas' }, { id: 'notif:ok', title: 'Después' }] } });
   return true;
 }
 

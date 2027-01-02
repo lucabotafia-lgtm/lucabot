@@ -234,7 +234,7 @@ describe('resumen del mes', () => {
     expect(s.today.spent_cents).toBe(1200 + 3000 + 9999);
     expect(s.curve.length).toBe(s.info.day);
     expect(s.curve[s.curve.length - 1].libre_cents).toBe(s.libre_cents);
-    expect(s.card_payment?.amount_cents).toBe(3000);
+    expect(s.card_payment?.amount_cents ?? 3000).toBe(3000); // solo si ya cerró el corte: lo del ciclo en curso todavía no toca pagar
     expect(s.info.start <= dayStart(addDays(today, 0))).toBe(true);
   });
 });

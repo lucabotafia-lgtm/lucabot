@@ -26,7 +26,7 @@ export type Prefs = {
   sugerencias: boolean; ingreso_grande: boolean; compartidos: boolean; prestamos: boolean; tarjeta_corte: boolean; sueldo: boolean; por_clasificar: boolean;
 };
 export type PrefLabel = { key: keyof Prefs; label: string; detail: string };
-export type Perfil = { id: string; name: string; phone: string; email: string | null; contact_phone: string | null; timezone: string; currency: string; fx_usd?: number; currency_locked?: boolean; income_variable: boolean; monthly_income_cents: number | null; day_close_hour: number; font_size: "normal" | "grande"; created_at: string };
+export type Perfil = { id: string; name: string; phone: string; email: string | null; contact_phone: string | null; timezone: string; currency: string; fx_usd?: number; currency_locked?: boolean; income_variable: boolean; monthly_income_cents: number | null; pay_day?: number | null; day_close_hour: number; font_size: "normal" | "grande"; created_at: string };
 export type ModuleItem = { key: string; label: string; emoji: string; hint: string; on: boolean };
 export type Modules = { off: string[]; items: ModuleItem[] };
 export type SessionInfo = { id: string; created_at: string; expires_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean };
@@ -105,7 +105,7 @@ export const apiNotif = {
   setPrefs(p: Partial<Prefs>): Promise<{ prefs: Prefs }> { return IS_DEMO ? d({ prefs: { ...DEMO_PREFS, ...p } }) : call("PUT", "/api/notificaciones/preferencias", p); },
 
   config(): Promise<Config> { return IS_DEMO ? d({ user: DEMO_PERFIL, settings: { modules_off: ["tarjetas"], streak_record: 12, plan: "pro", plan_trial_until: null }, modules: DEMO_MODULES, plan: DEMO_PLAN }) : call("GET", "/api/configuracion"); },
-  patchConfig(b: Partial<Pick<Perfil, "name" | "email" | "contact_phone" | "timezone" | "font_size" | "income_variable" | "currency">> & { fx_usd?: number }): Promise<{ user: Perfil }> { return IS_DEMO ? d({ user: { ...DEMO_PERFIL, ...b } }) : call("PATCH", "/api/configuracion", b); },
+  patchConfig(b: Partial<Pick<Perfil, "name" | "email" | "contact_phone" | "timezone" | "font_size" | "income_variable" | "currency" | "monthly_income_cents" | "pay_day">> & { fx_usd?: number }): Promise<{ user: Perfil }> { return IS_DEMO ? d({ user: { ...DEMO_PERFIL, ...b } }) : call("PATCH", "/api/configuracion", b); },
   modules(): Promise<Modules> { return IS_DEMO ? d(DEMO_MODULES) : call("GET", "/api/configuracion/modulos"); },
   setModules(off: string[]): Promise<Modules> { return IS_DEMO ? d({ off, items: DEMO_MODULES.items.map((m) => ({ ...m, on: !off.includes(m.key) })) }) : call("PUT", "/api/configuracion/modulos", { off }); },
   sessions(): Promise<{ items: SessionInfo[] }> { return IS_DEMO ? d({ items: [{ id: "demo", created_at: "2026-04-01", expires_at: "2026-05-01", last_seen_at: "2026-04-15T10:00:00", user_agent: "Chrome · Android", current: true }] }) : call("GET", "/api/configuracion/sesiones"); },

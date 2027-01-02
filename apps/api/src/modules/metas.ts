@@ -5,7 +5,7 @@ import {
   listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts,
   listLoans, findLoan, createLoan, addLoanPayment, settleLoan, listLoanPayments, loanView, loansSummary,
   cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT, cardSettingsFor, setCardSettings, rolloverProjection, minimumPayment,
-  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, createCommitment, listCommitments,
+  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, ensureCardPayment, listCommitments,
   goalSeries, goalRhythmView, loansReduction,
   listAccounts, findAccount, createAccount, createTx, listConfirmedRows, toTx, principalAccount, savingsAccount,
   monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db, type Account
@@ -391,8 +391,6 @@ export async function pagarTarjeta(db: Db, u: UserRow, cardId: string, amount: n
 /** Compromiso "Pago <tarjeta>" (monto 0 sobre la tarjeta, el día de pago): su monto se resuelve con lo que vence del corte cerrado (R7.2) */
 export async function ensureCardCommitment(db: Db, userId: string, card: Account): Promise<void> {
   if (card.type !== 'credito' || !card.credit_pay_day) return;
-  const all = await listCommitments(db, userId);
-  if (all.some((c) => c.account_id === card.id && c.amount_cents === 0)) return;
-  await createCommitment(db, userId, { name: `Pago ${card.name}`, emoji: '💳', amount_cents: 0, account_id: card.id, frequency: 'mensual', due_day: card.credit_pay_day });
+  await ensureCardPayment(db, userId, card.id);
 }
 

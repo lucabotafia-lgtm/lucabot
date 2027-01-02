@@ -6,7 +6,7 @@ import { aggregateByDay, countByStatus, savingDelta, type DayAgg } from '../db/t
 import { effectiveBudgets } from '../db/budgets.js';
 import { commitmentOccurrences, type Occurrence } from '../db/commitments.js';
 import { listGoals } from '../db/misc.js';
-import { goalCommitments, cardDueByAccount, type GoalCommitmentItem } from './metas.js';
+import { goalCommitments, cardDues, type CardDue, type GoalCommitmentItem } from './metas.js';
 import type { Account, Color, Goal, UserRow } from '../types.js';
 import { monthInfo, type MonthInfo, type Ymd, dayOfMonth, addDays, weekMonday, weekdayLetter, monthOf, todayYmd, dayStart, dayEnd, monthLastDay } from '../dates.js';
 import { formatMoney } from '../money.js';
@@ -34,7 +34,7 @@ export interface MonthSummary {
   income_by_day: number[];
   spent_by_category: Map<string, number>; // por categoría raíz
   spent_by_account: Map<string, number>;
-  commitments: Occurrence[];             // del mes, con amount resuelto
+  commitments: ResolvedOccurrence[];     // del mes, con amount resuelto
   commitments_pending_cents: number;
   goals: Goal[];
   goals_pending_cents: number;
@@ -51,6 +51,10 @@ export interface MonthSummary {
   today: HoyResult;
   status: ReturnType<typeof monthStatus>;
   pending: { por_confirmar: number; por_clasificar: number; total: number };
+  card_commitments_cents: number;        // pagos fijos que se cobran en una tarjeta: no se restan del Libre de este mes, entran en el pago de la tarjeta
+  expected_income_cents: number;         // sueldo fijo declarado que todavía no entra este mes: ya está sumado en el Libre
+  expected_income_day: number | null;    // día de pago, si lo puso
+  expected_income_late: boolean;         // ya pasó el día de pago y no se ve el sueldo
   card_payment: { name: string; due_in_days: number; amount_cents: number } | null;
 }
 
@@ -61,6 +65,46 @@ export function resolveCommitmentAmount(o: { amount_cents: number; account_id: s
   const acc = accounts.find((a) => a.id === o.account_id);
   if (acc && acc.type === 'credito') return dueByCard?.has(acc.id) ? dueByCard.get(acc.id)! : Math.max(0, -acc.balance_cents);
   return o.amount_cents;
+}
+
+export type ResolvedOccurrence = Occurrence & { on_card?: boolean };
+/** Montos del mes: el pago de la tarjeta vale lo que vence en ESE mes (si no toca nada, no se lista) y lo que se cobra en una tarjeta
+ *  que ya tiene su pago en compromisos va marcado `on_card`: se paga junto con ella, no se resta dos veces. */
+export function resolveOccurrences(occ: Occurrence[], accounts: Account[], dues: Map<string, CardDue>): ResolvedOccurrence[] {
+  const cents = new Map([...dues].map(([k, v]) => [k, v.cents]));
+  const esPago = (o: Occurrence) => (o.base_amount_cents ?? o.amount_cents) === 0;
+  const tarjeta = (o: Occurrence) => accounts.find((a) => a.id === o.account_id && a.type === 'credito');
+  const conPago = new Set(occ.filter((o) => esPago(o) && tarjeta(o)).map((o) => o.account_id));
+  const out: ResolvedOccurrence[] = [];
+  for (const o of occ) {
+    const card = tarjeta(o);
+    if (card && esPago(o)) {
+      if (o.paid) { out.push({ ...o, amount_cents: resolveCommitmentAmount(o, accounts, cents) }); continue; }
+      const due = dues.get(card.id);
+      const toca = card.is_active && !!due?.pay_date && due.pay_date.slice(0, 7) === o.next_due.slice(0, 7);
+      const amount = o.amount_cents > 0 ? o.amount_cents : toca ? due!.cents : 0;
+      if (amount > 0) out.push({ ...o, amount_cents: amount });
+      continue;
+    }
+    out.push(card && conPago.has(card.id) ? { ...o, on_card: true } : { ...o });
+  }
+  return out;
+}
+
+const ES_SUELDO = /sueldo|salario|planilla/i;
+/** Sueldo fijo que todavía no entra este mes. Solo si el ingreso es fijo y declarado, y solo en el mes en curso. No se cuenta si cobra a fin de mes
+ *  (día 25 en adelante) o si el sueldo ya entró en los últimos 7 días del mes anterior: esa plata ya está en sus cuentas. */
+async function sueldoEsperado(db: Db, user: UserRow, info: ReturnType<typeof monthInfo>, now: Date, idx: CategoryIndex, aggs: DayAgg[], income: number): Promise<{ cents: number; day: number | null; late: boolean }> {
+  const nada = { cents: 0, day: user.pay_day ?? null, late: false };
+  const fijo = user.monthly_income_cents ?? 0;
+  const hoyMes = monthInfo(now, user.timezone).month;
+  if (user.income_variable || fijo <= 0 || info.month !== hoyMes || (user.pay_day ?? 0) >= 25) return nada;
+  const sueldo = (xs: DayAgg[]) => xs.filter((a) => a.type === 'ingreso' && ES_SUELDO.test(idx.root(a.category_id)?.name ?? '')).reduce((s, a) => s + a.amount_cents, 0);
+  const entro = Math.max(sueldo(aggs), income >= fijo * 0.85 ? income : 0);
+  if (entro >= fijo * 0.85) return nada;
+  const antes = await aggregateByDay(db, user.id, user.timezone, dayStart(addDays(info.first, -7), user.timezone), info.start);
+  if (sueldo(antes) >= fijo * 0.5) return nada;
+  return { cents: fijo - entro, day: user.pay_day ?? null, late: !!user.pay_day && dayOfMonth(info.today) > user.pay_day };
 }
 
 export function classifyAgg(a: DayAgg, idx: CategoryIndex): { root: string | null; fixed: boolean } {
@@ -129,17 +173,18 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   }
 
   // compromisos y metas pendientes. El "pago de tarjeta" (compromiso sin monto sobre una tarjeta) vale lo que vence este mes (R7.2)
-  const needsCards = occ.some((o) => o.amount_cents === 0 && accounts.some((a) => a.id === o.account_id && a.type === 'credito'));
-  const dueByCard = needsCards ? await cardDueByAccount(db, user, now, accounts) : undefined;
-  const commitments = occ.map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, accounts, dueByCard) }));
-  const commitments_pending = commitments.filter((o) => !o.paid).reduce((s, o) => s + o.amount_cents, 0);
+  const dues = accounts.some((a) => a.type === 'credito') ? await cardDues(db, user, now, accounts) : new Map<string, CardDue>();
+  const commitments = resolveOccurrences(occ, accounts, dues);
+  const commitments_pending = commitments.filter((o) => !o.paid && !o.on_card).reduce((s, o) => s + o.amount_cents, 0);
+  const card_commitments = commitments.filter((o) => !o.paid && o.on_card).reduce((s, o) => s + o.amount_cents, 0);
   // metas (módulo metas, decisión P9): el aporte de cada periodo del ritmo (diario / semanal / mensual) entra como un compromiso más;
   // lo cubren los aportes registrados en goal_contributions (o un salto). Cálculo en services/metas.ts → goalCommitments.
   const goals_pending = goalComm.pending_cents;
 
   // Libre
   const dayIdx = Math.max(1, Math.min(info.day || 1, dim));
-  const { libre_cents, per_day_cents } = libreParaGastar(disponible, commitments_pending, goals_pending, Math.max(1, info.days_left));
+  const esp = await sueldoEsperado(db, user, info, now, idx, aggs, income);
+  const { libre_cents, per_day_cents } = libreParaGastar(disponible + esp.cents, commitments_pending, goals_pending, Math.max(1, info.days_left));
   const libre_month_start = libre_cents + variable;
   const libre_used_pct = libre_month_start > 0 ? Math.min(100, Math.max(0, Math.round((variable / libre_month_start) * 100))) : 0;
   const curve = libreCurve(libre_month_start, variable_by_day, dayIdx);
@@ -160,10 +205,10 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
   let card_payment: MonthSummary['card_payment'] = null;
   for (const a of accounts) {
     if (a.type !== 'credito' || !a.credit_pay_day || a.balance_cents >= 0) continue;
-    const todayD = dayOfMonth(info.today);
-    const dimNow = monthInfo(now, tz).days_in_month;
-    const due_in_days = a.credit_pay_day >= todayD ? a.credit_pay_day - todayD : dimNow - todayD + a.credit_pay_day;
-    const cand = { name: a.name, due_in_days, amount_cents: -a.balance_cents }; // la web antepone "Pago"
+    const due = dues.get(a.id);
+    if (!a.is_active || !due?.pay_date || due.cents <= 0) continue; // lo que toca pagar del corte cerrado, no toda la deuda
+    const due_in_days = Math.round((Date.parse(due.pay_date) - Date.parse(info.today)) / 86400000);
+    const cand = { name: a.name, due_in_days, amount_cents: due.cents }; // la web antepone "Pago"
     if (!card_payment || cand.due_in_days < card_payment.due_in_days) card_payment = cand;
   }
 
@@ -173,7 +218,8 @@ export async function monthSummary(db: Db, user: UserRow, now = new Date(), mont
     budgets, budget_total_cents: budget_total, budget_variable_cents: budget_variable,
     income_cents: income, income_total_cents: income + incomeOther, income_other_cents: incomeOther, saving_cents: savingIn - savingOut, saving_in_cents: savingIn, saving_out_cents: savingOut, expense_cents: expense, expense_other_cents: expenseOther, variable_cents: variable,
     variable_by_day, expense_by_day, income_by_day, spent_by_category, spent_by_account,
-    commitments, commitments_pending_cents: commitments_pending, goals, goals_pending_cents: goals_pending, goal_commitments: goalComm.items,
+    commitments, commitments_pending_cents: commitments_pending, card_commitments_cents: card_commitments,
+    expected_income_cents: esp.cents, expected_income_day: esp.day, expected_income_late: esp.late, goals, goals_pending_cents: goals_pending, goal_commitments: goalComm.items,
     libre_cents, libre_per_day_cents: per_day_cents, libre_month_start_cents: libre_month_start, libre_used_pct,
     curve, curve_forecast, red_days: reds, day_colors: colors, streak_days: streak(colors), today, status, // sin presupuesto no hay nada que cumplir: no hay racha
     pending: { ...pendingCounts, total: pendingCounts.por_confirmar + pendingCounts.por_clasificar },

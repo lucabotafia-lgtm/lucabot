@@ -120,6 +120,7 @@ export async function register(app: FastifyInstance): Promise<void> {
     const b = parse(z.object({
       name: z.string().trim().min(2).max(40).optional(), email: z.string().trim().email().max(120).nullable().optional(), contact_phone: z.string().trim().max(20).nullable().optional(),
       timezone: z.string().max(60).optional(), font_size: z.enum(['normal', 'grande']).optional(), income_variable: z.boolean().optional(),
+      monthly_income_cents: z.number().int().min(0).max(1_000_000_000).nullable().optional(), pay_day: z.number().int().min(1).max(31).nullable().optional(),
       currency: z.enum(CURRENCIES.map((c) => c.code) as [string, ...string[]]).optional(), fx_usd: z.number().positive().max(1_000_000).nullable().optional()
     }), req.body);
     if (b.currency && b.currency !== u.currency) {
@@ -127,7 +128,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       if (b.fx_usd === undefined) b.fx_usd = null; // el cambio anterior era de otra moneda
     }
     if (b.timezone) { try { new Intl.DateTimeFormat('es-PE', { timeZone: b.timezone }); } catch { throw badRequest('Zona horaria no válida'); } }
-    await updateUser(app.db, u.id, { name: b.name, email: b.email, timezone: b.timezone, income_variable: b.income_variable, currency: b.currency, fx_usd: b.fx_usd });
+    await updateUser(app.db, u.id, { name: b.name, email: b.email, timezone: b.timezone, income_variable: b.income_variable, monthly_income_cents: b.monthly_income_cents, pay_day: b.pay_day, currency: b.currency, fx_usd: b.fx_usd });
     const s = await updateUserSettings(app.db, u.id, { contact_phone: b.contact_phone, font_size: b.font_size });
     const fresh = (await findUserById(app.db, u.id))!;
     return { user: perfilView(fresh, s), settings: s };
@@ -321,7 +322,7 @@ function notifView(n: { id: string; kind: string; payload: unknown; due_at: stri
 }
 
 function perfilView(u: UserRow, s: { contact_phone: string | null; font_size: string }) {
-  return { id: u.id, name: u.name, phone: u.phone, email: u.email, contact_phone: s.contact_phone, timezone: u.timezone, currency: u.currency, fx_usd: homeOf(u).fx, income_variable: u.income_variable, monthly_income_cents: u.monthly_income_cents, day_close_hour: u.day_close_hour, font_size: s.font_size, created_at: u.created_at };
+  return { id: u.id, name: u.name, phone: u.phone, email: u.email, contact_phone: s.contact_phone, timezone: u.timezone, currency: u.currency, fx_usd: homeOf(u).fx, income_variable: u.income_variable, monthly_income_cents: u.monthly_income_cents, pay_day: u.pay_day, day_close_hour: u.day_close_hour, font_size: s.font_size, created_at: u.created_at };
 }
 
 function modulesView(off: string[]) {

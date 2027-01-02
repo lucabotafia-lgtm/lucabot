@@ -286,6 +286,7 @@ export const module: BotModule = {
       await api.reply(ctx, { text: [
         '🧮 *Cómo se calcula tu Libre para gastar*',
         `Disponible en tus cuentas para gastar: ${S(s.money.disponible_cents)}`,
+        ...(s.expected_income_cents > 0 ? [`+ Sueldo que ${s.expected_income_late ? 'se atrasó' : 'aún no entra'}: ${S(s.expected_income_cents)}`] : []),
         `− Compromisos pendientes del mes: ${S(s.commitments_pending_cents)}`,
         `− Aportes a metas que faltan: ${S(s.goals_pending_cents)}`,
         `= *Libre: ${S(s.libre_cents)}*`,

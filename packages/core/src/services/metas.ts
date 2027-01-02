@@ -754,6 +754,12 @@ export async function cardsView(db: Db, user: UserRow, now = new Date(), account
 }
 
 /** Lo que vence este mes por tarjeta (corte cerrado pendiente, con arrastre e interés): para resolver el compromiso "pago de tarjeta" (monto 0) */
+export interface CardDue { cents: number; pay_date: Ymd | null }
+/** Lo que vence del corte cerrado y su fecha, por tarjeta: así el pago de enero no muestra lo que recién toca en febrero */
+export async function cardDues(db: Db, user: UserRow, now = new Date(), accounts?: Account[]): Promise<Map<string, CardDue>> {
+  const cards = await cardsView(db, user, now, accounts);
+  return new Map(cards.map((c) => [c.account.id, { cents: c.closed?.pending_cents ?? 0, pay_date: c.closed?.pay_date ?? null }]));
+}
 export async function cardDueByAccount(db: Db, user: UserRow, now = new Date(), accounts?: Account[]): Promise<Map<string, number>> {
   const cards = await cardsView(db, user, now, accounts);
   return new Map(cards.map((c) => [c.account.id, c.closed?.pending_cents ?? 0]));

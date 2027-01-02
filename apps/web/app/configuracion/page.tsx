@@ -133,14 +133,18 @@ function MonedaCampo({ user, currencies, onSaved, show }: { user: Perfil; curren
 }
 
 function PerfilSec({ user, currencies, onSaved }: { user: Perfil; currencies: Moneda[]; onSaved: (u: Perfil) => void }) {
-  const [f, setF] = useState({ name: user.name, email: user.email ?? "", contact_phone: user.contact_phone ?? "", timezone: user.timezone });
+  const [f, setF] = useState({ name: user.name, email: user.email ?? "", contact_phone: user.contact_phone ?? "", timezone: user.timezone, variable: user.income_variable, ingreso: user.monthly_income_cents ? String(user.monthly_income_cents / 100) : "", dia: user.pay_day ? String(user.pay_day) : "" });
   const [busy, setBusy] = useState(false);
   const [toast, show] = useToast();
   const guardar = async () => {
     if (f.name.trim().length < 2) { show("Ponle un nombre de al menos 2 letras"); return; }
+    const ing = f.ingreso.trim() ? Number(f.ingreso.replace(/,/g, "")) : null;
+    const dia = f.dia.trim() ? Number(f.dia) : null;
+    if (ing !== null && !(ing >= 0)) { show("Revisa el monto de tu ingreso"); return; }
+    if (dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) { show("El día de pago va del 1 al 31"); return; }
     setBusy(true);
     try {
-      const r = await apiNotif.patchConfig({ name: f.name.trim(), email: f.email.trim() || null, contact_phone: f.contact_phone.trim() || null, timezone: f.timezone });
+      const r = await apiNotif.patchConfig({ income_variable: f.variable, monthly_income_cents: ing === null ? null : Math.round(ing * 100), pay_day: dia, name: f.name.trim(), email: f.email.trim() || null, contact_phone: f.contact_phone.trim() || null, timezone: f.timezone });
       onSaved(r.user); show("✅ Perfil guardado");
     } catch (e) { show((e as Error).message || "No se pudo guardar"); } finally { setBusy(false); }
   };
@@ -162,7 +166,15 @@ function PerfilSec({ user, currencies, onSaved }: { user: Perfil; currencies: Mo
         </select>
         <small className="muted">El cierre del día y los “hoy” se calculan en esta zona.</small>
         <MonedaCampo user={user} currencies={currencies} onSaved={onSaved} show={show} />
-        <div className="row" style={{ border: 0 }}><span>Ingreso</span><b>{user.income_variable ? "Varía cada mes" : "Fijo"}{user.monthly_income_cents ? ` · ${soles(user.monthly_income_cents)}` : ""}</b></div>
+        <div className="lbl" style={{ marginTop: 14 }}>Tu ingreso</div>
+        <div className="seg" role="radiogroup" aria-label="Tipo de ingreso" style={{ width: "100%", margin: "6px 0 8px" }}>
+          {([[false, "Fijo"], [true, "Varía cada mes"]] as const).map(([v, t]) => <button key={t} type="button" role="radio" aria-checked={f.variable === v} aria-pressed={f.variable === v} onClick={() => setF({ ...f, variable: v })} style={{ flex: 1 }}>{t}</button>)}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 8 }}>
+          <label><small className="muted">Cuánto al mes</small><input className="field" inputMode="decimal" placeholder="0.00" value={f.ingreso} onChange={(e) => setF({ ...f, ingreso: e.target.value })} /></label>
+          <label><small className="muted">Día de pago</small><input className="field" inputMode="numeric" placeholder="Ej.: 5" value={f.dia} onChange={(e) => setF({ ...f, dia: e.target.value })} /></label>
+        </div>
+        <small className="muted">{f.variable ? "Como varía, tu Libre solo cuenta lo que ya entró." : "Tu Libre cuenta este sueldo desde el día 1, aunque todavía no entre. Si se atrasa, te aviso."}</small>
         <button className="btn block" style={{ marginTop: 12 }} onClick={guardar} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
       </div>
       <Toast msg={toast} />
