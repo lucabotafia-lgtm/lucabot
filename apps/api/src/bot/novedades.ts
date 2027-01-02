@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.19.1 · 1 ene 2027* · Tus propias subcategorías de comida',
+  '· Si creaste "Comidas grupales" o "Comida en familia", ya las reconozco aunque escribas "almuerzo grupal" o "cena en familia".',
+  '',
   '*v0.19.0 · 1 ene 2027* · Plata de paso e historial',
   '· *Plata de paso*: cuando alguien te manda plata para pagar algo suyo. Mueve tu saldo, pero no cuenta como gasto ni ingreso.',
   '· Escríbeme "Ana me pasó 200 para pagar su universidad, es plata de paso" o, si ya lo anoté, "era plata de paso".',

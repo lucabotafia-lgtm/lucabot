@@ -47,6 +47,20 @@ const INCOME_KEYWORDS: [RegExp, string][] = [
 
 const rx = (name: string) => norm(name).replace(/[^a-z0-9ñ ]/g, ' ').trim().replace(/ +/g, ' ').replace(/s$/, 's?');
 
+const COMER = /\b(comidas?|almuerzos?|cenas?|desayunos?|lonches?|parrillas?|menus?|chifas?|pollos?|restaurantes?)\b/;
+/** Subcategorías que creó el usuario, escritas a su manera: "almuerzo grupal" y "cena en familia" → Comidas grupales y Comida en familia */
+function propiaEscrita(text: string, idx: CategoryIndex, kind: 'gasto' | 'ingreso'): Category | null {
+  const raiz = (w: string) => w.replace(/(ares|ales|ar|al|es|s|a|o)$/, '');
+  const palabras = (t: string) => norm(t).split(/[^a-z0-9ñ]+/).filter((w) => w.length > 2 && !/^(con|del|las|los|para|por|una|uno)$/.test(w));
+  const dichas = new Set(palabras(text).map(raiz));
+  for (const c of idx.all) {
+    if (!c.user_id || !c.parent_id || c.kind !== kind || idx.isHidden(c)) continue;
+    const suyas = palabras(c.name); const propias = suyas.filter((w) => !COMER.test(w));
+    if (propias.length && propias.length < suyas.length && propias.every((w) => dichas.has(raiz(w))) && COMER.test(norm(text))) return c;
+  }
+  return null;
+}
+
 /** Categoría que la persona escribió con su nombre dentro del texto: "pan con queso antojos comida" → Antojos. La subcategoría manda; la principal solo cuenta al final ("comida de perro" no es Comida). */
 export function categoriaEscrita(text: string, idx: CategoryIndex, kind: Category['kind'] = 'gasto'): Category | null {
   const t = norm(text).replace(/[^a-z0-9ñ ]/g, ' ').replace(/ +/g, ' ').trim();
@@ -145,6 +159,9 @@ export function categorize(item: Item, idx: CategoryIndex, rules: Rule[]): Categ
   const kind = item.type === 'ingreso' ? 'ingreso' : 'gasto';
   // a quién se le pagó no dice qué se compró: con una persona solo cuenta lo que escribió el usuario
   const text = norm(`${item.to_person ? '' : item.payee ?? ''} ${item.merchant ?? ''} ${item.note ?? ''}`).replace(/ +/g, ' ').trim();
+  // la subcategoría que él mismo creó gana a todo: "almuerzo grupal" no es Almuerzo trabajo
+  const propia = propiaEscrita(`${item.caption ?? ''} ${text}`, idx, kind);
+  if (propia) return { category: propia, via: 'palabras' };
   // 0) lo que el usuario escribió junto a la foto manda sobre el comercio: Metro + "Regalo mamá" → Regalos
   if (item.caption) {
     const cap = norm(item.caption);

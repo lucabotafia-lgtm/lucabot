@@ -27,7 +27,7 @@ declare module 'fastify' {
   }
 }
 
-export const VERSION = '0.19.0';
+export const VERSION = '0.19.1';
 
 /** Códigos SQLSTATE de datos mal formados: 22P02 texto inválido (uuid), 22007/22008 fecha, 22003 número fuera de rango */
 const PG_INPUT_ERRORS = new Set(['22P02', '22007', '22008', '22003']);
