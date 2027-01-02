@@ -247,7 +247,7 @@ async function pagosProximos(g: Gen): Promise<boolean> {
   if (await notificationExists(g.db, key)) return false;
   const s = await monthSummary(g.db, g.user, g.now);
   const due = await cardDueByAccount(g.db, g.user, g.now, s.accounts); // la tarjeta avisa lo que toca pagar, no toda la deuda
-  const occ = (await commitmentOccurrences(g.db, g.user.id, tomorrow, tomorrow)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0);
+  const occ = (await commitmentOccurrences(g.db, g.user.id, tomorrow, tomorrow)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0 && !s.commitments.some((c) => c.on_card && c.id === o.id)); // lo que se cobra solo en la tarjeta no se paga a mano: no avisa
   if (!occ.length) return false;
   const total = occ.reduce((a, o) => a + o.amount_cents, 0);
   const lista = occ.map((o) => `${o.emoji} ${o.name} ${S(o.amount_cents)}`).join(' · ');
@@ -266,7 +266,7 @@ async function pagosAtrasados(g: Gen): Promise<boolean> {
   if (await notificationExists(g.db, key)) return false;
   const s = await monthSummary(g.db, g.user, g.now);
   const due = await cardDueByAccount(g.db, g.user, g.now, s.accounts);
-  const occ = (await commitmentOccurrences(g.db, g.user.id, yesterday, yesterday)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0);
+  const occ = (await commitmentOccurrences(g.db, g.user.id, yesterday, yesterday)).filter((o) => !o.paid).map((o) => ({ ...o, amount_cents: resolveCommitmentAmount(o, s.accounts, due) })).filter((o) => o.amount_cents > 0 && !s.commitments.some((c) => c.on_card && c.id === o.id)); // lo que se cobra solo en la tarjeta no se paga a mano: no avisa
   if (!occ.length) return false;
   const lista = occ.map((o) => `${o.emoji} ${o.name} ${S(o.amount_cents)}`).join(' · ');
   const title = occ.length === 1 ? `Ayer venció ${occ[0].name} ${S(occ[0].amount_cents)}` : `Ayer vencieron ${occ.length} pagos`;

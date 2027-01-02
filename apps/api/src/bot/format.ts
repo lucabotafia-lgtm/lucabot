@@ -153,8 +153,8 @@ export function presupuestoText(s: MonthSummary, incomeVariable: boolean, regla:
 }
 
 /** /inicio: resumen del Home (Libre, Hoy, pendientes, compromisos) */
-export function inicioText(s: MonthSummary, name: string, saludo: string, compromisos: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean }[], sugerencias: number): string {
-  const pend = compromisos.filter((c) => !c.paid).slice(0, 3);
+export function inicioText(s: MonthSummary, name: string, saludo: string, compromisos: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean; on_card?: boolean }[], sugerencias: number): string {
+  const pend = compromisos.filter((c) => !c.paid && !c.on_card).slice(0, 3);
   const lines = [
     `${saludo}, ${name} 👋`,
     `${s.libre_cents < 0 ? "🔴" : "🟢"} *Libre para gastar*: *${S(s.libre_cents)}* · ${S(s.libre_per_day_cents)} por día (${s.info.days_left} días)`,
@@ -254,13 +254,16 @@ function todayYmdOf(r: TxRow, tz: string) {
   return todayYmd(r.occurred_at, tz);
 }
 
-export function compromisosText(items: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean }[], total: number): string {
-  if (!items.length) return '📅 *Compromisos* · no tienes pagos en los próximos 30 días.';
+export function compromisosText(todos: { name: string; emoji: string; amount_cents: number; next_due: string; paid: boolean; on_card?: boolean; account?: { name: string } | null }[]): string {
+  const items = todos.filter((i) => !i.on_card); const total = items.length;
+  const enTarjeta = todos.filter((i) => i.on_card && !i.paid);
+  const nota = enTarjeta.length ? `\n\n💳 *Va a tus tarjetas* · ${S(enTarjeta.reduce((a, i) => a + i.amount_cents, 0))}\n${enTarjeta.slice(0, 8).map((i) => `${i.emoji} ${dayLabel(i.next_due)} · ${i.name} · ${S(i.amount_cents)}`).join('\n')}\nEsto no se resta de tu Libre: lo pagas con la tarjeta.` : '';
+  if (!items.length) return '📅 *Compromisos* · no tienes pagos en los próximos 30 días.' + nota;
   const pend = items.filter((i) => !i.paid);
   const lines = [`📅 *Compromisos pendientes* · ${S(pend.reduce((a, i) => a + i.amount_cents, 0))} en ${pend.length} ${pend.length === 1 ? "pago" : "pagos"}`];
   for (const i of items.slice(0, 10)) lines.push(`${i.paid ? '✅' : i.emoji} ${dayLabel(i.next_due)} · ${i.name} · ${S(i.amount_cents)}${i.paid ? ' (pagado)' : ''}`);
   if (total > 10) lines.push(`… y ${total - 10} más`);
-  return lines.join('\n');
+  return lines.join('\n') + nota;
 }
 
 export function menuMessage(): OutMessage {

@@ -295,7 +295,7 @@ export class Asistente {
         return { tipo: 'tarjeta', texto: s.pending.total ? `Tienes ${s.pending.total} pendientes. Los resuelves con un toque en Transacciones.` : '✅ Nada por confirmar ni clasificar.', titulo: `Pendientes · ${s.pending.total}`, lineas, acciones: [{ tipo: 'navegar', label: 'Resolver en Transacciones', href: '/transacciones?estado=por_confirmar' }] };
       }
       case 'compromisos': {
-        const items = await upcomingCommitments(db, ctx.user, 30, ctx.now);
+        const items = (await upcomingCommitments(db, ctx.user, 30, ctx.now)).filter((i) => !i.on_card);
         const pend = items.filter((i) => !i.paid);
         const total = pend.reduce((a, i) => a + i.amount_cents, 0);
         return { tipo: 'tarjeta', texto: items.length ? `Tienes ${pend.length} pagos pendientes por ${S(total)} en los próximos 30 días.` : 'No tienes pagos en los próximos 30 días.', titulo: 'Próximos pagos', lineas: items.slice(0, 8).map((i) => ({ a: `${i.paid ? '✅' : i.emoji} ${dayLabel(i.next_due)} · ${i.name}`, b: `${S(i.amount_cents)}${i.paid ? ' · pagado' : ''}` })), acciones: [{ tipo: 'navegar', label: 'Ver Calendario', href: '/calendario' }] };

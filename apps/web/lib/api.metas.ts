@@ -88,6 +88,8 @@ export type CardView = {
   cut_day: number | null; pay_day: number | null; limit_cents: number | null; debt_cents: number; available_cents: number | null;
   closed: CardStatement | null; current: CardStatement | null; statements: CardStatement[]; installments: CardInstallment[]; cycle_txs: CardCycleTx[]; pay_in_days: number | null; committed_monthly_cents: number;
   rates: CardRates; next_cycle: CardNextCycle | null; by_person: { person: string; amount_cents: number }[]; has_persons: boolean;
+  charges?: { id: string; name: string; emoji: string; amount_cents: number; due_date: string; pay_date: string | null }[];
+  line_alert?: { name: string; due_date: string; amount_cents: number; available_cents: number } | null;
   last_reconciliation?: { statement_cents: number; computed_cents: number; diff_cents: number; reason: string | null; created_at: string } | null;
 };
 export type CardsResponse = {

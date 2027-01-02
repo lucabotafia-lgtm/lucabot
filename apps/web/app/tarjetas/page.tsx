@@ -7,6 +7,8 @@ import { apiMetas, aCentavos, type CardView, type CardsResponse } from "@/lib/ap
 import { fechaCorta, mesNombre, plural, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
+import { api } from "@/lib/api";
+import { CompromisoEditor, PausaSheet, type EditTarget } from "@/app/calendario/CompromisoEditor";
 import { apiCuentas } from "@/lib/api.cuentas";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 
@@ -51,7 +53,7 @@ export default function Tarjetas() {
             </div>
           )}
           {!card && <Todas data={data} onPick={setSel} />}
-          {card && <Detalle c={card} month={data.month} onPagar={() => setPagar(card)} onAjustar={() => setAjustar(card)} onAjustes={() => setAjustes(card)} />}
+          {card && <Detalle c={card} month={data.month} onPagar={() => setPagar(card)} onAjustar={() => setAjustar(card)} onAjustes={() => setAjustes(card)} onCambio={(m) => { show(m); refresh(); }} />}
         </>
       )}
       <AltaSheet open={alta} onClose={() => setAlta(false)} onDone={(m) => { setAlta(false); show(m); refresh(); }} />
@@ -88,7 +90,44 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
   );
 }
 
-function Detalle({ c, month, onPagar, onAjustar, onAjustes }: { c: CardView; month: CardsResponse["month"]; onPagar: () => void; onAjustar: () => void; onAjustes: () => void }) {
+/** Lo que se va a cobrar solo en esta tarjeta (suscripciones y otros compromisos): se ve, se edita y se pausa aquí, no en Compromisos */
+function CargosCard({ c, onDone }: { c: CardView; onDone: (m: string) => void }) {
+  const todos = useQuery(() => apiMetas.compromisos(), []);
+  const [editar, setEditar] = useState<{ t: EditTarget; period: string } | null>(null);
+  const [pausa, setPausa] = useState<EditTarget | null>(null);
+  const [busy, setBusy] = useState("");
+  const xs = c.charges ?? [];
+  const de = (id: string) => todos.data?.items.find((k) => k.id === id);
+  const pagos = [...new Set(xs.map((x) => x.pay_date))];
+  const listo = (m: string) => { setEditar(null); setPausa(null); void todos.refetch(); onDone(m); };
+  async function cobrado(x: (typeof xs)[number]) {
+    setBusy(x.id);
+    try { await api.payCommitment(x.id, x.due_date); listo(`Anotado: ${x.name} · ${soles(x.amount_cents)} en ${c.account.name}`); }
+    catch (e) { onDone(e instanceof Error ? e.message : "No se pudo registrar"); } finally { setBusy(""); }
+  }
+  return (
+    <div className="card">
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Cargos que vienen</span><b className="tnum">{soles(xs.reduce((s, x) => s + x.amount_cents, 0))}</b></div>
+      {xs.map((x) => (
+        <div className="row" key={`${x.id}-${x.due_date}`}>
+          <span>{x.emoji} {x.name}<br /><small className="muted">se cobra el {fechaCorta(x.due_date)}{pagos.length > 1 && x.pay_date ? ` · lo pagas el ${fechaCorta(x.pay_date)}` : ""}</small></span>
+          <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <span className="amt">{soles(x.amount_cents)}</span>
+            <button className="btn sm ghost" title="Ya se cobró" aria-label={`${x.name}: ya se cobró`} disabled={busy === x.id} onClick={() => void cobrado(x)}>✓</button>
+            <button className="btn sm ghost" title="Editar" aria-label={`Editar ${x.name}`} disabled={!de(x.id)} onClick={() => setEditar({ t: de(x.id)!, period: x.due_date })}>✏️</button>
+            <button className="btn sm ghost" title="Pausar o terminar" aria-label={`Pausar ${x.name}`} disabled={!de(x.id)} onClick={() => setPausa(de(x.id)!)}>⏸</button>
+          </span>
+        </div>
+      ))}
+      {c.line_alert && <p style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, borderLeft: "3px solid var(--bad)", background: "var(--panel-2)", fontSize: 13 }}>⚠️ Te quedan {soles(c.line_alert.available_cents)} de línea. El {fechaCorta(c.line_alert.due_date)} entra {c.line_alert.name} por {soles(c.line_alert.amount_cents)} y podría rechazarse.</p>}
+      <p className="hint">{pagos.length === 1 && pagos[0] ? `Entran en tu pago del ${fechaCorta(pagos[0])}. ` : ""}No se restan de tu Libre: los pagas con la tarjeta. ✓ cuando ya te lo cobraron.</p>
+      <CompromisoEditor open={editar !== null} target={editar?.t ?? null} period={editar?.period} onClose={() => setEditar(null)} onDone={listo} />
+      <PausaSheet target={pausa} onClose={() => setPausa(null)} onDone={listo} />
+    </div>
+  );
+}
+
+function Detalle({ c, month, onPagar, onAjustar, onAjustes, onCambio }: { onCambio: (m: string) => void; c: CardView; month: CardsResponse["month"]; onPagar: () => void; onAjustar: () => void; onAjustes: () => void }) {
   const due = c.closed?.pending_cents ?? 0;
   const gastoMes = (c.current?.purchases_cents ?? 0);
   const enTarjeta = month.by_card[c.account.id] ?? 0;
@@ -144,6 +183,7 @@ function Detalle({ c, month, onPagar, onAjustar, onAjustes }: { c: CardView; mon
           {c.last_reconciliation && <p className="hint">Último sincerado {fechaCorta(c.last_reconciliation.created_at)}: banco {soles(c.last_reconciliation.statement_cents)} · LucaBot {soles(c.last_reconciliation.computed_cents)} · ajuste {c.last_reconciliation.diff_cents >= 0 ? "+" : "−"}{soles(Math.abs(c.last_reconciliation.diff_cents))}.</p>}
         </div>
 
+        {(c.charges?.length ?? 0) > 0 && <CargosCard c={c} onDone={onCambio} />}
         {c.next_cycle && (c.next_cycle.partial || c.next_cycle.overdue) && (
           <div className="card" style={{ borderLeft: "4px solid var(--bad)" }}>
             <div className="lbl" style={{ marginBottom: 4 }}>Lo que pasa al siguiente ciclo</div>

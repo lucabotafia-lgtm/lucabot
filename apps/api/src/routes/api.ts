@@ -7,7 +7,7 @@ import {
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
-import { homeView, flowView, budgetsView, upcomingCommitments, accountView, goalView, accountsForMedio } from '../services/views.js';
+import { homeView, flowView, budgetsView, commitmentsView, accountView, goalView, accountsForMedio } from '../services/views.js';
 import { onExpenseRegistered } from '../modules/notificaciones.js';
 import { homeRoutes } from './home.js';
 
@@ -189,7 +189,7 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.get('/api/commitments', async (req) => {
     const u = currentUser(req);
-    const items = await upcomingCommitments(app.db, u, 30);
+    const items = await commitmentsView(app.db, u);
     return { items: items.map(({ period: _p, ...o }) => o) };
   });
   app.post('/api/commitments', async (req, reply) => {

@@ -1142,7 +1142,7 @@ export class Bot {
         const web = await upcomingPayments(db, ctx.user, 30, now, s).catch(() => null);
         if (web) return this.reply(ctx, { text: F.proximosPagosWebText(web, ctx.today), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:suscripciones', title: 'Suscripciones' }] });
         const items = await upcomingCommitments(db, ctx.user, 30, now);
-        const v = upcomingPaymentsView(items, ctx.today, 30, ctx.user.monthly_income_cents ?? 0);
+        const v = upcomingPaymentsView(items.filter((i) => !i.on_card), ctx.today, 30, ctx.user.monthly_income_cents ?? 0);
         return this.reply(ctx, { text: F.proximosPagosText(v, ctx.today), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:suscripciones', title: 'Suscripciones' }] });
       }
       case 'pendientes': {
@@ -1155,7 +1155,7 @@ export class Bot {
         // la tarjeta por pagar también es un pago que viene, aunque no la hayan creado como compromiso
         for (const c of await cardsView(db, ctx.user, now)) if ((c.closed?.pending_cents ?? 0) > 0 && !items.some((i) => (i as { account_id?: string | null }).account_id === c.account.id && i.amount_cents > 0)) items.push({ name: `Pago ${c.account.name}`, emoji: '💳', amount_cents: c.closed!.pending_cents, next_due: c.closed!.pay_date, paid: false } as unknown as (typeof items)[number]);
         items.sort((a, b) => (a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0));
-        return this.reply(ctx, { text: F.compromisosText(items, items.length), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }] });
+        return this.reply(ctx, { text: F.compromisosText(items), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }] });
       }
     }
   }

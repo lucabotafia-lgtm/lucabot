@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.22.0 · 2 ene 2027* · Compromisos en dos bloques y topes según tu gasto',
+  '· *Compromisos*: arriba, lo que sale de tus cuentas (también el pago de tu tarjeta, y te dice qué incluye). Abajo, lo que va a tus tarjetas, que no se resta de tu Libre.',
+  '· *Tarjetas › Cargos que vienen*: tus suscripciones con tarjeta. Si la línea no alcanza para una, te aviso en Pendientes.',
+  '· *Presupuesto según lo que gastas*: miro tus últimos 6 meses y te propongo 10 % menos. Si no entra en tu sueldo, lo ajusto. El 50/30/20 sigue al lado. Escríbeme "ármame un presupuesto".',
+  '',
   '*v0.21.1 · 2 ene 2027* · Inicio más claro',
   '· El pago de tu tarjeta sale solo en *Compromisos pendientes*, con los días que faltan. *Pendientes* queda para lo que tienes que confirmar o clasificar.',
   '· Si tu Libre da negativo, ahora se ve en rojo.',

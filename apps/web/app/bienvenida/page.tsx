@@ -8,7 +8,7 @@ import { fijarMoneda, sym, useMoneda, type Moneda } from "@/lib/moneda";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ElegirModo } from "@/components/ModoCuentas";
 import { useRouter, useSearchParams } from "next/navigation";
-import { apiOnboarding, type CatalogItem, type MetaTipo, type OnboardingState, type OnboardingSummary, type Perfil, type Propuesta } from "@/lib/api.onboarding";
+import { apiOnboarding, type CatalogItem, type MetaTipo, type OnboardingState, type OnboardingSummary, type Perfil, type Propuesta, type PropuestaGasto } from "@/lib/api.onboarding";
 import { soles } from "@/lib/format";
 import { Toast, useToast } from "@/components/ui";
 
@@ -51,6 +51,9 @@ function Bienvenida() {
   const [celular, setCelular] = useState("");
   // presupuesto 50/30/20
   const [prop, setProp] = useState<Propuesta | null>(null);
+  const [gasto, setGasto] = useState<PropuestaGasto | null>(null);
+  const [modo, setModo] = useState<"gasto" | "5030">("5030");
+  const [ajustado, setAjustado] = useState(false);
   const [propBusy, setPropBusy] = useState(false);
   const [montos, setMontos] = useState<Record<string, string>>({});
   const [usaPresupuesto, setUsaPresupuesto] = useState(false);
@@ -107,12 +110,12 @@ function Bienvenida() {
   const [propErr, setPropErr] = useState<string | null>(null);
   useEffect(() => {
     if (paso !== "presupuesto") return;
-    if (ingresoEfectivo <= 0) { setProp(null); return; }
+    if (ingresoEfectivo <= 0 && !reabrir) { setProp(null); return; }
     if (prop) return; // ya hay propuesta (el usuario puede estar editando montos)
     let vivo = true;
     setPropBusy(true); setPropErr(null);
     apiOnboarding.propuesta(reabrir ? {} : { profile: perfil, income_cents: ingresoCents, fixed_cents: fijosCents })
-      .then((r) => { if (!vivo) return; setProp(r.propuesta); setMontos(Object.fromEntries(r.propuesta.items.map((it) => [it.category_id, String(it.limit_cents / 100)]))); })
+      .then((r) => { if (!vivo) return; setProp(r.propuesta); const g = r.segun_gasto ?? null; setGasto(g); setAjustado(false); setModo(g ? "gasto" : "5030"); setMontos(Object.fromEntries((g ?? r.propuesta).items.map((it) => [it.category_id, String(it.limit_cents / 100)]))); })
       .catch((e: Error) => { if (vivo) setPropErr(e.message || "No se pudo calcular la propuesta."); })
       .finally(() => { if (vivo) setPropBusy(false); });
     return () => { vivo = false; };
@@ -121,7 +124,12 @@ function Bienvenida() {
 
   useEffect(() => { if (paso !== "presupuesto" && paso !== "meta" && paso !== "correo" && paso !== "listo") setProp(null); }, [paso]);
 
-  const itemsPresupuesto = useMemo(() => (prop?.items ?? []).map((it) => ({ ...it, limit_cents: toCents(montos[it.category_id] ?? "") })), [prop, montos]);
+  const conGasto = modo === "gasto" && !!gasto;
+  const itemsPresupuesto = useMemo(() => ((conGasto ? gasto?.items : prop?.items) ?? []).map((it) => ({ ...it, limit_cents: toCents(montos[it.category_id] ?? "") })), [conGasto, gasto, prop, montos]);
+  const elegirModo = (m: "gasto" | "5030", aj = false) => {
+    setModo(m); setAjustado(aj);
+    setMontos(Object.fromEntries(m === "gasto" ? (gasto?.items ?? []).map((it) => [it.category_id, String((aj ? it.fitted_cents : it.limit_cents) / 100)]) : (prop?.items ?? []).map((it) => [it.category_id, String(it.limit_cents / 100)])));
+  };
   const totNec = itemsPresupuesto.filter((x) => x.nature === "necesidad").reduce((t, x) => t + x.limit_cents, 0);
   const totGus = itemsPresupuesto.filter((x) => x.nature === "gusto").reduce((t, x) => t + x.limit_cents, 0);
   const totPresupuesto = totNec + totGus;
@@ -321,8 +329,15 @@ function Bienvenida() {
 
       {paso === "presupuesto" && (
         <>
-          <h2>Tu presupuesto 50/30/20</h2>
-          {ingresoEfectivo <= 0 ? (
+          <h2>{gasto ? "Arma tu presupuesto" : "Tu presupuesto 50/30/20"}</h2>
+          {gasto && (
+            <div className="seg" role="radiogroup" aria-label="Cómo armarlo" style={{ width: "100%", margin: "4px 0 10px" }}>
+              {([["gasto", "Según lo que gastas"], ["5030", "50/30/20"]] as const).map(([k, x]) => <button key={k} type="button" role="radio" aria-checked={modo === k} aria-pressed={modo === k} style={{ flex: 1 }} onClick={() => elegirModo(k)}>{x}</button>)}
+            </div>
+          )}
+          {conGasto && gasto ? (
+            <TopesSegunGasto g={gasto} items={itemsPresupuesto} montos={montos} setMonto={(id, v) => setMontos((m) => ({ ...m, [id]: v }))} total={totPresupuesto} ajustado={ajustado} onAjustar={() => elegirModo("gasto", true)} onVolver={() => elegirModo("gasto")} />
+          ) : ingresoEfectivo <= 0 ? (
             <>
               <p className="sub">Sin tu ingreso no puedo proponerte topes. {reabrir ? "Ponlo en Configuración o escríbele a LucaBot \"/ingreso 3500\" y vuelve aquí." : "Si quieres, vuelve un paso y escríbelo; si no, lo saltamos y lo armas después desde Presupuestos."}</p>
               <div className="card ob-aviso">💡 El 50/30/20 reparte tu ingreso en Necesidades (50 %), Gustos (30 %) y Ahorro (20 %).</div>
@@ -464,5 +479,36 @@ function Bienvenida() {
       )}
       <Toast msg={toast} />
     </div>
+  );
+}
+
+/** PR1 · topes según lo habitual de los últimos meses, con 10 % menos; avisa si no entra en el sueldo y lo ajusta */
+function TopesSegunGasto({ g, items, montos, setMonto, total, ajustado, onAjustar, onVolver }: { g: PropuestaGasto; items: { category_id: string; name: string; emoji: string }[]; montos: Record<string, string>; setMonto: (id: string, v: string) => void; total: number; ajustado: boolean; onAjustar: () => void; onVolver: () => void }) {
+  const de = (id: string) => g.items.find((x) => x.category_id === id)!;
+  const hayTopes = g.items.some((x) => x.current_cents !== null);
+  const pasa = g.income_cents > 0 ? total - g.available_cents : 0;
+  return (
+    <>
+      <p className="sub">{ajustado ? <>Ajustado para que entre: primero recorté los gustos{g.cut_needs ? " y después un poco lo demás" : ""}.</> : <>Miré {g.months === 1 ? "tu último mes" : `tus últimos ${g.months} meses`} y te propongo 10 % menos de lo que sueles gastar.</>} Puedes cambiar cualquier monto.</p>
+      <div className="ob-bloque">
+        <div className="fieldrow" style={{ marginTop: 0 }}><small className="muted">Categoría</small><small className="muted" style={{ textAlign: "right" }}>Tope al mes</small></div>
+        {items.map((it) => (
+          <div className="fieldrow" key={it.category_id}>
+            <span>{it.emoji} {it.name}<br /><small className="muted">sueles gastar {soles(de(it.category_id).typical_cents)}{de(it.category_id).current_cents !== null ? ` · tope hoy ${soles(de(it.category_id).current_cents!)}` : ""}</small></span>
+            <input className="field" inputMode="decimal" aria-label={`Tope de ${it.name}`} value={montos[it.category_id] ?? ""} onChange={(e) => setMonto(it.category_id, e.target.value)} />
+          </div>
+        ))}
+      </div>
+      <div className="ob-total"><span>Topes del mes</span><b>{soles(total)}{g.income_cents > 0 ? ` de ${soles(g.available_cents)}` : ""}</b></div>
+      {g.income_cents > 0 && (
+        <div className="card" style={{ marginTop: 10, borderLeft: `4px solid var(--${pasa > 0 ? "bad" : "ok"})` }}>
+          {pasa > 0 ? <>Con estos topes <b>te pasas por {soles(pasa)}</b>.</> : pasa > -10000 ? <>Ya entra en tu sueldo, pero casi no queda para ahorrar.</> : <>Te quedarían <b>{soles(-pasa)}</b> para ahorrar.</>}
+          <br /><small className="muted">De tu ingreso de {soles(g.income_cents)} resté {soles(g.fixed_cents)} de pagos fijos{g.installments_cents > 0 ? ` y ${soles(g.installments_cents)} de cuotas de tarjeta` : ""}.</small>
+          {pasa > 0 && !ajustado && <button type="button" className="btn sm block" style={{ marginTop: 10 }} onClick={onAjustar}>Ajustar para que entre</button>}
+        </div>
+      )}
+      {ajustado && <button type="button" className="btn sm ghost block" style={{ marginTop: 8 }} onClick={onVolver}>Volver a 10 % menos</button>}
+      {hayTopes && <p className="hint">Ya tienes topes. No cambian hasta que guardes estos.</p>}
+    </>
   );
 }

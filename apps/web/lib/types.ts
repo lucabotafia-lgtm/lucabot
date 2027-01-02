@@ -59,11 +59,13 @@ export type Home = {
     por_confirmar: number;
     por_clasificar: number;
     total: number;
+    line_alerts?: { card: string; name: string; due_date: string; amount_cents: number; available_cents: number }[];
     card_payment?: { name: string; due_in_days: number; amount_cents: number };
   };
   money: { disponible_cents: number; ahorrado_cents: number; total_cents: number };
   commitments: Commitment[];
   commitments_total: number;
+  card_charges?: { count: number; amount_cents: number };
   /** PEDIDO WEB (opcional): racha y nivel de gamificación para la franja del Home. */
   gamification?: { level_name: string; points: number; streak_days: number; record_days: number; level_pct: number };
 };
@@ -77,6 +79,8 @@ export type Commitment = {
   paid: boolean;
   /** se cobra en una tarjeta: se paga con ella y no se resta otra vez del Libre */
   on_card?: boolean;
+  /** pago de tarjeta: qué trae */
+  includes?: { label: string; amount_cents: number }[];
   /** Solo en GET /api/commitments (CAMBIO del backend): la web lo arma desde `next_due`; cuenta y categoría del compromiso. */
   account?: { id: string; name: string; bank: string | null; type: string } | null;
   category?: CategoryRef | null;

@@ -11,6 +11,7 @@ import {
   monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db, type Account
 } from '@lucabot/core';
 import { badRequest, notFound } from '../errors.js';
+import { cardCharges, type CardCharge, type LineAlert } from '../services/views.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 
 // Módulo "metas": Metas · Calendario · Préstamos · Tarjetas. Rutas bajo /api/metas/... (ver docs/RONDA_FINAL.md).
@@ -251,8 +252,9 @@ export async function register(app: FastifyInstance): Promise<void> {
       const now = new Date();
       const accounts = await listAccounts(db, u.id);
       const cards = await cardsView(db, u, now, accounts);
-      const out = [] as (Awaited<ReturnType<typeof cardsView>>[number] & { last_reconciliation: Awaited<ReturnType<typeof lastCardReconciliation>> })[];
-      for (const c of cards) out.push({ ...c, last_reconciliation: await lastCardReconciliation(db, u.id, c.account.id) });
+      const out = [] as (Awaited<ReturnType<typeof cardsView>>[number] & { charges: CardCharge[]; line_alert: LineAlert | null; last_reconciliation: Awaited<ReturnType<typeof lastCardReconciliation>> })[];
+      const cargos = await cardCharges(db, u, now);
+      for (const c of cards) out.push({ ...c, charges: cargos.get(c.account.id)?.charges ?? [], line_alert: cargos.get(c.account.id)?.alert ?? null, last_reconciliation: await lastCardReconciliation(db, u.id, c.account.id) });
       // "Este mes": gastaste / salió de tus cuentas / en la tarjeta (A.11.4) y "% con tarjeta este mes" (A.11.1)
       const s = await monthSummary(db, u, now);
       const creditIds = new Set(accounts.filter((a) => a.type === 'credito').map((a) => a.id));

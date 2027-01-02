@@ -218,6 +218,7 @@ export function goalRhythmView(g: GoalExt, today: Ymd): GoalRhythmView {
 
 export interface CalendarPayment {
   kind: 'compromiso' | 'meta' | 'tarjeta';
+  on_card?: boolean;          // se cobra en una tarjeta que ya tiene su pago en compromisos: no suma aparte
   created_on?: Ymd;           // compromiso: día de creación (los atrasados no miran meses anteriores)
   id: string;                 // commitment_id | goal_id | account_id
   name: string;
@@ -284,6 +285,7 @@ async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today:
   const needCards = occ.some((o) => (o.base_amount_cents ?? o.amount_cents) === 0 && o.account?.type === 'credito');
   const cards = needCards ? await cardsView(db, user, undefined, accounts) : [];
   const cardDue = dueByCard ?? new Map(cards.map((c) => [c.account.id, c.closed?.pending_cents ?? 0]));
+  const conPago = new Set(occ.filter((o) => (o.base_amount_cents ?? o.amount_cents) === 0 && o.account?.type === 'credito').map((o) => o.account_id));
   const out: CalendarPayment[] = [];
   for (const o of occ as Occurrence[]) {
     const until = post.get(`${o.id}|${o.period}`);
@@ -296,7 +298,7 @@ async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today:
       if (!o.paid && (!payMonth || monthOf(o.next_due) !== payMonth || amount <= 0)) continue;
       if (!o.paid && card?.closed) amount = card.closed.pending_cents;
     }
-    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: amount, due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today, account_id: o.account_id, ...(o.overridden ? { overridden: true } : {}), ...(o.created_on ? { created_on: o.created_on } : {}) });
+    out.push({ kind: 'compromiso', id: o.id, name: o.name, emoji: o.emoji, amount_cents: amount, due, original_due: o.next_due, period: o.period, paid: o.paid, postponed: !!until, overdue: !o.paid && due < today, account_id: o.account_id, ...((o.base_amount_cents ?? o.amount_cents) > 0 && conPago.has(o.account_id) ? { on_card: true } : {}), ...(o.overridden ? { overridden: true } : {}), ...(o.created_on ? { created_on: o.created_on } : {}) });
   }
   // aportes de metas
   const months = new Set<string>();
@@ -404,7 +406,7 @@ export async function upcomingPayments(db: Db, user: UserRow, days = 30, now = n
       items.push({ ...p, amount_cents: due, paid: false });
       continue;
     }
-    if (p.paid) continue;
+    if (p.paid || p.on_card) continue; // lo de la tarjeta se paga con ella
     items.push(p);
   }
   items.sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : 0));

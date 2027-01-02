@@ -133,3 +133,56 @@ export function aporteMensualSugerido(targetCents: number, currentMonth: string,
   const falta = Math.max(0, targetCents - savedCents);
   return aSolesEnteros(falta / mesesRestantes(currentMonth, targetMonth));
 }
+
+// ---------- PR1 · Topes según lo que gastas de verdad ----------
+export const MESES_HISTORIAL = 6;
+export const RECORTE_PCT = 10;
+/** Al ajustar: los gustos bajan primero, hasta 25 % de lo habitual; después las necesidades, hasta 60 % */
+const PISO_GUSTO = 0.25; const PISO_NECESIDAD = 0.6;
+export interface GastoItem extends PropuestaItem { typical_cents: number; fitted_cents: number; current_cents: number | null }
+export interface PropuestaGasto {
+  months: number; income_cents: number; fixed_cents: number; installments_cents: number;
+  available_cents: number;      // ingreso − pagos fijos − cuotas de tarjeta
+  items: GastoItem[]; total_cents: number; over_cents: number;
+  fitted_total_cents: number; fitted_ok: boolean; cut_needs: boolean;
+}
+/** Mediana: un mes raro no mueve lo habitual */
+export function mediana(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
+}
+export function proponerSegunGasto(input: { income_cents: number; fixed_cents: number; installments_cents: number; categories: CatIn[]; spent: Map<string, number>[]; current?: Map<string, number> }): PropuestaGasto | null {
+  const meses = input.spent;
+  if (!meses.length) return null;
+  const sol = (c: number) => Math.floor(c / 100) * 100;
+  const items: GastoItem[] = input.categories
+    .filter((c) => !c.parent_id && !c.is_fixed && !SIN_TOPE.has(c.name) && c.nature !== 'ahorro')
+    .map((c) => {
+      const typical = mediana(meses.map((m) => m.get(c.id) ?? 0));
+      const limit = aSolesEnteros(typical * (1 - RECORTE_PCT / 100));
+      return { category_id: c.id, name: c.name, emoji: c.emoji ?? '📦', nature: (c.nature ?? 'gusto') as Nature, typical_cents: typical, limit_cents: limit, fitted_cents: limit, current_cents: input.current?.get(c.id) ?? null };
+    })
+    .filter((i) => i.typical_cents >= 1000)
+    .sort((a, b) => (a.nature === b.nature ? b.typical_cents - a.typical_cents : a.nature === 'necesidad' ? -1 : 1));
+  if (!items.length) return null;
+  const suma = (xs: GastoItem[], k: 'limit_cents' | 'fitted_cents') => xs.reduce((t, i) => t + i[k], 0);
+  const available = Math.max(0, input.income_cents - input.fixed_cents - input.installments_cents);
+  const total = suma(items, 'limit_cents');
+  const over = input.income_cents > 0 ? Math.max(0, total - available) : 0;
+  let cut_needs = false;
+  if (over > 0) {
+    let falta = over;
+    for (const [nature, piso] of [['gusto', PISO_GUSTO], ['necesidad', PISO_NECESIDAD]] as const) {
+      const xs = items.filter((i) => i.nature === nature);
+      const margen = xs.reduce((t, i) => t + Math.max(0, i.limit_cents - i.typical_cents * piso), 0);
+      if (falta <= 0 || margen <= 0) continue;
+      const f = Math.min(1, falta / margen);
+      if (nature === 'necesidad') cut_needs = true;
+      for (const i of xs) i.fitted_cents = Math.max(100, sol(i.limit_cents - Math.max(0, i.limit_cents - i.typical_cents * piso) * f));
+      falta = suma(items, 'fitted_cents') - available;
+    }
+  }
+  const fitted = suma(items, 'fitted_cents');
+  return { months: meses.length, income_cents: input.income_cents, fixed_cents: input.fixed_cents, installments_cents: input.installments_cents, available_cents: available, items, total_cents: total, over_cents: over, fitted_total_cents: fitted, fitted_ok: fitted <= available, cut_needs };
+}

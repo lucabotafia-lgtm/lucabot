@@ -45,13 +45,13 @@ export default function Presupuestos() {
 
   return (
     <div className="fade-up">
-      <PageTitle extra={data && data.without_budget.length > 0 ? <button className="btn sm" onClick={() => setNuevo(true)}>+ Poner tope</button> : undefined}>Presupuestos · {mes}</PageTitle>
+      <PageTitle extra={data && data.items.length > 0 ? <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm ghost">Proponer topes</Link>{data.without_budget.length > 0 && <button className="btn sm" onClick={() => setNuevo(true)}>+ Poner tope</button>}</span> : undefined}>Presupuestos · {mes}</PageTitle>
       {error && <ErrorCard msg={error} retry={refetch} />}
       {loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={1} /><div className="hm-cards">{Array.from({ length: 6 }).map((_, i) => <SkCard key={i} lines={1} />)}</div></div>}
 
       {sinDatos && (
         <Empty emoji="🎯" title="Todavía no tienes topes" example={`Un tope es cuánto quieres gastar como máximo en una categoría al mes. Ej.: Comida ${sym()} 400. LucaBot te avisa al 70 % y al 90 %.`}
-          action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm">Armarlo con la regla 50/30/20</Link>{data!.without_budget.length > 0 && <button className="btn sm ghost" onClick={() => setNuevo(true)}>Poner un tope a mano</button>}</div>} />
+          action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm">Armar mi presupuesto</Link>{data!.without_budget.length > 0 && <button className="btn sm ghost" onClick={() => setNuevo(true)}>Poner un tope a mano</button>}</div>} />
       )}
 
       {data && data.items.length > 0 && (

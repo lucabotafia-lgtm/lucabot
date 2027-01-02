@@ -3,6 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  cardsView, effectiveBudgets, monthAggregates, addMonths, mediana, proponerSegunGasto, MESES_HISTORIAL, type PropuestaGasto,
   type Db, type UserRow, type Goal, type Perfil, type Propuesta,
   listCategories, listCommitments, createGoal, getOnboardingExtras, setOnboardingExtras, upsertBudgets, budgetTotalForMonth,
   proponerPresupuesto, categoriasOcultasPorPerfil, perfilByKey, metaByKey, aporteMensualSugerido, todayYmd, monthLastDay, PERFILES, METAS
@@ -53,6 +54,19 @@ export async function propuestaParaUsuario(db: Db, user: UserRow, overrides: { p
   return proponerPresupuesto({ income_cents: income, fixed_cents: fixed, profile, categories: cats });
 }
 
+/** Topes según lo que gasta de verdad: lo habitual de sus últimos 6 meses completos, menos 10 %. Null si todavía no tiene un mes con gastos. */
+export async function propuestaSegunGasto(db: Db, user: UserRow, now = new Date()): Promise<PropuestaGasto | null> {
+  const mes = todayYmd(now, user.timezone).slice(0, 7);
+  const meses = Array.from({ length: MESES_HISTORIAL }, (_, i) => addMonths(mes, i - MESES_HISTORIAL));
+  const agg = await monthAggregates(db, user, meses);
+  const desde = meses.findIndex((m) => (agg.get(m)?.expense_cents ?? 0) > 0); // desde que empezó a anotar
+  if (desde < 0) return null;
+  const filas = meses.slice(desde).map((m) => agg.get(m)!);
+  const [cats, fixed, cards, current] = await Promise.all([listCategories(db, user.id, 'gasto'), pagosFijosMensuales(db, user.id), cardsView(db, user, now), effectiveBudgets(db, user.id, mes)]);
+  const income = !user.income_variable && user.monthly_income_cents ? user.monthly_income_cents : mediana(filas.map((f) => f.income_cents)) || (user.monthly_income_cents ?? 0);
+  return proponerSegunGasto({ income_cents: income, fixed_cents: fixed, installments_cents: cards.filter((c) => c.account.is_active).reduce((t, c) => t + c.committed_monthly_cents, 0), categories: cats, spent: filas.map((f) => f.by_category), current });
+}
+
 /** Guarda el perfil y las categorías globales que oculta. */
 export async function guardarPerfil(db: Db, userId: string, profile: Perfil): Promise<string[]> {
   const all = await listCategories(db, userId, 'gasto');
@@ -97,7 +111,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       const b = parse(z.object({ profile: perfilSchema.nullable().optional(), income_cents: cents.nullable().optional(), fixed_cents: cents.nullable().optional() }).default({}), req.body ?? {});
       const month = todayYmd(new Date(), u.timezone).slice(0, 7);
       const p = await propuestaParaUsuario(app.db, u, b);
-      return { month, has_budget: (await budgetTotalForMonth(app.db, u.id, month)) > 0, propuesta: p };
+      return { month, has_budget: (await budgetTotalForMonth(app.db, u.id, month)) > 0, propuesta: p, segun_gasto: b.income_cents == null ? await propuestaSegunGasto(app.db, u) : null };
     });
 
     /** Guarda los topes del mes actual (usuario ya registrado que reabre el paso, o botón del bot). */

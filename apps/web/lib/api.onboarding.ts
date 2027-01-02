@@ -36,6 +36,9 @@ export type OnboardingState = {
 
 export type PropuestaItem = { category_id: string; name: string; emoji: string; nature: "necesidad" | "gusto"; limit_cents: number };
 export type Propuesta = { income_cents: number; fixed_cents: number; necesidades_objetivo_cents: number; necesidades_cents: number; gustos_cents: number; ahorro_cents: number; items: PropuestaItem[]; total_cents: number };
+export type GastoItem = PropuestaItem & { typical_cents: number; fitted_cents: number; current_cents: number | null };
+/** Topes según lo que gasta de verdad (últimos 6 meses, 10 % menos); null si aún no tiene historial */
+export type PropuestaGasto = { months: number; income_cents: number; fixed_cents: number; installments_cents: number; available_cents: number; items: GastoItem[]; total_cents: number; over_cents: number; fitted_total_cents: number; fitted_ok: boolean; cut_needs: boolean };
 export type MetaInput = { kind: MetaTipo; name?: string; target_cents: number; target_month: string };
 export type GoalOut = { id: string; name: string; emoji: string; target_cents: number; monthly_cents: number; deadline: string | null };
 
@@ -87,7 +90,7 @@ export const apiOnboarding = {
     return call("GET", "/api/onboarding");
   },
   /** Propuesta 50/30/20 sin guardar. Con datos de la pantalla (perfil, ingreso, pagos fijos) o, si se omiten, con lo guardado. */
-  propuesta(b: { profile?: Perfil | null; income_cents?: number | null; fixed_cents?: number | null } = {}): Promise<{ month: string; has_budget: boolean; propuesta: Propuesta }> {
+  propuesta(b: { profile?: Perfil | null; income_cents?: number | null; fixed_cents?: number | null } = {}): Promise<{ month: string; has_budget: boolean; propuesta: Propuesta; segun_gasto?: PropuestaGasto | null }> {
     if (IS_DEMO) return d({ month: "2026-04", has_budget: false, propuesta: demoPropuesta(b.income_cents ?? 350000) });
     return call("POST", "/api/onboarding/propuesta", b);
   },

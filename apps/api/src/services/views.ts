@@ -2,7 +2,7 @@
 import {
   monthSummary, weekColors, orderCommitments, budgetItems, greeting, monthLabel, toUser, type UserRow, type Db, type MonthSummary,
   periodDays, aggregateByDay, listConfirmedRows, classifyAgg, isHormiga, rule503020, monthStatus, color, dayLabel, weekdayLetter, monthInfo,
-  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveOccurrences, addDays, cardDues,
+  effectiveBudgets, categoryIndex, listAccounts, todayYmd, dayOfMonth, type Nature, type Ymd, commitmentOccurrences, resolveOccurrences, addDays, cardDues, cardsView, cardTransactions, type CardView,
   type Account, type Goal,
   savingDelta,
   // frente home
@@ -28,7 +28,7 @@ export function goalView(g: Goal, now = new Date(), tz = 'America/Lima') {
 export async function homeView(db: Db, user: UserRow, now = new Date()) {
   const s = await monthSummary(db, user, now);
   // compromisos del mes: primero los pendientes por fecha, después los pagados
-  const ordered = orderCommitments(s.commitments);
+  const ordered = orderCommitments(s.commitments.filter((o) => !o.on_card)); // solo lo que sale de sus cuentas; lo de la tarjeta vive en Tarjetas
   const top = ordered.slice(0, 8); // la lista corta del inicio: entran todos los de un mes normal, también el pago de la tarjeta
   // frente home: sugerencias nuevas del coach, tarjeta "Reporte listo" (día 1 al 7, hasta abrirlo) y cierre de mes con sobrante (día 1 al 3)
   const [suggestions, repListo, cierre] = await Promise.all([
@@ -36,6 +36,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
     s.info.day <= 7 ? reporteListo(db, user, now).catch(() => null) : Promise.resolve(null),
     s.info.day <= 3 ? cierreMes(db, user, now).catch(() => null) : Promise.resolve(null)
   ]);
+  const line_alerts = s.card_commitments_cents > 0 ? [...(await cardCharges(db, user, now).catch(() => new Map())).values()].map((x) => x.alert).filter((x): x is LineAlert => !!x) : [];
   const suggestions_new = suggestions.filter((x) => x.status === 'nueva').length;
   let report_ready: (NonNullable<typeof repListo> & { href: string }) | null = null;
   if (repListo && repListo.expense_cents > 0 && !(await hasHomeMark(db, user.id, `reporte:${repListo.month}`))) report_ready = { ...repListo, href: `/reportes?mes=${repListo.month}` };
@@ -78,10 +79,11 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
       streak_days: s.streak_days,
       week: weekColors(s).map(({ weekday, color: c, is_today }) => ({ weekday, color: c, is_today }))
     },
-    pending: { ...s.pending, ...(s.card_payment ? { card_payment: s.card_payment } : {}), suggestions_new },
+    pending: { ...s.pending, line_alerts, ...(s.card_payment ? { card_payment: s.card_payment } : {}), suggestions_new },
     money: { ...s.money, ...(usd_cents > 0 ? { usd_cents } : {}) },
     commitments: top.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid, ...(o.on_card ? { on_card: true } : {}) })),
-    commitments_total: s.commitments.length,
+    commitments_total: ordered.length,
+    card_charges: { count: s.commitments.filter((o) => o.on_card && !o.paid).length, amount_cents: s.card_commitments_cents },
     report_ready,
     month_close
   };
@@ -394,6 +396,52 @@ export async function upcomingCommitments(db: Db, user: UserRow, days = 30, now 
   const accounts = await listAccounts(db, user.id);
   const occ = await commitmentOccurrences(db, user.id, first, addDays(today, days));
   return resolveOccurrences(occ, accounts, await cardDues(db, user, now, accounts)); // "pago de tarjeta" vale lo que vence del corte cerrado, en el mes que toca
+}
+
+export interface CardCharge { id: string; name: string; emoji: string; amount_cents: number; due_date: Ymd; pay_date: Ymd | null }
+export interface LineAlert { card: string; account_id: string; name: string; due_date: Ymd; amount_cents: number; available_cents: number }
+/** Lo que se va a cobrar en cada tarjeta en los próximos 30 días, en qué pago entra, y si la línea no alcanza para el primero que ya no cabe */
+export async function cardCharges(db: Db, user: UserRow, now = new Date()): Promise<Map<string, { charges: CardCharge[]; alert: LineAlert | null }>> {
+  const [cards, items] = await Promise.all([cardsView(db, user, now), upcomingCommitments(db, user, 30, now)]);
+  const out = new Map<string, { charges: CardCharge[]; alert: LineAlert | null }>();
+  for (const c of cards) {
+    const mine = items.filter((i) => i.on_card && !i.paid && i.account_id === c.account.id).sort((a, b) => (a.next_due < b.next_due ? -1 : 1));
+    let usado = 0; let alert: LineAlert | null = null;
+    for (const i of mine) {
+      usado += i.amount_cents;
+      if (!alert && c.available_cents !== null && usado > c.available_cents) alert = { card: c.account.name, account_id: c.account.id, name: i.name, due_date: i.next_due, amount_cents: i.amount_cents, available_cents: c.available_cents };
+    }
+    const entra = (d: Ymd): Ymd | null => (!c.current ? null : d <= c.current.cut ? c.current.pay_date : c.statements.find((s) => s.cut >= d)?.pay_date ?? null);
+    out.set(c.account.id, { charges: mine.map((i) => ({ id: i.id, name: i.name, emoji: i.emoji, amount_cents: i.amount_cents, due_date: i.next_due, pay_date: entra(i.next_due) })), alert });
+  }
+  return out;
+}
+
+/** Qué trae el pago de la tarjeta: suscripciones, cuotas, otras compras y lo que venía de antes */
+async function pagoIncluye(db: Db, user: UserRow, now: Date, accountId: string, cards: CardView[], cats: Awaited<ReturnType<typeof categoryIndex>>): Promise<{ label: string; amount_cents: number }[]> {
+  const st = cards.find((c) => c.account.id === accountId)?.closed;
+  if (!st) return [];
+  const prev = addDays(st.cut, -27) ; const desde = `${monthInfo(now, user.timezone, prev.slice(0, 7)).month}-${st.cut.slice(8)}`;
+  let subs = 0;
+  for (const t of await cardTransactions(db, user.id, accountId)) {
+    const d = todayYmd(new Date(t.occurred_at), user.timezone);
+    if (t.type === 'gasto' && t.account_id === accountId && !t.installments_total && d > (desde < st.cut ? desde : addDays(st.cut, -31)) && d <= st.cut && /suscrip/i.test(cats.root(t.category_id)?.name ?? '')) subs += t.amount_home_cents;
+  }
+  subs = Math.min(subs, st.purchases_cents);
+  return [
+    { label: 'Suscripciones', amount_cents: subs }, { label: 'Otras compras', amount_cents: st.purchases_cents - subs }, { label: 'Cuotas', amount_cents: st.installments_cents },
+    { label: 'Saldo anterior e intereses', amount_cents: st.carried_cents + st.interest_cents }, { label: 'Ya pagaste', amount_cents: -st.payments_cents }
+  ].filter((x) => x.amount_cents !== 0);
+}
+/** Compromisos para la pestaña de la web: el pago de cada tarjeta dice qué trae */
+export async function commitmentsView(db: Db, user: UserRow, now = new Date()) {
+  const items = await upcomingCommitments(db, user, 30, now);
+  const pagos = items.filter((i) => !i.paid && i.account?.type === 'credito' && !i.on_card);
+  if (!pagos.length) return items;
+  const [cards, cats] = await Promise.all([cardsView(db, user, now), categoryIndex(db, user.id)]);
+  const out = [] as ((typeof items)[number] & { includes?: { label: string; amount_cents: number }[] })[];
+  for (const i of items) out.push(pagos.includes(i) && i.account_id ? { ...i, includes: await pagoIncluye(db, user, now, i.account_id, cards, cats) } : i);
+  return out;
 }
 
 export { color, dayLabel, type MonthSummary };

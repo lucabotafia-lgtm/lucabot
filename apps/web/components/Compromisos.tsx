@@ -2,7 +2,7 @@
 
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { api } from "@/lib/api";
 import { fechaCorta, soles } from "@/lib/format";
 import type { Commitment } from "@/lib/types";
@@ -37,37 +37,56 @@ export function Compromisos() {
   }
   if (error) return <ErrorCard msg={error} retry={refetch} />;
   if (loading || !data) return <SkCard lines={4} />;
-  const pend = data.items.filter((k) => !k.paid).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
-  const pagados = data.items.filter((k) => k.paid);
-  const total = pend.filter((k) => !k.on_card).reduce((s, k) => s + k.amount_cents, 0);
-  const enTarjeta = pend.filter((k) => k.on_card).reduce((s, k) => s + k.amount_cents, 0);
+  const pend = data.items.filter((k) => !k.paid && !k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
+  const pagados = data.items.filter((k) => k.paid && !k.on_card);
+  const total = pend.reduce((s, k) => s + k.amount_cents, 0);
+  // lo que se cobra en una tarjeta va en su propio bloque y se edita en Tarjetas › Cargos que vienen
+  const deTarjeta = new Set(data.items.filter((k) => k.on_card).map((k) => k.id));
+  const conPago = new Set((todos.data?.items ?? []).filter((c) => c.amount_cents === 0 && c.account_id).map((c) => c.account_id));
+  const mios = (todos.data?.items ?? []).filter((c) => !deTarjeta.has(c.id) && !(c.amount_cents > 0 && c.account_id && conPago.has(c.account_id)));
+  const tarjeta = data.items.filter((k) => !k.paid && k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
   const esTarjeta = (k: Commitment) => k.account?.type === "credito" && !k.category && (byId(k.id)?.amount_cents ?? 1) === 0;
-  const activos = (todos.data?.items ?? []).filter((c) => !c.paused);
-  const pausados = (todos.data?.items ?? []).filter((c) => c.paused);
+  const activos = mios.filter((c) => !c.paused);
+  const pausados = mios.filter((c) => c.paused);
   const FREQ = { mensual: "mensual", semanal: "semanal", unico: "una vez" } as const;
   return (
     <div id="compromisos">
       <div className="row" style={{ border: 0, padding: "0 0 8px" }}>
-        <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, suscripciones, cuotas. Se descuenta de tu Libre antes de gastar.</span>
+        <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, servicios, el pago de tu tarjeta. Se descuenta de tu Libre antes de gastar.</span>
         <button className="btn sm" onClick={() => setEditar("nuevo")}>+ Compromiso</button>
       </div>
       {pend.length === 0 ? (
         <Empty emoji="🧾" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Compromiso” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
       ) : (
         <div className="card">
-          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Pendientes · {pend.length}</span><b className="tnum">{soles(total)}</b></div>
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Sale de tus cuentas · {pend.length}</span><b className="tnum">{soles(total)}</b></div>
           {pend.map((k) => (
-            <div className="row" key={`${k.id}-${k.due_date}`}>
-              <span>{k.emoji} {k.name}<br /><small className="muted">vence el {fechaCorta(k.due_date)}{byId(k.id)?.frequency ? ` · ${FREQ[byId(k.id)!.frequency]}` : ""}{k.on_card ? ` · va a ${k.account?.name ?? "tu tarjeta"}` : ""}</small></span>
+            <Fragment key={`${k.id}-${k.due_date}`}>
+            <div className="row">
+              <span>{k.emoji} {k.name}<br /><small className="muted">vence el {fechaCorta(k.due_date)}{byId(k.id)?.frequency ? ` · ${FREQ[byId(k.id)!.frequency]}` : ""}</small></span>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <span className={`amt ${k.on_card ? "muted" : "neg"}`}>−{soles(k.amount_cents)}</span>
+                <span className="amt neg">−{soles(k.amount_cents)}</span>
                 {esTarjeta(k) ? <Link href="/tarjetas" className="btn sm ghost">Pagar</Link> : <button className="btn sm ghost" onClick={() => setSel(k)}>Pagar</button>}
                 <button className="btn sm ghost" aria-label="Editar" title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>✏️</button>
                 <button className="btn sm ghost" aria-label="Pausar" title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>⏸</button>
               </span>
             </div>
+            {k.includes && k.includes.length > 0 && <details style={{ fontSize: 12.5, background: "var(--panel-2)", borderRadius: 10, padding: "4px 10px", margin: "2px 0 8px" }}><summary style={{ cursor: "pointer", color: "var(--teal-d)", minHeight: 24 }}>Qué incluye</summary>{k.includes.map((x) => <div key={x.label} className="muted" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{x.label}</span><span className="tnum">{x.amount_cents < 0 ? "−" : ""}{soles(Math.abs(x.amount_cents))}</span></div>)}</details>}
+            </Fragment>
           ))}
-          <p className="hint">El total ya está descontado de tu Libre para gastar.{enTarjeta > 0 ? ` Lo que va a tu tarjeta (${soles(enTarjeta)}) no suma aquí: lo pagas junto con ella.` : ""} ✏️ cambia el monto solo este mes, desde ahora o en todos; ⏸ pausa o termina.</p>
+          <p className="hint">El total ya está descontado de tu Libre para gastar. ✏️ cambia el monto solo este mes, desde ahora o en todos; ⏸ pausa o termina.</p>
+        </div>
+      )}
+      {tarjeta.length > 0 && (
+        <div className="card" style={{ marginTop: 10 }}>
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Va a tus tarjetas · {tarjeta.length}</span><b className="tnum muted">{soles(tarjeta.reduce((s, k) => s + k.amount_cents, 0))}</b></div>
+          {tarjeta.map((k) => (
+            <div className="row muted" key={`${k.id}-${k.due_date}`}>
+              <span>{k.emoji} {k.name}<br /><small>se cobra el {fechaCorta(k.due_date)} · {k.account?.name ?? "tarjeta"}</small></span>
+              <span className="tnum">{soles(k.amount_cents)}</span>
+            </div>
+          ))}
+          <p className="hint">No se resta de tu Libre: lo pagas junto con tu tarjeta. Para cambiarlos o pausarlos, entra a <Link href="/tarjetas" className="link">Tarjetas</Link>.</p>
         </div>
       )}
       {pagados.length > 0 && (
@@ -78,7 +97,7 @@ export function Compromisos() {
       )}
       {todos.data && (activos.length > 0 || pausados.length > 0) && (
         <div className="card" style={{ marginTop: 10 }}>
-          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Todos tus compromisos · {todos.data.items.length}</span><Link href="/calendario" className="link">Calendario ›</Link></div>
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Todos tus compromisos · {mios.length}</span><Link href="/calendario" className="link">Calendario ›</Link></div>
           {[...activos, ...pausados].map((c) => (
             <div className="row" key={c.id} style={{ opacity: c.paused ? 0.6 : 1 }}>
               <span>{c.emoji} {c.name}{c.paused ? <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10 }}>en pausa</span> : null}<br />
