@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.21.1 · 2 ene 2027* · Inicio más claro',
+  '· El pago de tu tarjeta sale solo en *Compromisos pendientes*, con los días que faltan. *Pendientes* queda para lo que tienes que confirmar o clasificar.',
+  '· Si tu Libre da negativo, ahora se ve en rojo.',
+  '',
   '*v0.21.0 · 2 ene 2027* · Tu Libre mira todo el mes',
   '· Si tu ingreso es fijo, tu *Libre* ya cuenta el sueldo que aún no entra, igual que ya restaba los pagos que vienen. Te lo digo siempre para que no confunda.',
   '· El *pago de cada tarjeta* entra solo en Compromisos, con lo que toca pagar este mes y no con toda tu deuda.',

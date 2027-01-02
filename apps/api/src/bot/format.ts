@@ -162,7 +162,7 @@ export function inicioText(s: MonthSummary, name: string, saludo: string, compro
     `${colorEmoji(s.status.color)} ${s.status.title}`
   ];
   if (s.pending.total) lines.push(`📝 ${s.pending.total} pendiente${s.pending.total === 1 ? '' : 's'}: ${s.pending.por_confirmar} por confirmar · ${s.pending.por_clasificar} por clasificar`);
-  if (s.card_payment) lines.push(`💳 ${s.card_payment.name}: ${S(s.card_payment.amount_cents)} ${s.card_payment.due_in_days <= 0 ? 'vence hoy' : `en ${s.card_payment.due_in_days} día${s.card_payment.due_in_days === 1 ? '' : 's'}`}`);
+  if (s.card_payment && !pend.some((c) => c.emoji === '💳' && c.name.endsWith(s.card_payment!.name))) lines.push(`💳 ${s.card_payment.name}: ${S(s.card_payment.amount_cents)} ${s.card_payment.due_in_days <= 0 ? 'vence hoy' : `en ${s.card_payment.due_in_days} día${s.card_payment.due_in_days === 1 ? '' : 's'}`}`);
   if (pend.length) lines.push(`📅 Próximos: ${pend.map((c) => `${c.emoji} ${c.name} ${S(c.amount_cents)} (${dayLabel(c.next_due)})`).join(' · ')}`);
   if (sugerencias) lines.push(`💡 ${sugerencias} sugerencia${sugerencias === 1 ? '' : 's'} nueva${sugerencias === 1 ? '' : 's'} del coach`);
   lines.push(`💰 Disponible ${S(s.money.disponible_cents)} · Ahorrado ${S(s.money.ahorrado_cents)}`);

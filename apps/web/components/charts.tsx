@@ -63,9 +63,9 @@ export function LibreCurve({ curve, forecast, redDays, days, today, libre, h = 1
           const p = curve.find((c) => c.day === d);
           return p ? <circle key={d} cx={X(d)} cy={Y(p.libre_cents)} r="3.5" fill="var(--bad)" /> : null;
         })}
-        {todayPt && <circle cx={X(todayPt.day)} cy={Y(todayPt.libre_cents)} r="4.5" fill="var(--teal)" stroke="var(--panel)" strokeWidth="2" />}
+        {todayPt && <circle cx={X(todayPt.day)} cy={Y(todayPt.libre_cents)} r="4.5" fill={libre < 0 ? "var(--bad)" : "var(--teal)"} stroke="var(--panel)" strokeWidth="2" />}
         {/* la etiqueta va a un lado de la línea del día: a la izquierda y debajo de la curva, o a la derecha y encima a inicios de mes */}
-        {todayPt && <text x={alFinal ? X(todayPt.day) - 9 : X(todayPt.day) + 9} textAnchor={alFinal ? "end" : "start"} y={alFinal && Y(todayPt.libre_cents) + 20 < h - 14 ? Y(todayPt.libre_cents) + 20 : Math.max(12, Y(todayPt.libre_cents) - 9)} stroke="var(--panel)" strokeWidth="4" paintOrder="stroke" fontSize="12" fontWeight="700" fill="var(--teal-d)">hoy {soles(Math.round(libre))}</text>}
+        {todayPt && <text x={alFinal ? X(todayPt.day) - 9 : X(todayPt.day) + 9} textAnchor={alFinal ? "end" : "start"} y={alFinal && Y(todayPt.libre_cents) + 20 < h - 14 ? Y(todayPt.libre_cents) + 20 : Math.max(12, Y(todayPt.libre_cents) - 9)} stroke="var(--panel)" strokeWidth="4" paintOrder="stroke" fontSize="12" fontWeight="700" fill={libre < 0 ? "var(--bad)" : "var(--teal-d)"}>hoy {soles(Math.round(libre))}</text>}
         <text x={X(0)} y={h} fontSize="11" fill="var(--muted)">1</text>
         <text x={X(days)} y={h} textAnchor="end" fontSize="11" fill="var(--muted)">{days}</text>
       </svg>

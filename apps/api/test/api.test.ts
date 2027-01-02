@@ -78,7 +78,7 @@ describe('/api/home', () => {
     expect(h.pending).toMatchObject({ por_confirmar: 1, por_clasificar: 1, total: 2 });
     expect(h.money.total_cents).toBe(h.money.disponible_cents + h.money.ahorrado_cents);
     expect(h.money.ahorrado_cents).toBe(270000);
-    expect(h.commitments.length).toBeLessThanOrEqual(3);
+    expect(h.commitments.length).toBeLessThanOrEqual(8);
     expect(h.commitments_total).toBeGreaterThanOrEqual(4);
     expect(h.month.income_cents).toBe(0); // el sueldo cayó el 30 del mes pasado
   });

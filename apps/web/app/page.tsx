@@ -161,7 +161,7 @@ function LibreCard({ h }: { h: Home }) {
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="kpi" style={{ color: "var(--teal-d)", fontSize: Math.abs(m.libre_cents) >= 1000000 ? 25 : 32, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
-          <div style={{ fontSize: 13 }}><b>{soles(m.libre_per_day_cents)} al día · {m.days_left} días</b></div>
+          <div style={{ fontSize: 13, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><b>{soles(m.libre_per_day_cents)} al día · {m.days_left} días</b></div>
           <small className="muted">{!p || p.expected_income_cents === 0 ? (m.libre_cents < 0 ? "Te falta para cubrir lo que vence este mes" : "Lo que te queda sin tocar compromisos ni ahorro") : p.expected_income_late ? "Cuenta tu sueldo, que se atrasó" : "Ya cuenta tu sueldo, que aún no entra"}</small>
         </div>
         <div style={{ textAlign: "center", flex: "none" }}>
@@ -184,7 +184,7 @@ function LibreCard({ h }: { h: Home }) {
       </div>
       <Link href="/flujo?p=mes" style={{ display: "block" }}>
         <LibreCurve curve={m.curve} forecast={m.curve_forecast} redDays={m.red_days} days={m.days_in_month} today={m.day} libre={m.libre_cents}
-          note={`el ${m.days_in_month}: ${num(Math.round(m.curve_forecast.at(-1)?.libre_cents ?? 0))} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
+          note={`el ${m.days_in_month}: ${(m.curve_forecast.at(-1)?.libre_cents ?? 0) < 0 ? "−" : ""}${num(Math.round(m.curve_forecast.at(-1)?.libre_cents ?? 0))} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
       </Link>
       <Link href="/flujo?p=mes" className="row" style={{ borderTop: "1px solid var(--line)", borderBottom: 0, padding: "8px 0 0", marginTop: 6 }}>
         <span><b>{m.budget_total_cents > 0 ? semaforoEmoji(m.status.color) : "📊"} {m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>
@@ -230,8 +230,8 @@ function HoyCard({ h }: { h: Home }) {
 function PendientesCard({ h }: { h: Home }) {
   const p = h.pending;
   const sug = p.suggestions_new ?? 0;
-  const vacio = p.por_confirmar === 0 && p.por_clasificar === 0 && !p.card_payment;
-  const total = p.total + sug + (p.card_payment ? 1 : 0);
+  const vacio = p.por_confirmar === 0 && p.por_clasificar === 0;
+  const total = p.total + sug;
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 6px" }}>
@@ -246,12 +246,6 @@ function PendientesCard({ h }: { h: Home }) {
           {p.por_clasificar > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur">📥 {p.por_clasificar} por clasificar</Link>}
           <Link href="/transacciones" className="link" style={{ marginLeft: "auto" }}>Transacciones ›</Link>
         </div>
-      )}
-      {p.card_payment && (
-        <Link href="/tarjetas" className="row" style={{ border: 0, padding: "8px 0 0" }}>
-          <span>💳 <b>Pago {p.card_payment.name} en {p.card_payment.due_in_days} días</b> <small className="muted">{soles(p.card_payment.amount_cents)}</small></span>
-          <span className="link">Tarjetas ›</span>
-        </Link>
       )}
       {sug > 0 && (
         <Link href="/asesor" className="row" style={{ border: 0, padding: "6px 0 0" }}>
@@ -290,6 +284,13 @@ function PlataCard({ h }: { h: Home }) {
   );
 }
 
+/** "hoy", "mañana", "en 16 días" o "venció" */
+function enDias(d: string): string {
+  const h = hoy();
+  const n = Math.round((Date.parse(d) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 86400000);
+  return n < 0 ? "venció" : n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`;
+}
+
 function CompromisosCard({ h }: { h: Home }) {
   return (
     <div className="card">
@@ -301,11 +302,11 @@ function CompromisosCard({ h }: { h: Home }) {
         <Empty emoji="🧾" title="Sin compromisos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre.`} action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
-          <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{k.paid ? <small className="muted"> · pagado</small> : k.on_card ? <small className="muted"> · va a tu tarjeta</small> : null}</span>
+          <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{!k.paid ? <small className="muted"> · {enDias(k.due_date)}</small> : null}{k.paid ? <small className="muted"> · pagado</small> : k.on_card ? <small className="muted"> · va a tu tarjeta</small> : null}</span>
           <span className={`amt ${k.paid || k.on_card ? "muted" : "neg"}`}>−{soles(k.amount_cents)}</span>
         </div>
       ))}
-      {h.commitments_total > h.commitments.length && <small className="muted" style={{ display: "block", paddingTop: 6 }}>+{h.commitments_total - h.commitments.length} más · total {num(h.commitments.reduce((s, k) => s + k.amount_cents, 0))} en estos tres</small>}
+      {h.commitments_total > h.commitments.length && <small className="muted" style={{ display: "block", paddingTop: 6 }}>y {h.commitments_total - h.commitments.length} más en Compromisos</small>}
     </div>
   );
 }

@@ -417,7 +417,7 @@ function Bienvenida() {
               <div className="row"><span>💵 Disponible</span><b>{soles(resumen.disponible_cents)}</b></div>
               {resumen.ahorrado_cents > 0 && <div className="row"><span>💎 Ahorrado</span><b>{soles(resumen.ahorrado_cents)}</b></div>}
               {resumen.commitments_pending_cents > 0 && <div className="row"><span>📌 Compromisos pendientes</span><b>−{soles(resumen.commitments_pending_cents)}</b></div>}
-              <div className="row" style={{ border: 0, paddingTop: 10 }}><b style={{ color: "var(--teal-d)" }}>✅ Libre para gastar</b><span className="kpi" style={{ color: "var(--teal-d)", fontSize: 22 }}>{soles(resumen.libre_cents)}</span></div>
+              <div className="row" style={{ border: 0, paddingTop: 10 }}><b style={{ color: "var(--teal-d)" }}>✅ Libre para gastar</b><span className="kpi" style={{ color: resumen.libre_cents < 0 ? "var(--bad)" : "var(--teal-d)", fontSize: 22 }}>{soles(resumen.libre_cents)}</span></div>
               <div className="row" style={{ border: 0, padding: 0, color: "var(--muted)", fontSize: 12 }}><span>{resumen.days_left} días hasta fin de mes</span><b>≈ {soles(resumen.libre_per_day_cents)} por día</b></div>
               {resumen.budget_total_cents > 0 && <div className="row" style={{ borderTop: "1px solid var(--line)", marginTop: 8, paddingTop: 8 }}><span>🎯 Presupuesto del mes</span><b>{soles(resumen.budget_total_cents)}</b></div>}
               {resumen.goal && <div className="row" style={{ border: 0 }}><span>{resumen.goal.emoji} Meta {resumen.goal.name}</span><b>{soles(resumen.goal.target_cents)} · {soles(resumen.goal.monthly_cents)}/mes</b></div>}

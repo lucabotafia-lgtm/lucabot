@@ -29,7 +29,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
   const s = await monthSummary(db, user, now);
   // compromisos del mes: primero los pendientes por fecha, después los pagados
   const ordered = orderCommitments(s.commitments);
-  const top3 = ordered.slice(0, 3);
+  const top = ordered.slice(0, 8); // la lista corta del inicio: entran todos los de un mes normal, también el pago de la tarjeta
   // frente home: sugerencias nuevas del coach, tarjeta "Reporte listo" (día 1 al 7, hasta abrirlo) y cierre de mes con sobrante (día 1 al 3)
   const [suggestions, repListo, cierre] = await Promise.all([
     listSuggestions(db, user.id).catch(() => []),
@@ -80,7 +80,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
     },
     pending: { ...s.pending, ...(s.card_payment ? { card_payment: s.card_payment } : {}), suggestions_new },
     money: { ...s.money, ...(usd_cents > 0 ? { usd_cents } : {}) },
-    commitments: top3.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid, ...(o.on_card ? { on_card: true } : {}) })),
+    commitments: top.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid, ...(o.on_card ? { on_card: true } : {}) })),
     commitments_total: s.commitments.length,
     report_ready,
     month_close
