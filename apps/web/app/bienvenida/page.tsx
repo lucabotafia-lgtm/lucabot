@@ -211,11 +211,10 @@ function Bienvenida() {
 
       {paso === "hola" && (
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: "center", gap: 10 }}>
-          <div style={{ font: "700 40px var(--display)", color: "var(--marca)" }}>LucaBot</div>
-          <div style={{ font: "700 20px var(--display)", textWrap: "balance" }}>En 3 minutos sabes cuánto tienes libre para gastar</div>
-          <div className="ob-lista">
-            {([["billetera", "Tus cuentas y cuánto hay en cada una"], ["compromisos", "Tus pagos fijos del mes"], ["presupuestos", "Un presupuesto para arrancar"]] as const).map(([n, t]) => <div key={n}><Icono n={n} size={20} /><span>{t}</span></div>)}
-          </div>
+          <div style={{ font: "700 44px var(--display)", color: "var(--teal)" }}>LucaBot</div>
+          <div style={{ fontWeight: 600 }}>Tu Coach Financiero Personal</div>
+          <div style={{ color: "var(--purple)", fontStyle: "italic" }}>Gestiona. Ahorra. Avanza.</div>
+          <p className="sub" style={{ marginTop: 24 }}>Son 3 minutos: tus cuentas, tus saldos, tus pagos fijos y un presupuesto 50/30/20 para arrancar. Con eso te digo cuánto tienes libre para gastar desde hoy.</p>
           <button className="btn block" onClick={siguiente}>Empezar</button>
           <p className="hint">{st.ask_phone ? "Tu usuario de WhatsApp ya está vinculado." : `Tu número ${st.user.phone ? `+${st.user.phone}` : ""} ya está vinculado a WhatsApp.`}</p>
         </div>

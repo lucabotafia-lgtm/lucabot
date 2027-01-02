@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.24.1 · 2 ene 2027* · El botón "+" justo al medio',
+  '· En el celular, *Flujo* ahora está en *Más*, en primer lugar. También se abre desde tu Home, tocando tu Libre.',
+  '· La bienvenida de los usuarios nuevos tiene el mismo diseño.',
+  '',
   '*v0.24.0 · 2 ene 2027* · La web y la app se ven más limpias',
   '· Íconos de una sola familia en menús y botones. Tus categorías y compromisos siguen con su emoji.',
   '· En el celular, el botón "+" está en la barra de abajo y ya no tapa nada.',
