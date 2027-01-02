@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.23.0 · 2 ene 2027* · Lo que ya tomaste del mes que viene',
+  '· Debajo de tu Libre ves cuánto de tu próximo pago de tarjeta ya gastaste: cuotas, compras y cargos que vienen. Sube con cada compra y no cambia tu Libre de este mes.',
+  '· En el celular, *Más* muestra todo LucaBot en una cuadrícula, y en *Compromisos* tocas un pago para pagarlo, editarlo o pausarlo.',
+  '· Un compromiso nuevo ya no aparece atrasado por meses anteriores.',
+  '',
   '*v0.22.0 · 2 ene 2027* · Compromisos en dos bloques y topes según tu gasto',
   '· *Compromisos*: arriba, lo que sale de tus cuentas (también el pago de tu tarjeta, y te dice qué incluye). Abajo, lo que va a tus tarjetas, que no se resta de tu Libre.',
   '· *Tarjetas › Cargos que vienen*: tus suscripciones con tarjeta. Si la línea no alcanza para una, te aviso en Pendientes.',

@@ -293,6 +293,7 @@ function SeguridadSec({ user, onSaved }: { user: Perfil; onSaved: (u: Perfil) =>
             <span>{disp(s)}{s.current ? <span className="chip c-teal" style={{ marginLeft: 6 }}>este</span> : null}<br /><small className="muted">{s.last_seen_at ? `activo ${fechaCorta(s.last_seen_at)}` : `desde ${fechaCorta(s.created_at)}`} · vence {fechaCorta(s.expires_at)}</small></span>
           </div>
         ))}
+        <button className="btn block ghost" style={{ marginTop: 10 }} onClick={() => api.logout()}>Cerrar sesión en este dispositivo</button>
         {!confirm ? (
           <button className="btn block ghost" style={{ marginTop: 10, color: "var(--bad)", borderColor: "var(--bad)" }} onClick={() => setConfirm(true)}>Cerrar sesión en todos los dispositivos</button>
         ) : (

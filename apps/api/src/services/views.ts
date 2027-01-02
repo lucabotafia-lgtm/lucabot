@@ -83,6 +83,7 @@ export async function homeView(db: Db, user: UserRow, now = new Date()) {
     money: { ...s.money, ...(usd_cents > 0 ? { usd_cents } : {}) },
     commitments: top.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, due_date: o.next_due, paid: o.paid, ...(o.on_card ? { on_card: true } : {}) })),
     commitments_total: ordered.length,
+    next_taken: await nextTaken(db, user, now).catch(() => null),
     card_charges: { count: s.commitments.filter((o) => o.on_card && !o.paid).length, amount_cents: s.card_commitments_cents },
     report_ready,
     month_close
@@ -415,6 +416,25 @@ export async function cardCharges(db: Db, user: UserRow, now = new Date()): Prom
     out.set(c.account.id, { charges: mine.map((i) => ({ id: i.id, name: i.name, emoji: i.emoji, amount_cents: i.amount_cents, due_date: i.next_due, pay_date: entra(i.next_due) })), alert });
   }
   return out;
+}
+
+export interface NextTaken { month: string; label: string; pay_date: Ymd; total_cents: number; installments_cents: number; charges_cents: number; purchases_cents: number; income_pct: number | null }
+/** LB2 · lo que ya gastó del mes que viene: el pago de la tarjeta que se está formando (cuotas, compras del ciclo y cargos que vienen). Informativo: no toca el Libre. */
+export async function nextTaken(db: Db, user: UserRow, now = new Date()): Promise<NextTaken | null> {
+  const cards = (await cardsView(db, user, now)).filter((c) => c.account.is_active && c.current && c.pay_day);
+  if (!cards.length) return null;
+  const cargos = await cardCharges(db, user, now);
+  const filas = cards.map((c) => {
+    const st = c.current!;
+    return { pay_date: st.pay_date, installments: st.installments_cents, charges: (cargos.get(c.account.id)?.charges ?? []).filter((x) => x.pay_date === st.pay_date).reduce((t, x) => t + x.amount_cents, 0), purchases: Math.max(0, st.purchases_cents - st.payments_cents) };
+  }).filter((f) => f.installments + f.charges + f.purchases > 0).sort((a, b) => (a.pay_date < b.pay_date ? -1 : 1));
+  if (!filas.length) return null;
+  const month = filas[0]!.pay_date.slice(0, 7);
+  const del = filas.filter((f) => f.pay_date.startsWith(month));
+  const suma = (k: 'installments' | 'charges' | 'purchases') => del.reduce((t, f) => t + f[k], 0);
+  const total = suma('installments') + suma('charges') + suma('purchases');
+  const inc = !user.income_variable ? user.monthly_income_cents ?? 0 : 0;
+  return { month, label: monthLabel(month), pay_date: del[0]!.pay_date, total_cents: total, installments_cents: suma('installments'), charges_cents: suma('charges'), purchases_cents: suma('purchases'), income_pct: inc > 0 ? Math.round((total / inc) * 100) : null };
 }
 
 /** Qué trae el pago de la tarjeta: suscripciones, cuotas, otras compras y lo que venía de antes */

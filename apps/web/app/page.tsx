@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, hoy } from "@/lib/api";
 import { apiHome, type HomeExtra as Home } from "@/lib/api.home";
 import { apiMetas } from "@/lib/api.metas";
-import { capitalizar, conSigno, diaSemanaNum, dolares, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
+import { capitalizar, conSigno, diaSemanaNum, dolares, enDias, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { CountUp, Empty, ErrorCard, HalfRing, Ring, Sk, SkCard, Toast, chipClass, colorVar, ringVar, useIsPC, useToast } from "@/components/ui";
 import { LibreCurve } from "@/components/charts";
@@ -143,6 +143,19 @@ function SinPresupuestoCard({ h }: { h: Home }) {
   );
 }
 
+/** LB2 · cuánto del mes que viene ya está gastado en la tarjeta: se ve al momento, sin restarlo del Libre de este mes */
+function TomadoCard({ n }: { n: NonNullable<Home["next_taken"]> }) {
+  const partes = [n.installments_cents > 0 ? `Cuotas ${soles(n.installments_cents)}` : "", n.purchases_cents > 0 ? `Compras ${soles(n.purchases_cents)}` : "", n.charges_cents > 0 ? `Cargos que vienen ${soles(n.charges_cents)}` : ""].filter(Boolean);
+  return (
+    <Link href="/tarjetas" className="card" style={{ display: "block", marginTop: 10, padding: "10px 12px", background: "var(--panel-2)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14 }}><b>💳 Ya tomaste de {n.label}</b><b className="tnum" style={{ whiteSpace: "nowrap" }}>{soles(n.total_cents)}</b></div>
+      <small className="muted">{partes.join(" · ")}</small>
+      {n.income_pct !== null && <><div className="bar" style={{ height: 8, margin: "8px 0 4px" }}><i style={{ width: `${Math.min(100, n.income_pct)}%`, background: n.income_pct > 50 ? "var(--bad)" : "var(--warn)" }} /></div>
+        <small className="muted">{n.income_pct} % de tu próximo sueldo. Lo pagas el {fechaCorta(n.pay_date)} y sube con cada compra con tarjeta.</small></>}
+    </Link>
+  );
+}
+
 function LibreFila({ a, b, color }: { a: ReactNode; b: string; color?: string }) {
   return <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "2px 0" }}><span className="muted">{a}</span><b className="tnum" style={{ color, whiteSpace: "nowrap" }}>{b}</b></div>;
 }
@@ -160,7 +173,7 @@ function LibreCard({ h }: { h: Home }) {
       </div>
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="kpi" style={{ color: "var(--teal-d)", fontSize: Math.abs(m.libre_cents) >= 1000000 ? 25 : 32, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
+          <div className="kpi libre-n" style={{ fontSize: Math.abs(m.libre_cents) >= 1000000 ? 25 : 32, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
           <div style={{ fontSize: 13, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><b>{soles(m.libre_per_day_cents)} al día · {m.days_left} días</b></div>
           <small className="muted">{!p || p.expected_income_cents === 0 ? (m.libre_cents < 0 ? "Te falta para cubrir lo que vence este mes" : "Lo que te queda sin tocar compromisos ni ahorro") : p.expected_income_late ? "Cuenta tu sueldo, que se atrasó" : "Ya cuenta tu sueldo, que aún no entra"}</small>
         </div>
@@ -177,6 +190,7 @@ function LibreCard({ h }: { h: Home }) {
           {p.goals_cents > 0 && <LibreFila a="Aportes a metas" b={`−${soles(p.goals_cents)}`} />}
         </div>
       )}
+      {h.next_taken && <TomadoCard n={h.next_taken} />}
       <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${Math.max(m.income_cents, m.expense_cents, Math.abs(m.saving_cents ?? 0)) >= 1000000 ? 118 : 92}px, 1fr))`, gap: 8, margin: "10px 0 8px" }}>
         <Link href="/flujo?p=mes" className="tile"><small>Ingresos de {m.label}</small><b style={{ color: "var(--ok)" }}>+{soles(m.income_cents)}</b></Link>
         <Link href="/flujo?p=mes" className="tile"><small>Gastos de {m.label}</small><b style={{ color: "var(--bad)" }}>−{soles(m.expense_cents)}</b></Link>
@@ -289,13 +303,6 @@ function PlataCard({ h }: { h: Home }) {
       <small className="muted" style={{ display: "block", marginTop: 6 }}>El Total no incluye inversiones ni deudas: eso vive en <Link href="/patrimonio" className="link">Patrimonio ›</Link></small>
     </div>
   );
-}
-
-/** "hoy", "mañana", "en 16 días" o "venció" */
-function enDias(d: string): string {
-  const h = hoy();
-  const n = Math.round((Date.parse(d) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 86400000);
-  return n < 0 ? "venció" : n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`;
 }
 
 function CompromisosCard({ h }: { h: Home }) {

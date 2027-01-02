@@ -149,3 +149,10 @@ export function nombreTx(t: { type?: string; passthrough?: boolean; merchant: st
   if (t.passthrough) return t.merchant ?? "Plata de paso";
   return t.merchant ?? t.category?.name ?? (t.payee && t.type === "gasto" ? "Por clasificar" : t.payee) ?? (t.type === "transferencia" ? "Entre mis cuentas" : t.note ?? "Movimiento");
 }
+
+/** "hoy", "mañana", "en 16 días" o "venció" */
+export function enDias(d: string): string {
+  const h = new Date();
+  const n = Math.round((Date.parse(d.slice(0, 10)) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 86400000);
+  return n < 0 ? "venció" : n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`;
+}

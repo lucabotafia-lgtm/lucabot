@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAccount, createCommitment, createTx, createUser, deleteUserByPhone, findUserById, getPool, listCategories, mediana, proponerSegunGasto, upcomingPayments, type UserRow } from '@lucabot/core';
 import { propuestaSegunGasto } from '../src/modules/onboarding.js';
-import { cardCharges, commitmentsView, homeView } from '../src/services/views.js';
+import { cardCharges, commitmentsView, homeView, nextTaken } from '../src/services/views.js';
 import { compromisosText } from '../src/bot/format.js';
 
 const db = getPool();
@@ -71,5 +71,15 @@ describe('atrasados', () => {
     await db.query(`update commitments set created_at = '2026-11-01T12:00:00-05:00' where user_id = $1`, [u.id]);
     const names = (await overduePayments(db, u, '2027-01-02', await listAccounts(db, u.id))).map((p) => p.name);
     expect(names).toContain('Alquiler'); expect(names).not.toContain('Google');
+  });
+});
+
+describe('ya tomaste del mes que viene', () => {
+  it('suma cuotas, compras del ciclo y cargos que vienen; no toca el Libre', async () => {
+    const antes = await homeView(db, u, NOW);
+    expect(await nextTaken(db, u, NOW)).toMatchObject({ month: '2027-02', label: 'febrero', charges_cents: 9800, purchases_cents: 0, total_cents: 9800, income_pct: 2 });
+    await createTx(db, u.id, { type: 'gasto', amount_cents: 12000, account_id: black, category_id: cat['Comida'], merchant: 'Cena', status: 'confirmada', occurred_at: d('2027-01-02') });
+    const h = await homeView(db, u, NOW);
+    expect(h.next_taken).toMatchObject({ purchases_cents: 12000, total_cents: 21800 }); expect(h.month.libre_cents).toBe(antes.month.libre_cents);
   });
 });

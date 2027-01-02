@@ -476,3 +476,28 @@ button.bl-card:hover { transform: translateY(-3px); }
 }
 .bl-logo { display: block; width: auto; max-width: none; margin-bottom: 5px; }
 @media (max-width: 420px) { .tile { padding-left: 8px; padding-right: 8px; } .tile b { font-size: clamp(12px, 3.6vw, 15px); letter-spacing: -.02em; } }
+
+/* Más en el celular: todo LucaBot a la vista (MS1) */
+.mas-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mas-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 76px; padding: 9px 4px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--fg); font-size: 12.5px; line-height: 1.2; }
+.mas-tile b { font-weight: 600; }
+.mas-tile:active { background: var(--panel-2); }
+.mas-ico { font-size: 24px; line-height: 1.1; }
+.mas-n { position: absolute; top: 5px; right: 6px; min-width: 18px; padding: 1px 5px; border-radius: 99px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; }
+.mas-n.ok { background: var(--teal-d); }
+.mas-pie { background: none; border: 0; font: inherit; min-height: 36px; display: inline-flex; align-items: center; cursor: pointer; }
+@media (min-width: 760px) { .mas-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* Compromisos en el celular: filas cortas, los botones salen al tocar (MS2) */
+.cmp-toca { display: none; }
+@media (max-width: 759px) {
+  .cmp-pc { display: none !important; }
+  .cmp-fila { cursor: pointer; }
+  .cmp-toca { display: inline; color: var(--muted); }
+  .cmp-acc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 2px 0 10px; }
+  .cmp-acc .btn { width: 100%; justify-content: center; }
+}
+@media (min-width: 760px) { .cmp-acc { display: none; } .cmp-cel { display: none; } }
+
+.libre-n { color: var(--teal-d); }
+:root[data-theme="dark"] .libre-n { color: #7fd6c0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .libre-n { color: #7fd6c0; } }

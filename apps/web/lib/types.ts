@@ -65,6 +65,7 @@ export type Home = {
   money: { disponible_cents: number; ahorrado_cents: number; total_cents: number };
   commitments: Commitment[];
   commitments_total: number;
+  next_taken?: { month: string; label: string; pay_date: string; total_cents: number; installments_cents: number; charges_cents: number; purchases_cents: number; income_pct: number | null } | null;
   card_charges?: { count: number; amount_cents: number };
   /** PEDIDO WEB (opcional): racha y nivel de gamificación para la franja del Home. */
   gamification?: { level_name: string; points: number; streak_days: number; record_days: number; level_pct: number };

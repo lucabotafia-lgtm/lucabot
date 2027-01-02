@@ -28,7 +28,7 @@ import { categorize, pickAccount, pickToAccount, looksLikePerson, quienYQue, tit
 import { stripSymbols } from './rules-parser.js';
 import { PASO_RE } from './paso.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
-import { upcomingCommitments } from '../services/views.js';
+import { upcomingCommitments, nextTaken } from '../services/views.js';
 import * as F from './format.js';
 import { BOT_MODULES, type BotApi } from './modules/index.js';
 import { z } from 'zod';
@@ -612,6 +612,10 @@ export class Bot {
     const s = await monthSummary(this.d.db, ctx.user, this.now());
     const extra: string[] = [];
     if (tx.type === 'gasto' && tx.status === 'confirmada' && p.category_id) extra.push(...this.impactLines(s, p.category_id, p.amount_cents, ctx.user.income_variable));
+    if (tx.type === 'gasto' && tx.status !== 'por_confirmar' && ctx.accounts.find((a) => a.id === row.account_id)?.type === 'credito') {
+      const nt = await nextTaken(this.d.db, ctx.user, this.now()).catch(() => null);
+      if (nt) extra.push(`${s.libre_cents < 0 ? '🔴' : '💚'} Tu Libre de ${monthLabel(s.info.month)} sigue en ${F.S(s.libre_cents)}`, `💳 Ya tomaste de ${nt.label}: ${F.S(nt.total_cents)}`);
+    }
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
     const ah = savingDelta(ctx.accounts, { type: tx.type, account_id: row.account_id, to_account_id: row.to_account_id, amount_cents: row.amount_home_cents, passthrough: row.passthrough });
@@ -1070,7 +1074,7 @@ export class Bot {
         return this.reply(ctx, { text: `🔗 Tu acceso a la web (vale 15 minutos, un solo uso):\n${url}` });
       }
       case 'saldo': return this.reply(ctx, { text: F.saldoText(await monthSummary(db, ctx.user, now)), buttons: [{ id: 'q:libre', title: 'Libre para gastar' }, { id: 'q:mes', title: 'Ver mes' }] });
-      case 'libre': return this.reply(ctx, { text: F.libreText(await monthSummary(db, ctx.user, now)), buttons: [{ id: 'q:compromisos', title: 'Compromisos' }] });
+      case 'libre': { const nt = await nextTaken(db, ctx.user, now).catch(() => null); return this.reply(ctx, { text: F.libreText(await monthSummary(db, ctx.user, now)) + (nt ? `\n\n💳 Ya tomaste de ${nt.label}: ${F.S(nt.total_cents)}${nt.income_pct !== null ? ` (${nt.income_pct} % de tu sueldo)` : ''}. No se resta de este mes.` : ''), buttons: [{ id: 'q:compromisos', title: 'Compromisos' }] }); }
       case 'dia': {
         const s = await monthSummary(db, ctx.user, now);
         const rows = await listConfirmedRows(db, ctx.user.id, dayStart(ctx.today, ctx.tz), dayEnd(ctx.today, ctx.tz));

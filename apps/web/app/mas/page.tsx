@@ -1,20 +1,14 @@
 "use client";
 
-import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, IS_DEMO } from "@/lib/api";
-import { fechaCorta, soles } from "@/lib/format";
-import type { Account, Commitment } from "@/lib/types";
-import { Compromisos } from "@/components/Compromisos";
+import { api } from "@/lib/api";
+import { apiMetas } from "@/lib/api.metas";
+import { useBadges } from "@/components/NavBadges";
 import { useQuery } from "@/components/useQuery";
-import { useTheme, type Theme } from "@/components/Theme";
-import { Sheet } from "@/components/Sheet";
-import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
+import { PageTitle } from "@/components/ui";
 import { MODULES } from "@/lib/modules";
 import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
-
-const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, "");
 
 // Solo lo que de verdad falta (etapa 4): lo construido ya no se lista. Si un módulo con ese nombre aparece en MODULES, la fila se oculta sola.
 const PRONTO: [string, string, string][] = [
@@ -22,48 +16,52 @@ const PRONTO: [string, string, string][] = [
   ["📲", "App nativa", "LucaBot en la tienda de tu celular, con avisos en la pantalla de bloqueo."],
 ];
 
-export default function Mas() {
-  const [tab, setTab] = useState<"compromisos" | "cuentas" | "metas" | "config">("compromisos");
-  const [modulesOff, setModulesOff] = useState<string[]>([]);
-  useEffect(() => { apiNotif.config().then((c) => setModulesOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
-  const visibles = MODULES.filter((m) => isModuleOn(modulesOff, m.key));
-  useEffect(() => {
-    const h = (window.location.hash.replace("#", "") || "compromisos") as typeof tab;
-    if (h === "cuentas") { window.location.replace("/billetera"); return; }
-    if (h === "metas") { window.location.replace("/metas"); return; } // la pestaña vieja vive ahora en /metas (módulo metas) // la pestaña vieja vive ahora en /cuentas (módulo cuentas)
-    if (["compromisos", "config"].includes(h)) setTab(h);
-  }, []);
-  const go = (t: typeof tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
+/** Orden de la cuadrícula: de lo que más se usa a lo que menos. Lo que ya está en la barra de abajo no se repite. */
+const ORDEN = ["compromisos", "calendario", "presupuestos", "tarjetas", "metas", "prestamos", "patrimonio", "inversiones", "reportes", "asesor", "diagnostico", "gamificacion", "compartidos", "notificaciones", "categorias"];
+const CORTO: Record<string, string> = { notificaciones: "Avisos", diagnostico: "Salud financiera" };
 
+export default function Mas() {
+  const [modulesOff, setModulesOff] = useState<string[]>([]);
+  const home = useQuery(() => api.home(), []);
+  const resumen = useQuery(() => apiMetas.resumen(), []);
+  const avisos = useBadges();
+  const [salir, setSalir] = useState(false);
+  useEffect(() => { apiNotif.config().then((c) => setModulesOff(c.settings.modules_off ?? [])).catch(() => undefined); }, []);
+  useEffect(() => {
+    // enlaces viejos: cada pestaña de Más tiene ahora su propia pantalla
+    const a = ({ "#compromisos": "/compromisos", "#config": "/configuracion", "#cuentas": "/billetera", "#metas": "/metas" } as Record<string, string>)[window.location.hash];
+    if (a) window.location.replace(a);
+  }, []);
+  const fijos = [{ key: "compromisos", href: "/compromisos", icon: "🧾", label: "Compromisos" }, { key: "presupuestos", href: "/presupuestos", icon: "🎯", label: "Presupuestos" }];
+  const todos = [...fijos, ...MODULES.filter((m) => isModuleOn(modulesOff, m.key))];
+  const tiles = ORDEN.map((k) => todos.find((m) => m.key === k)).filter((m): m is (typeof todos)[number] => !!m);
+  const hay = (k: string) => todos.some((m) => m.key === k);
+  const faltan = home.data ? home.data.commitments_total - home.data.commitments.filter((c) => c.paid).length : 0;
+  const numero: Record<string, { n: string; ok?: boolean; t: string } | null> = {
+    compromisos: faltan > 0 ? { n: String(faltan), ok: true, t: `${faltan} por pagar este mes` } : null,
+    calendario: resumen.data && resumen.data.calendario.atrasados > 0 ? { n: String(resumen.data.calendario.atrasados), t: "pagos atrasados" } : null,
+    tarjetas: (home.data?.pending.line_alerts?.length ?? 0) > 0 ? { n: "!", t: "a una tarjeta no le alcanza la línea" } : null,
+    asesor: avisos?.asesor ? { n: String(avisos.asesor), t: "sugerencias nuevas" } : null,
+    notificaciones: avisos?.mas ? { n: avisos.mas > 99 ? "99+" : String(avisos.mas), t: "avisos sin leer" } : null,
+  };
   return (
     <div className="fade-up">
-      <PageTitle>Más</PageTitle>
-      <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
-        {([["compromisos", "📅 Compromisos"], ["config", "⚙️ Configuración"]] as const).map(([k, t]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{t}</button>
-        ))}
-        <Link href="/calendario" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>📅 Calendario ›</Link>
-        <Link href="/billetera" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>👛 Mi billetera ›</Link>
-        <Link href="/metas" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🏁 Metas ›</Link>
-        <Link href="/presupuestos" className="chip c-line" style={{ minHeight: 36, padding: "7px 13px", fontWeight: 500, fontSize: 13 }}>🎯 Presupuestos ›</Link>
+      <PageTitle extra={hay("configuracion") ? <Link href="/configuracion" className="link" style={{ minHeight: 40, display: "inline-flex", alignItems: "center" }}>⚙️ Configuración</Link> : undefined}>Más</PageTitle>
+      <nav className="mas-grid" aria-label="Todo LucaBot">
+        {tiles.map((m) => { const b = numero[m.key]; return (
+          <Link key={m.key} href={m.href} className="mas-tile">
+            <span aria-hidden className="mas-ico">{m.icon}</span>
+            <b>{CORTO[m.key] ?? m.label}</b>
+            {b && <span className={`mas-n${b.ok ? " ok" : ""}`} aria-label={`${b.n} ${b.t}`} title={b.t}>{b.n}</span>}
+          </Link>
+        ); })}
+      </nav>
+      <div style={{ display: "flex", gap: 18, justifyContent: "center", flexWrap: "wrap", padding: "10px 0 2px", fontSize: 13 }}>
+        {hay("importar") && <Link href="/importar" className="muted mas-pie">📥 Importar</Link>}
+        {hay("plan") && <Link href="/plan" className="muted mas-pie">⭐ Mi plan</Link>}
+        {!salir ? <button type="button" className="muted mas-pie" onClick={() => setSalir(true)}>🚪 Cerrar sesión</button>
+          : <span style={{ display: "inline-flex", gap: 8 }}><button className="btn sm danger" onClick={() => api.logout()}>Sí, cerrar</button><button className="btn sm ghost" onClick={() => setSalir(false)}>No</button></span>}
       </div>
-
-      {tab === "compromisos" && <Compromisos />}
-      {tab === "config" && <Config />}
-
-      {visibles.length > 0 && (
-        <section style={{ marginTop: 18 }}>
-          <div className="lbl" style={{ marginBottom: 8 }}>Todo LucaBot</div>
-          <div className="card menu" style={{ padding: "4px 12px" }}>
-            {visibles.map((m) => (
-              <Link key={m.key} href={m.href} className="row" style={{ textDecoration: "none", color: "inherit", minHeight: 48 }}>
-                <span><span aria-hidden style={{ marginRight: 8 }}>{m.icon}</span><b style={{ fontWeight: 600 }}>{m.label}</b>{m.description && <><br /><small className="muted">{m.description}</small></>}</span>
-                <span className="muted" style={{ whiteSpace: "nowrap" }}>{m.badge ? m.badge() : null}{m.plan && m.plan !== "free" ? <span className="chip c-pur" style={{ marginLeft: 6 }}>{m.plan === "pro" ? "Pro" : "Ultra"}</span> : null} ›</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
 
       {PRONTO.filter(([, t]) => !MODULES.some((m) => t.toLowerCase().includes((m.label.toLowerCase().split(" ")[0] ?? m.label.toLowerCase())))).length > 0 && <section style={{ marginTop: 18 }}>
         <div className="lbl" style={{ marginBottom: 8 }}>Pronto en LucaBot</div>
@@ -76,49 +74,6 @@ export default function Mas() {
           ))}
         </div>
       </section>}
-    </div>
-  );
-}
-
-function Config() {
-  const { data } = useQuery(() => api.me(), []);
-  const { theme, setTheme } = useTheme();
-  const [salir, setSalir] = useState(false);
-  return (
-    <div id="config" style={{ display: "grid", gap: 10 }}>
-      <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>Tu cuenta</div>
-        <div className="row"><span>Nombre</span><b>{data?.name ?? "…"}</b></div>
-        <div className="row"><span>WhatsApp</span><b>{data?.phone ?? "…"}</b></div>
-        <div className="row"><span>Plan</span><span className="chip c-teal">{data?.plan ? data.plan[0]?.toUpperCase() + data.plan.slice(1) : "…"}</span></div>
-        <div className="row"><span>Moneda · zona horaria</span><b>{data ? `${data.currency} · ${data.timezone}` : "…"}</b></div>
-        <p className="hint">Para cambiar tu nombre o número, escríbele a LucaBot por WhatsApp.</p>
-        {WA_NUMBER && (
-          <a className="btn sm ghost" style={{ marginTop: 10 }} href={`https://wa.me/${WA_NUMBER}`} target="_blank" rel="noopener noreferrer">💬 Escríbele a LucaBot por WhatsApp</a>
-        )}
-      </div>
-      <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>Tema</div>
-        <div className="seg" role="radiogroup" aria-label="Tema" style={{ width: "100%" }}>
-          {(["claro", "oscuro", "auto"] as Theme[]).map((t) => (
-            <button key={t} role="radio" aria-checked={theme === t} aria-pressed={theme === t} onClick={() => setTheme(t)} style={{ flex: 1 }}>{t === "claro" ? "☀️ Claro" : t === "oscuro" ? "🌙 Oscuro" : "🖥️ Auto"}</button>
-          ))}
-        </div>
-        <p className="hint">Auto sigue el modo de tu celular o PC.</p>
-      </div>
-      <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>Sesión</div>
-        <small className="muted">Tu sesión dura 30 días. Para volver a entrar, escríbele /web a LucaBot.</small>
-        {!salir ? (
-          <button className="btn ghost block" style={{ marginTop: 10, color: "var(--bad)", borderColor: "var(--bad)" }} onClick={() => setSalir(true)}>Cerrar sesión</button>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
-            <button className="btn sm ghost" onClick={() => setSalir(false)}>Quedarme</button>
-            <button className="btn sm danger" onClick={() => api.logout()}>Sí, cerrar</button>
-          </div>
-        )}
-        {IS_DEMO && <p className="hint">Modo demo: al cerrar sesión vuelves a entrar con /entrar/dev.</p>}
-      </div>
     </div>
   );
 }

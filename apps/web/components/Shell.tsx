@@ -121,7 +121,7 @@ export function Shell({ children }: { children: ReactNode }) {
         })}
       </nav>
 
-      {!path.startsWith("/nuevo") && (
+      {!path.startsWith("/nuevo") && path !== "/mas" && (
         <button className="fab" aria-label="Nuevo gasto" onClick={() => setNuevo(true)}>+</button>
       )}
 

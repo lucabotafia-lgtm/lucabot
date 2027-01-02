@@ -4,7 +4,7 @@ import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { api } from "@/lib/api";
-import { fechaCorta, soles } from "@/lib/format";
+import { enDias, fechaCorta, soles } from "@/lib/format";
 import type { Commitment } from "@/lib/types";
 import { apiMetas, type Compromiso } from "@/lib/api.metas";
 import { CompromisoEditor, PausaSheet, type EditTarget } from "@/app/calendario/CompromisoEditor";
@@ -19,6 +19,7 @@ export function Compromisos() {
   const [sel, setSel] = useState<Commitment | null>(null);
   const [editar, setEditar] = useState<{ t: EditTarget | null; period?: string } | "nuevo" | null>(null);
   const [pausa, setPausa] = useState<EditTarget | null>(null);
+  const [abierto, setAbierto] = useState<string | null>(null); // celular: la fila tocada
   const [busy, setBusy] = useState(false);
   const [toast, show] = useToast();
   const refreshAll = () => { apiMetas.invalidate(); void refetch(); void todos.refetch(); };
@@ -49,32 +50,40 @@ export function Compromisos() {
   const activos = mios.filter((c) => !c.paused);
   const pausados = mios.filter((c) => c.paused);
   const FREQ = { mensual: "mensual", semanal: "semanal", unico: "una vez" } as const;
+  const clave = (k: Commitment) => `${k.id}-${k.due_date}`;
+  const acciones = (k: Commitment, largo: boolean) => (
+    <>
+      {esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
+      <button className="btn sm ghost" aria-label={`Editar ${k.name}`} title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>{largo ? "Editar" : "✏️"}</button>
+      <button className="btn sm ghost" aria-label={`Pausar ${k.name}`} title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>{largo ? "Pausar" : "⏸"}</button>
+    </>
+  );
   return (
     <div id="compromisos">
       <div className="row" style={{ border: 0, padding: "0 0 8px" }}>
         <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, servicios, el pago de tu tarjeta. Se descuenta de tu Libre antes de gastar.</span>
-        <button className="btn sm" onClick={() => setEditar("nuevo")}>+ Compromiso</button>
+        <button className="btn sm" onClick={() => setEditar("nuevo")} style={{ whiteSpace: "nowrap" }}>+ Agregar</button>
       </div>
       {pend.length === 0 ? (
-        <Empty emoji="🧾" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Compromiso” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
+        <Empty emoji="🧾" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Agregar” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
       ) : (
         <div className="card">
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Sale de tus cuentas · {pend.length}</span><b className="tnum">{soles(total)}</b></div>
           {pend.map((k) => (
             <Fragment key={`${k.id}-${k.due_date}`}>
-            <div className="row">
-              <span>{k.emoji} {k.name}<br /><small className="muted">vence el {fechaCorta(k.due_date)}{byId(k.id)?.frequency ? ` · ${FREQ[byId(k.id)!.frequency]}` : ""}</small></span>
+            <div className="row cmp-fila" onClick={() => setAbierto(abierto === clave(k) ? null : clave(k))}>
+              <span>{k.emoji} {k.name}<br /><small className="muted"><span className="cmp-pc">vence el {fechaCorta(k.due_date)}{byId(k.id)?.frequency ? ` · ${FREQ[byId(k.id)!.frequency]}` : ""}</span><span className="cmp-cel">{fechaCorta(k.due_date)} · {enDias(k.due_date)}</span></small></span>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <span className="amt neg">−{soles(k.amount_cents)}</span>
-                {esTarjeta(k) ? <Link href="/tarjetas" className="btn sm ghost">Pagar</Link> : <button className="btn sm ghost" onClick={() => setSel(k)}>Pagar</button>}
-                <button className="btn sm ghost" aria-label="Editar" title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>✏️</button>
-                <button className="btn sm ghost" aria-label="Pausar" title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>⏸</button>
+                <button type="button" className="cmp-toca" aria-expanded={abierto === clave(k)} aria-label={`Opciones de ${k.name}`} style={{ background: "none", border: 0, minWidth: 28, minHeight: 36, fontSize: 16 }}>{abierto === clave(k) ? "▾" : "›"}</button>
+                <span className="cmp-pc" style={{ display: "flex", gap: 6 }} onClick={(e) => e.stopPropagation()}>{acciones(k, false)}</span>
               </span>
             </div>
-            {k.includes && k.includes.length > 0 && <details style={{ fontSize: 12.5, background: "var(--panel-2)", borderRadius: 10, padding: "4px 10px", margin: "2px 0 8px" }}><summary style={{ cursor: "pointer", color: "var(--teal-d)", minHeight: 24 }}>Qué incluye</summary>{k.includes.map((x) => <div key={x.label} className="muted" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{x.label}</span><span className="tnum">{x.amount_cents < 0 ? "−" : ""}{soles(Math.abs(x.amount_cents))}</span></div>)}</details>}
+            {abierto === clave(k) && <div className="cmp-acc">{acciones(k, true)}</div>}
+            {k.includes && k.includes.length > 0 && <details style={{ fontSize: 12.5, background: "var(--panel-2)", borderRadius: 10, padding: "4px 10px", margin: "2px 0 8px" }}><summary className="link" style={{ cursor: "pointer", minHeight: 24 }}>Qué incluye</summary>{k.includes.map((x) => <div key={x.label} className="muted" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{x.label}</span><span className="tnum">{x.amount_cents < 0 ? "−" : ""}{soles(Math.abs(x.amount_cents))}</span></div>)}</details>}
             </Fragment>
           ))}
-          <p className="hint">El total ya está descontado de tu Libre para gastar. ✏️ cambia el monto solo este mes, desde ahora o en todos; ⏸ pausa o termina.</p>
+          <p className="hint">El total ya está descontado de tu Libre para gastar.<span className="cmp-pc"> ✏️ cambia el monto solo este mes, desde ahora o en todos; ⏸ pausa o termina.</span><span className="cmp-cel"> Toca un pago para pagarlo, editarlo o pausarlo.</span></p>
         </div>
       )}
       {tarjeta.length > 0 && (
