@@ -174,7 +174,7 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
         </div>
       )}
       <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
-        <div className="row" style={{ border: 0, padding: 0 }}><span><Icono n="calendario" size={16} /><b>Tu patrón de la semana</b><br /><small className="muted">Qué día gastas más y cuál es el más tranquilo: sirve para elegir el reto.</small></span><Link href="/reportes?t=semana" className="btn sm ghost">Ver ›</Link></div>
+        <div className="row" style={{ border: 0, padding: 0 }}><span><Icono n="calendario" size={16} style={{ marginRight: 6 }} /><b>Tu patrón de la semana</b><br /><small className="muted">Qué día gastas más y cuál es el más tranquilo: sirve para elegir el reto.</small></span><Link href="/reportes?t=semana" className="btn sm ghost">Ver ›</Link></div>
       </div>
       <NuevoReto open={nuevo} onClose={() => setNuevo(false)} onCreated={(c) => { setData((d) => (d ? { ...d, challenges: [c, ...d.challenges] } : d)); setNuevo(false); show(`🎯 Reto “${c.name}” en curso`); }} />
       <Toast msg={toast} />

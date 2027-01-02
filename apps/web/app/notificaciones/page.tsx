@@ -107,7 +107,7 @@ function CoachLine({ items }: { items: Notif[] }) {
   return (
     <Link href="/asesor" className="card" style={{ display: "block", margin: "0 0 8px", padding: "10px 12px", borderLeft: "4px solid var(--teal)", color: "inherit" }}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span><Icono n="idea" size={16} /><b>{d.count ?? 1} {d.count === 1 ? "sugerencia nueva" : "sugerencias nuevas"} del coach</b> → Asesor IA<br /><small className="muted">{d.temas}</small></span>
+        <span><Icono n="idea" size={16} style={{ marginRight: 6 }} /><b>{d.count ?? 1} {d.count === 1 ? "sugerencia nueva" : "sugerencias nuevas"} del coach</b> → Asesor IA<br /><small className="muted">{d.temas}</small></span>
         <small className="muted">{hora(new Date(n.at))}</small>
       </div>
     </Link>

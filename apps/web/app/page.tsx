@@ -67,7 +67,7 @@ function ReporteListoCard({ h, onDone }: { h: Home; onDone: () => void }) {
     <Link href={r.href} className="card" style={{ display: "block", padding: "10px 12px", borderLeft: "4px solid var(--teal)" }}
       onClick={() => { void apiHome.marcar(`reporte:${r.month}`).catch(() => undefined); onDone(); }}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span><Icono n="reportes" size={16} /><b>Tu reporte de {r.label} está listo</b><br /><small className="muted">{r.detail} · solo del 1 al 7</small></span>
+        <span><Icono n="reportes" size={16} style={{ marginRight: 6 }} /><b>Tu reporte de {r.label} está listo</b><br /><small className="muted">{r.detail} · solo del 1 al 7</small></span>
         <b style={{ color: "var(--teal-d)" }}>›</b>
       </div>
     </Link>

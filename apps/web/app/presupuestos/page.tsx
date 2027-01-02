@@ -179,7 +179,7 @@ function ExcepcionesCard({ v, moyActual, onEditar, onRecargar }: { v: BudgetsFul
       ))}
       {v.exception_proposals.map((p) => (
         <div className="row" key={`${p.category.id}-${p.month_of_year}`} style={{ border: 0, paddingTop: 8 }}>
-          <span><Icono n="idea" size={16} /><b>{p.category.emoji} {p.category.name} en {p.label}</b><br /><small className="muted">el año pasado gastaste {p.veces}× tu promedio ({soles(p.suggested_cents)} vs base {soles(p.base_cents)})</small></span>
+          <span><Icono n="idea" size={16} style={{ marginRight: 6 }} /><b>{p.category.emoji} {p.category.name} en {p.label}</b><br /><small className="muted">el año pasado gastaste {p.veces}× tu promedio ({soles(p.suggested_cents)} vs base {soles(p.base_cents)})</small></span>
           <button className="btn sm ghost" disabled={busy === p.category.id} onClick={() => aceptar(p)}>Aceptar</button>
         </div>
       ))}
