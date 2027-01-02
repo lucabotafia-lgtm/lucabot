@@ -8,6 +8,7 @@ import { enDias, fechaCorta, soles } from "@/lib/format";
 import type { Commitment } from "@/lib/types";
 import { apiMetas, type Compromiso } from "@/lib/api.metas";
 import { CompromisoEditor, PausaSheet, type EditTarget } from "@/app/calendario/CompromisoEditor";
+import { Icono } from "@/components/Icono";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, SkCard, Toast, useToast } from "@/components/ui";
@@ -54,8 +55,8 @@ export function Compromisos() {
   const acciones = (k: Commitment, largo: boolean) => (
     <>
       {esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
-      <button className="btn sm ghost" aria-label={`Editar ${k.name}`} title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>{largo ? "Editar" : "✏️"}</button>
-      <button className="btn sm ghost" aria-label={`Pausar ${k.name}`} title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>{largo ? "Pausar" : "⏸"}</button>
+      <button className="btn sm ghost" aria-label={`Editar ${k.name}`} title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>{largo ? "Editar" : <Icono n="editar" size={15} />}</button>
+      <button className="btn sm ghost" aria-label={`Pausar ${k.name}`} title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>{largo ? "Pausar" : <Icono n="pausar" size={15} />}</button>
     </>
   );
   return (
@@ -75,7 +76,7 @@ export function Compromisos() {
               <span>{k.emoji} {k.name}<br /><small className="muted"><span className="cmp-pc">vence el {fechaCorta(k.due_date)}{byId(k.id)?.frequency ? ` · ${FREQ[byId(k.id)!.frequency]}` : ""}</span><span className="cmp-cel">{fechaCorta(k.due_date)} · {enDias(k.due_date)}</span></small></span>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <span className="amt neg">−{soles(k.amount_cents)}</span>
-                <button type="button" className="cmp-toca" aria-expanded={abierto === clave(k)} aria-label={`Opciones de ${k.name}`} style={{ background: "none", border: 0, minWidth: 28, minHeight: 36, fontSize: 16 }}>{abierto === clave(k) ? "▾" : "›"}</button>
+                <button type="button" className="cmp-toca" aria-expanded={abierto === clave(k)} aria-label={`Opciones de ${k.name}`} style={{ background: "none", border: 0, minWidth: 28, minHeight: 36, fontSize: 16 }}>{abierto === clave(k) ? "⌄" : "›"}</button>
                 <span className="cmp-pc" style={{ display: "flex", gap: 6 }} onClick={(e) => e.stopPropagation()}>{acciones(k, false)}</span>
               </span>
             </div>
@@ -83,7 +84,7 @@ export function Compromisos() {
             {k.includes && k.includes.length > 0 && <details style={{ fontSize: 12.5, background: "var(--panel-2)", borderRadius: 10, padding: "4px 10px", margin: "2px 0 8px" }}><summary className="link" style={{ cursor: "pointer", minHeight: 24 }}>Qué incluye</summary>{k.includes.map((x) => <div key={x.label} className="muted" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{x.label}</span><span className="tnum">{x.amount_cents < 0 ? "−" : ""}{soles(Math.abs(x.amount_cents))}</span></div>)}</details>}
             </Fragment>
           ))}
-          <p className="hint">El total ya está descontado de tu Libre para gastar.<span className="cmp-pc"> ✏️ cambia el monto solo este mes, desde ahora o en todos; ⏸ pausa o termina.</span><span className="cmp-cel"> Toca un pago para pagarlo, editarlo o pausarlo.</span></p>
+          <p className="hint">El total ya está descontado de tu Libre para gastar.<span className="cmp-pc"> El lápiz cambia el monto solo este mes, desde ahora o en todos; el otro botón pausa o termina.</span><span className="cmp-cel"> Toca un pago para pagarlo, editarlo o pausarlo.</span></p>
         </div>
       )}
       {tarjeta.length > 0 && (
@@ -112,8 +113,8 @@ export function Compromisos() {
               <span>{c.emoji} {c.name}{c.paused ? <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10 }}>en pausa</span> : null}<br />
                 <small className="muted">{c.frequency === "mensual" ? `cada ${c.due_day}` : c.frequency === "semanal" ? "semanal" : c.due_date ? `el ${fechaCorta(c.due_date)}` : "una vez"} · {c.amount_cents === 0 ? "lo que te toque pagar ese mes" : soles(c.amount_cents)}{c.frequency !== "unico" && c.amount_cents > 0 ? ` · ${soles(c.yearly_cents)} al año` : ""}{c.remaining ? ` · quedan ${c.remaining}` : ""}</small></span>
               <span style={{ display: "flex", gap: 6 }}>
-                <button className="btn sm ghost" aria-label="Editar" onClick={() => setEditar({ t: c })}>✏️</button>
-                <button className="btn sm ghost" aria-label={c.paused ? "Reanudar" : "Pausar"} onClick={() => setPausa(c)}>{c.paused ? "▶" : "⏸"}</button>
+                <button className="btn sm ghost" aria-label="Editar" onClick={() => setEditar({ t: c })}><Icono n="editar" size={15} /></button>
+                <button className="btn sm ghost" aria-label={c.paused ? "Reanudar" : "Pausar"} onClick={() => setPausa(c)}><Icono n={c.paused ? "reanudar" : "pausar"} size={15} /></button>
               </span>
             </div>
           ))}

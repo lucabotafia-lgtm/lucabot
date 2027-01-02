@@ -1,12 +1,13 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, hoy } from "@/lib/api";
 import { apiHome, type HomeExtra as Home } from "@/lib/api.home";
 import { apiMetas } from "@/lib/api.metas";
-import { capitalizar, conSigno, diaSemanaNum, dolares, enDias, fechaCorta, fechaLarga, num, saludo, semaforoEmoji, soles } from "@/lib/format";
+import { capitalizar, conSigno, diaSemanaNum, dolares, enDias, fechaCorta, fechaLarga, num, saludo, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { CountUp, Empty, ErrorCard, HalfRing, Ring, Sk, SkCard, Toast, chipClass, colorVar, ringVar, useIsPC, useToast } from "@/components/ui";
 import { LibreCurve } from "@/components/charts";
@@ -115,16 +116,16 @@ function Hero({ h }: { h: Home }) {
   const s = saludo(h.greeting.period);
   const g = h.gamification;
   return (
-    <div className="hero" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+    <div className="saludo" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <div>
-        <div style={{ fontSize: 18, fontWeight: 700, fontFamily: "var(--display)" }}>{s.text}, {h.user.name} {s.icon}</div>
-        <div style={{ fontSize: 12, opacity: 0.92 }}>{capitalizar(fechaLarga(hoy()))}</div>
+        <div style={{ fontSize: 18, fontWeight: 700, fontFamily: "var(--display)" }}>{s.text}, {h.user.name}</div>
+        <div className="muted" style={{ fontSize: 12 }}>{capitalizar(fechaLarga(hoy()))}</div>
       </div>
       {g && (
         <div style={{ textAlign: "right", fontSize: 12, minWidth: 150 }}>
-          <b>💎 {g.level_name} · {g.points.toLocaleString("en-US")} PL</b>
-          <div style={{ whiteSpace: "nowrap" }}>🔥 {g.streak_days} días · récord {g.record_days}</div>
-          <div className="bar" style={{ background: "rgba(255,255,255,.3)", marginTop: 6, height: 6 }}><i style={{ width: `${g.level_pct}%`, background: "#fff" }} /></div>
+          <b>{g.level_name} · {g.points.toLocaleString("en-US")} PL</b>
+          <div style={{ whiteSpace: "nowrap" }}>{g.streak_days} días · récord {g.record_days}</div>
+          <div className="bar" style={{ marginTop: 6, height: 6 }}><i style={{ width: `${g.level_pct}%` }} /></div>
         </div>
       )}
     </div>
@@ -136,7 +137,7 @@ function SinPresupuestoCard({ h }: { h: Home }) {
   if (h.month.budget_total_cents > 0) return null;
   return (
     <Link href="/bienvenida?paso=presupuesto" className="card ob-presu-card">
-      <span className="ob-presu-ico">🎯</span>
+      <span className="ob-presu-ico"><Icono n="presupuestos" size={26} /></span>
       <span style={{ flex: 1 }}><b>Aún no tienes presupuesto</b><small>Te propongo topes según lo que gastas</small></span>
       <span className="link">Armar ›</span>
     </Link>
@@ -148,7 +149,7 @@ function TomadoCard({ n }: { n: NonNullable<Home["next_taken"]> }) {
   const partes = [n.installments_cents > 0 ? `Cuotas ${soles(n.installments_cents)}` : "", n.purchases_cents > 0 ? `Compras ${soles(n.purchases_cents)}` : "", n.charges_cents > 0 ? `Cargos que vienen ${soles(n.charges_cents)}` : ""].filter(Boolean);
   return (
     <Link href="/tarjetas" className="card" style={{ display: "block", marginTop: 10, padding: "10px 12px", background: "var(--panel-2)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14 }}><b>💳 Ya tomaste de {n.label}</b><b className="tnum" style={{ whiteSpace: "nowrap" }}>{soles(n.total_cents)}</b></div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14 }}><b><Icono n="tarjetas" size={16} style={{ marginRight: 5 }} />Ya tomaste de {n.label}</b><b className="tnum" style={{ whiteSpace: "nowrap" }}>{soles(n.total_cents)}</b></div>
       <small className="muted">{partes.join(" · ")}</small>
       {n.income_pct !== null && <><div className="bar" style={{ height: 8, margin: "8px 0 4px" }}><i style={{ width: `${Math.min(100, n.income_pct)}%`, background: n.income_pct > 50 ? "var(--bad)" : "var(--warn)" }} /></div>
         <small className="muted">{n.income_pct} % de tu próximo sueldo. Lo pagas el {fechaCorta(n.pay_date)} y sube con cada compra con tarjeta.</small></>}
@@ -194,14 +195,14 @@ function LibreCard({ h }: { h: Home }) {
       <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${Math.max(m.income_cents, m.expense_cents, Math.abs(m.saving_cents ?? 0)) >= 1000000 ? 118 : 92}px, 1fr))`, gap: 8, margin: "10px 0 8px" }}>
         <Link href="/flujo?p=mes" className="tile"><small>Ingresos de {m.label}</small><b style={{ color: "var(--ok)" }}>+{soles(m.income_cents)}</b></Link>
         <Link href="/flujo?p=mes" className="tile"><small>Gastos de {m.label}</small><b style={{ color: "var(--bad)" }}>−{soles(m.expense_cents)}</b></Link>
-        <Link href="/flujo?p=mes" className="tile"><small>Ahorro de {m.label}</small><b style={{ color: "var(--purple)" }}>{conSigno(m.saving_cents ?? 0)}</b>{(m.saving_cents ?? 0) < 0 && <small>retiraste de tu ahorro</small>}</Link>
+        <Link href="/flujo?p=mes" className="tile"><small>Ahorro de {m.label}</small><b style={{ }}>{conSigno(m.saving_cents ?? 0)}</b>{(m.saving_cents ?? 0) < 0 && <small>retiraste de tu ahorro</small>}</Link>
       </div>
       <Link href="/flujo?p=mes" style={{ display: "block" }}>
         <LibreCurve curve={m.curve} forecast={m.curve_forecast} redDays={m.red_days} days={m.days_in_month} today={m.day} libre={m.libre_cents}
           note={`el ${m.days_in_month}: ${(m.curve_forecast.at(-1)?.libre_cents ?? 0) < 0 ? "−" : ""}${num(Math.round(m.curve_forecast.at(-1)?.libre_cents ?? 0))} · ${m.status.detail.split("·").pop()?.trim() ?? ""}`} />
       </Link>
       <Link href="/flujo?p=mes" className="row" style={{ borderTop: "1px solid var(--line)", borderBottom: 0, padding: "8px 0 0", marginTop: 6 }}>
-        <span><b>{m.budget_total_cents > 0 ? semaforoEmoji(m.status.color) : "📊"} {m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>
+        <span><b>{m.budget_total_cents > 0 && <i className="punto" style={{ background: colorVar(m.status.color) }} />}{m.status.title}</b><br /><small className="muted">{m.status.detail}</small></span>
         <span className="link">Flujo ›</span>
       </Link>
     </div>
@@ -220,14 +221,14 @@ function HoyCard({ h }: { h: Home }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="kpi" style={{ fontSize: 24 }}><CountUp value={t.spent_cents} format={(v) => soles(v)} /> <small style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", fontFamily: "var(--body)" }}>{t.has_goal ? `de ${soles(t.goal_cents)}` : "gastados"}</small></div>
           <div style={{ margin: "4px 0" }}>
-            {!t.has_goal ? <span className="chip c-line">sin meta diaria</span> : <span className={`chip ${chipClass(t.color)}`}>{semaforoEmoji(t.color)} {t.color === "verde" ? "dentro de meta" : t.color === "amarillo" ? "cerca de la meta" : "pasado de la meta"}</span>}
+            {!t.has_goal ? <span className="chip c-line">sin meta diaria</span> : <span className={`chip ${chipClass(t.color)}`}>{t.color === "verde" ? "dentro de meta" : t.color === "amarillo" ? "cerca de la meta" : "pasado de la meta"}</span>}
           </div>
           <small className="muted">{!t.has_goal ? "Arma tu presupuesto y te digo cuánto puedes gastar al día" : t.left_cents >= 0 ? `quedan ${soles(t.left_cents)} hoy` : `te pasaste por ${soles(-t.left_cents)}`}</small>
         </div>
         <div style={{ flex: "none" }} hidden={!t.has_goal}><HalfRing pct={t.pct} width={112} color={ringVar(t.color)} label={`${t.pct} % de la meta de hoy`} /></div>
       </div>
       <div className="row" style={{ border: 0, borderTop: "1px solid var(--line)", padding: "8px 0 0", marginTop: 6 }}>
-        <small><b>🔥 {t.streak_days} {t.streak_days === 1 ? "día" : "días"}</b> en verde</small>
+        <small><b><Icono n="racha" size={15} style={{ marginRight: 5 }} />{t.streak_days} {t.streak_days === 1 ? "día" : "días"}</b> en verde</small>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }} aria-label="Semana">
           {t.week.map((d, i) => (
             <div key={i} style={{ textAlign: "center", fontSize: 10, color: d.is_today ? "var(--teal-d)" : "var(--muted)", fontWeight: d.is_today ? 700 : 400 }}>
@@ -257,25 +258,25 @@ function PendientesCard({ h }: { h: Home }) {
         <small className="muted">Nada por confirmar ni clasificar. Lo que registres por WhatsApp aparece aquí si falta un dato.</small>
       ) : (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          {p.por_confirmar > 0 && <Link href="/transacciones?estado=por_confirmar" className="chip c-warn">🎙️ {p.por_confirmar} por confirmar</Link>}
-          {p.por_clasificar > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur">📥 {p.por_clasificar} por clasificar</Link>}
+          {p.por_confirmar > 0 && <Link href="/transacciones?estado=por_confirmar" className="chip c-warn"><Icono n="voz" size={13} style={{ marginRight: 5 }} />{p.por_confirmar} por confirmar</Link>}
+          {p.por_clasificar > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur"><Icono n="bandeja" size={13} style={{ marginRight: 5 }} />{p.por_clasificar} por clasificar</Link>}
           <Link href="/transacciones" className="link" style={{ marginLeft: "auto" }}>Transacciones ›</Link>
         </div>
       )}
       {lineas.map((x) => (
         <Link key={x.card} href="/tarjetas" className="row" style={{ border: 0, padding: "8px 0 0" }}>
-          <span>⚠️ <b>A tu {x.card} no le alcanza la línea</b><br /><small className="muted">Te quedan {soles(x.available_cents)} y el {fechaCorta(x.due_date)} entra {x.name} por {soles(x.amount_cents)}</small></span>
+          <span style={{ color: "inherit" }}><Icono n="aviso" size={15} style={{ marginRight: 5, color: "var(--warn)" }} /><b>A tu {x.card} no le alcanza la línea</b><br /><small className="muted">Te quedan {soles(x.available_cents)} y el {fechaCorta(x.due_date)} entra {x.name} por {soles(x.amount_cents)}</small></span>
           <span className="link">Tarjetas ›</span>
         </Link>
       ))}
       {sug > 0 && (
         <Link href="/asesor" className="row" style={{ border: 0, padding: "6px 0 0" }}>
-          <span>💡 <b>{sug === 1 ? "1 sugerencia nueva" : `${sug} sugerencias nuevas`}</b> <small className="muted">del coach, con cómo se calculó</small></span>
+          <span><Icono n="idea" size={15} style={{ marginRight: 5 }} /><b>{sug === 1 ? "1 sugerencia nueva" : `${sug} sugerencias nuevas`}</b> <small className="muted">del coach, con cómo se calculó</small></span>
           <span className="link">Asesor IA ›</span>
         </Link>
       )}
       <Link href="/asesor" className="row" style={{ border: 0, padding: "6px 0 0" }}>
-        <span><small>🧠 Hoy del coach</small></span>
+        <span><small><Icono n="asesor" size={14} style={{ marginRight: 5 }} />Hoy del coach</small></span>
         <small className="link">ver sugerencias ›</small>
       </Link>
     </div>
@@ -291,9 +292,9 @@ function PlataCard({ h }: { h: Home }) {
     <div className="card">
       <div className="lbl" style={{ marginBottom: 8 }}>Tu plata hoy · todas las cuentas</div>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-        <Link href="/billetera" className="tile"><small>💵 Disponible</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
-        <Link href="/metas" className="tile"><small>💎 Ahorrado</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>para guardar</small></Link>
-        <Link href="/patrimonio" className="tile"><small>💰 Total</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
+        <Link href="/billetera" className="tile"><small>Disponible</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
+        <Link href="/metas" className="tile"><small>Ahorrado</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>para guardar</small></Link>
+        <Link href="/patrimonio" className="tile"><small>Total</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
       </div>
       {cuentas.length > 0 && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
@@ -329,7 +330,7 @@ function CompromisosCard({ h }: { h: Home }) {
 function HomeSkeleton() {
   return (
     <div aria-busy="true">
-      <div className="hero" style={{ opacity: 0.6 }}><Sk h={18} w={200} /><div style={{ height: 6 }} /><Sk h={12} w={120} /></div>
+      <div className="saludo"><Sk h={18} w={200} /><div style={{ height: 6 }} /><Sk h={12} w={120} /></div>
       <div style={{ height: 10 }} />
       <div className="grid-home">
         <div style={{ display: "grid", gap: 10 }}><SkCard lines={2} /><SkCard lines={1} /><SkCard lines={3} /></div>

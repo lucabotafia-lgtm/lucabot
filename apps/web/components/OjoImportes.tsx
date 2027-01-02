@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icono } from "./Icono";
 import { fijarAjuste, leerAjuste } from "@/lib/api.notificaciones";
 
 /**
@@ -19,7 +20,7 @@ export function OjoImportes({ className = "" }: { className?: string }) {
   return (
     <button type="button" className={`hm-ojo ${className}`} aria-pressed={on} aria-label={on ? "Mostrar importes" : "Ocultar importes"} title={on ? "Mostrar importes" : "Ocultar importes"}
       onClick={() => fijarAjuste("ocultar", on ? null : "1")}>
-      {on ? "🙈" : "👁️"}
+      <Icono n={on ? "ocultar" : "ver"} />
     </button>
   );
 }

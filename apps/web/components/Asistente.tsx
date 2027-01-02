@@ -3,6 +3,7 @@
 // Asistente global "Pregúntale" (A1 · R7.7 · R7.8): hoja en celular, panel lateral en PC, con conversación corta de la sesión,
 // respuestas en tarjeta, Aprobar / Rechazar / Deshacer, dos chips cuando duda, "Ir a Asesor IA" si se alarga y dictado
 // con la API de voz del navegador (si existe). Habla con POST /api/asistente (apps/api/src/modules/asistente.ts).
+import { Icono } from "./Icono";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,11 +30,11 @@ export function AsistenteBarra({ onOpen }: { onOpen: (texto?: string) => void })
   const [q, setQ] = useState("");
   return (
     <>
-      <button className="askbtn as-mob" onClick={() => onOpen()}>🎙️ Pregúntale</button>
+      <button className="askbtn as-mob" onClick={() => onOpen()}><Icono n="voz" size={15} style={{ marginRight: 6 }} />Pregúntale</button>
       <form className="askweb as-pc" onSubmit={(e) => { e.preventDefault(); onOpen(q.trim() || undefined); setQ(""); }} role="search">
-        <span aria-hidden>🔍</span>
+        <Icono n="buscar" size={16} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder='Pregúntale o busca… "dame el flujo del mes"' aria-label="Pregúntale a LucaBot" onFocus={() => { if (!q) onOpen(); }} />
-        <button type="button" className="askbtn" aria-label="Hablar" onClick={() => onOpen("🎙️")}>🎙️</button>
+        <button type="button" className="askbtn" aria-label="Hablar" onClick={() => onOpen("🎙️")}><Icono n="voz" size={16} /></button>
       </form>
     </>
   );

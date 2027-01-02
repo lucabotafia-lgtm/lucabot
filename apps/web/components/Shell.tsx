@@ -11,39 +11,40 @@ import { MODULES } from "@/lib/modules";
 import { NavBadge } from "./NavBadges";
 import { OjoImportes } from "./OjoImportes";
 import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
+import { Icono } from "./Icono";
 import { AsistenteBarra, AsistenteSheet } from "./Asistente";
 
 /** Orden de la barra lateral según el Preview v39 (SIDE). null = separador. Las secciones de módulos solo salen si el módulo existe y está prendido. */
 const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)[] = [
-  { href: "/", icon: "🏠", label: "Home" },
-  { href: "/billetera", icon: "👛", label: "Mi billetera" },
-  { href: "/flujo", icon: "📈", label: "Flujo de caja" },
-  { href: "/transacciones", icon: "💰", label: "Transacciones" },
-  { href: "/compromisos", icon: "🧾", label: "Compromisos" },
-  { href: "/reportes", icon: "📋", label: "Reportes", key: "reportes" },
-  { href: "/calendario", icon: "📅", label: "Calendario", key: "calendario" },
-  { href: "/compartidos", icon: "👥", label: "Compartidos", key: "compartidos" },
+  { href: "/", icon: "home", label: "Home" },
+  { href: "/billetera", icon: "billetera", label: "Mi billetera" },
+  { href: "/flujo", icon: "flujo", label: "Flujo de caja" },
+  { href: "/transacciones", icon: "transacciones", label: "Transacciones" },
+  { href: "/compromisos", icon: "compromisos", label: "Compromisos" },
+  { href: "/reportes", icon: "reportes", label: "Reportes", key: "reportes" },
+  { href: "/calendario", icon: "calendario", label: "Calendario", key: "calendario" },
+  { href: "/compartidos", icon: "compartidos", label: "Compartidos", key: "compartidos" },
   null,
-  { href: "/presupuestos", icon: "🎯", label: "Presupuestos" },
-  { href: "/metas", icon: "🏁", label: "Metas", key: "metas" },
-  { href: "/tarjetas", icon: "💳", label: "Tarjetas", key: "tarjetas" },
-  { href: "/prestamos", icon: "🤝", label: "Préstamos", key: "prestamos" },
-  { href: "/patrimonio", icon: "💎", label: "Patrimonio", key: "patrimonio" },
-  { href: "/inversiones", icon: "📈", label: "Inversiones", key: "inversiones" },
+  { href: "/presupuestos", icon: "presupuestos", label: "Presupuestos" },
+  { href: "/metas", icon: "metas", label: "Metas", key: "metas" },
+  { href: "/tarjetas", icon: "tarjetas", label: "Tarjetas", key: "tarjetas" },
+  { href: "/prestamos", icon: "prestamos", label: "Préstamos", key: "prestamos" },
+  { href: "/patrimonio", icon: "patrimonio", label: "Patrimonio", key: "patrimonio" },
+  { href: "/inversiones", icon: "inversiones", label: "Inversiones", key: "inversiones" },
   null,
-  { href: "/asesor", icon: "🧠", label: "Asesor IA", key: "asesor" },
-  { href: "/gamificacion", icon: "🏆", label: "Gamificación", key: "gamificacion" },
+  { href: "/asesor", icon: "asesor", label: "Asesor IA", key: "asesor" },
+  { href: "/gamificacion", icon: "gamificacion", label: "Gamificación", key: "gamificacion" },
   null,
-  { href: "/notificaciones", icon: "🔔", label: "Notificaciones", key: "notificaciones" },
-  { href: "/configuracion", icon: "⚙️", label: "Configuración", key: "configuracion" },
+  { href: "/notificaciones", icon: "notificaciones", label: "Notificaciones", key: "notificaciones" },
+  { href: "/configuracion", icon: "configuracion", label: "Configuración", key: "configuracion" },
 ];
 /** Barra inferior del celular, igual al Preview: Home · Billetera · Flujo · Trans. · Más (Calendario va primero dentro de Más) */
 const MOBILE: { href: string; icon: string; short: string; key?: string }[] = [
-  { href: "/", icon: "🏠", short: "Home" },
-  { href: "/billetera", icon: "👛", short: "Billetera" },
-  { href: "/flujo", icon: "📈", short: "Flujo" },
-  { href: "/transacciones", icon: "💰", short: "Trans." },
-  { href: "/mas", icon: "👤", short: "Más" },
+  { href: "/", icon: "home", short: "Home" },
+  { href: "/billetera", icon: "billetera", short: "Billetera" },
+  { href: "/flujo", icon: "flujo", short: "Flujo" },
+  { href: "/transacciones", icon: "transacciones", short: "Trans." },
+  { href: "/mas", icon: "mas", short: "Más" },
 ];
 const HAVE = new Set(MODULES.map((m) => m.key));
 
@@ -90,7 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
           ? (side[i - 1] !== null && side[i + 1] !== null ? <hr key={`sep${i}`} className="side-sep" /> : null)
           : (
             <Link key={n.href} href={n.href} aria-current={activo(path, n.href) ? "page" : undefined}>
-              <span aria-hidden style={{ width: 20, textAlign: "center" }}>{n.icon}</span>
+              <Icono n={n.icon} />
               <span>{n.label}</span><NavBadge href={n.href} />
             </Link>
           ))}
@@ -110,20 +111,20 @@ export function Shell({ children }: { children: ReactNode }) {
         <Fragment key={cur}>{children}</Fragment>
       </div>
 
-      <nav className="tabbar" aria-label="Secciones" style={{ gridTemplateColumns: `repeat(${mobile.length}, 1fr)` }}>
+      <nav className="tabbar" aria-label="Secciones" style={{ gridTemplateColumns: `repeat(${mobile.length + 1}, 1fr)` }}>
         {mobile.map((n) => {
           const on = activo(path, n.href) || (n.href === "/mas" && path !== "/" && !mobile.some((m) => m.href !== "/mas" && activo(path, m.href)));
           return (
-            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}>
-              <b aria-hidden>{n.icon}</b>{n.short}<NavBadge href={n.href} />
+            <Fragment key={n.href}>
+            {n.href === "/transacciones" && <button type="button" className="tab-mas" aria-label="Nuevo gasto" onClick={() => setNuevo(true)}><span><Icono n="agregar" size={24} /></span></button>}
+            <Link href={n.href} aria-current={on ? "page" : undefined}>
+              <b aria-hidden><Icono n={n.icon} size={22} /></b>{n.short}<NavBadge href={n.href} />
             </Link>
+            </Fragment>
           );
         })}
       </nav>
 
-      {!path.startsWith("/nuevo") && path !== "/mas" && (
-        <button className="fab" aria-label="Nuevo gasto" onClick={() => setNuevo(true)}>+</button>
-      )}
 
       <Sheet open={nuevo} onClose={() => setNuevo(false)} title="Nuevo gasto">
         <NuevoGastoForm compact onSaved={() => { setNuevo(false); router.refresh(); if (path === "/transacciones") window.dispatchEvent(new Event("lb:refresh")); }} />

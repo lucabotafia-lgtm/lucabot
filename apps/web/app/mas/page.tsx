@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { apiMetas } from "@/lib/api.metas";
+import { Icono } from "@/components/Icono";
 import { useBadges } from "@/components/NavBadges";
 import { useQuery } from "@/components/useQuery";
 import { PageTitle } from "@/components/ui";
@@ -12,8 +13,8 @@ import { apiNotif, isModuleOn } from "@/lib/api.notificaciones";
 
 // Solo lo que de verdad falta (etapa 4): lo construido ya no se lista. Si un módulo con ese nombre aparece en MODULES, la fila se oculta sola.
 const PRONTO: [string, string, string][] = [
-  ["📧", "Conecta tu correo", "LucaBot lee las notificaciones de tu banco y anota los consumos solo."],
-  ["📲", "App nativa", "LucaBot en la tienda de tu celular, con avisos en la pantalla de bloqueo."],
+  ["correo", "Conecta tu correo", "LucaBot lee las notificaciones de tu banco y anota los consumos solo."],
+  ["app", "App nativa", "LucaBot en la tienda de tu celular, con avisos en la pantalla de bloqueo."],
 ];
 
 /** Orden de la cuadrícula: de lo que más se usa a lo que menos. Lo que ya está en la barra de abajo no se repite. */
@@ -46,20 +47,20 @@ export default function Mas() {
   };
   return (
     <div className="fade-up">
-      <PageTitle extra={hay("configuracion") ? <Link href="/configuracion" className="link" style={{ minHeight: 40, display: "inline-flex", alignItems: "center" }}>⚙️ Configuración</Link> : undefined}>Más</PageTitle>
+      <PageTitle extra={hay("configuracion") ? <Link href="/configuracion" className="link" style={{ minHeight: 40, display: "inline-flex", alignItems: "center" }}><Icono n="configuracion" size={16} style={{ marginRight: 6 }} />Configuración</Link> : undefined}>Más</PageTitle>
       <nav className="mas-grid" aria-label="Todo LucaBot">
         {tiles.map((m) => { const b = numero[m.key]; return (
           <Link key={m.key} href={m.href} className="mas-tile">
-            <span aria-hidden className="mas-ico">{m.icon}</span>
+            <span aria-hidden className="mas-ico"><Icono n={m.key} size={24} /></span>
             <b>{CORTO[m.key] ?? m.label}</b>
             {b && <span className={`mas-n${b.ok ? " ok" : ""}`} aria-label={`${b.n} ${b.t}`} title={b.t}>{b.n}</span>}
           </Link>
         ); })}
       </nav>
       <div style={{ display: "flex", gap: 18, justifyContent: "center", flexWrap: "wrap", padding: "10px 0 2px", fontSize: 13 }}>
-        {hay("importar") && <Link href="/importar" className="muted mas-pie">📥 Importar</Link>}
-        {hay("plan") && <Link href="/plan" className="muted mas-pie">⭐ Mi plan</Link>}
-        {!salir ? <button type="button" className="muted mas-pie" onClick={() => setSalir(true)}>🚪 Cerrar sesión</button>
+        {hay("importar") && <Link href="/importar" className="muted mas-pie"><Icono n="importar" size={16} style={{ marginRight: 6 }} />Importar</Link>}
+        {hay("plan") && <Link href="/plan" className="muted mas-pie"><Icono n="plan" size={16} style={{ marginRight: 6 }} />Mi plan</Link>}
+        {!salir ? <button type="button" className="muted mas-pie" onClick={() => setSalir(true)}><Icono n="salir" size={16} style={{ marginRight: 6 }} />Cerrar sesión</button>
           : <span style={{ display: "inline-flex", gap: 8 }}><button className="btn sm danger" onClick={() => api.logout()}>Sí, cerrar</button><button className="btn sm ghost" onClick={() => setSalir(false)}>No</button></span>}
       </div>
 
@@ -68,7 +69,7 @@ export default function Mas() {
         <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
           {PRONTO.filter(([, t]) => !MODULES.some((m) => t.toLowerCase().includes((m.label.toLowerCase().split(" ")[0] ?? m.label.toLowerCase())))).map(([i, t, d]) => (
             <div key={t} className="card" style={{ opacity: 0.72, padding: "10px 12px" }} aria-disabled>
-              <div className="row" style={{ border: 0, padding: 0 }}><b>{i} {t}</b><span className="chip c-pur">pronto</span></div>
+              <div className="row" style={{ border: 0, padding: 0 }}><b><Icono n={i} size={16} style={{ marginRight: 6 }} />{t}</b><span className="chip c-pur">pronto</span></div>
               <small className="muted">{d}</small>
             </div>
           ))}
