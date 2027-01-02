@@ -7,6 +7,7 @@ export const NOVEDADES = [
   '· Eliges: anotar lo que olvidaste o dejarlo como *ajuste*. El ajuste se ve en tus movimientos, pero no es gasto ni ingreso.',
   '· Si luego recuerdas qué fue, toca el ajuste y anótalo. Al subir tu estado de cuenta, se descuenta solo. Escribe "mis ajustes" para verlos.',
   '· En Tarjetas, "Sincerar saldo" ahora es *Ajustar lo que debes*, igual que en las demás cuentas.',
+  '',
   '*v0.19.1 · 1 ene 2027* · Tus propias subcategorías de comida',
   '· Si creaste "Comidas grupales" o "Comida en familia", ya las reconozco aunque escribas "almuerzo grupal" o "cena en familia".',
   '',
