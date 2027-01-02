@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.20.2 · 1 ene 2027* · Corregir tu historial no mueve tu saldo',
+  '· Si borras o corriges un movimiento importado, tu saldo de hoy se queda igual: solo cambian tus reportes.',
+  '',
   '*v0.20.1 · 1 ene 2027* · El ajuste de tu tarjeta ya no cambia el pago del mes',
   '· Si ajustas lo que debes después del corte, la diferencia va al ciclo actual y no al pago que ya te facturó el banco.',
   '',

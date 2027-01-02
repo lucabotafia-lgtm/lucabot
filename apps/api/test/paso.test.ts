@@ -79,6 +79,8 @@ describe('historial en formato LucaBot', () => {
     const rows = (await listTx(db, uid, 'America/Lima', { period: 'custom', from: '2026-03-01', to: '2026-03-31' })).rows;
     expect(rows.find((r) => r.merchant === 'Claude')).toMatchObject({ currency: 'USD', amount_cents: 1000, amount_home_cents: 3500 }); expect(rows.find((r) => r.merchant === 'Zapatos')).toMatchObject({ installments_total: 6 }); expect(rows.find((r) => r.merchant === 'Yape recibido')).toMatchObject({ passthrough: true });
     expect(rows.find((r) => r.merchant === 'Pasaje')).toMatchObject({ cat_name: 'Pasajes', cat_parent_name: 'Transporte' }); expect(rows.map((r) => r.occurred_at.getTime())).toEqual(rows.map((r) => r.occurred_at.getTime()).sort((x, y) => y - x));
+    // corregir o borrar algo del historial no mueve el saldo de hoy
+    const z = rows.find((r) => r.merchant === 'Zapatos')!; expect((await app.inject({ method: 'PATCH', url: `/api/transactions/${z.id}`, headers: H, payload: { amount_cents: z.amount_cents + 500 } })).statusCode).toBe(200); expect([await bal(deb.id), await bal(card.id)]).toEqual(b0);
     const c = await subir([...F, 'H8,2026-04-01,10:00,gasto,9,PEN,,BCP 3014,,Comida,Cafés,Café,,,']); expect(c.summary).toMatchObject({ a_importar: 1, duplicado: 7 });
     expect((await post(c.id, 'importar')).json().imported).toBe(1); expect([await bal(deb.id), await bal(card.id)]).toEqual(b0);
     await post(c.id, 'deshacer'); await post(b.id, 'deshacer'); expect([await bal(deb.id), await bal(card.id)]).toEqual(b0); expect((await listTx(db, uid, 'America/Lima', { period: 'todo' })).count).toBe(n0);

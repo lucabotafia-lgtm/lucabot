@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  listTx, createTx, updateTx, deleteTx, findTx, toTx, confirmAll, listAccounts, createAccount, updateAccount, findAccount,
+  listTx, createTx, updateTx, deleteTx, findTx, toTx, confirmAll, listAccounts, ajustarAperturas, findImportBatch, updateImportBatch, createAccount, updateAccount, findAccount,
   listCategories, buildTree, findCategory, createCategory, createCommitment, updateCommitment, findCommitment, payCommitment, periodOf,
   listGoals, createGoal, updateGoal, upsertBudget, todayYmd, monthlyDue, monthInfo, atTime
 } from '@lucabot/core';
@@ -99,6 +99,19 @@ export async function apiRoutes(app: FastifyInstance) {
     reply.code(201);
     return toTx(row);
   });
+  /** Un movimiento del historial importado no explica el saldo de hoy (al importar se compensó en la apertura): corregirlo o borrarlo tampoco lo cambia. */
+  const sinMoverSaldo = async <T>(userId: string, txId: string, f: () => Promise<T>): Promise<T> => {
+    const h = await app.db.query<{ b: string | null }>('select import_batch_id as b from transactions where id = $1 and user_id = $2 and import_key is not null', [txId, userId]);
+    if (!h.rowCount) return f();
+    const antes = new Map((await listAccounts(app.db, userId, true)).map((a) => [a.id, a.balance_cents]));
+    const out = await f(); const d: Record<string, number> = {};
+    for (const a of await listAccounts(app.db, userId, true)) { const x = a.balance_cents - (antes.get(a.id) ?? a.balance_cents); if (x && !a.linked_to) d[a.id] = x; }
+    await ajustarAperturas(app.db, userId, d, -1);
+    // y el lote recuerda el cambio, para que deshacerlo entero siga cuadrando
+    const lote = h.rows[0].b ? await findImportBatch(app.db, userId, h.rows[0].b) : null;
+    if (lote && Object.keys(d).length) { const aj = { ...((lote.summary.ajustes as Record<string, number> | undefined) ?? {}) }; for (const [k, x] of Object.entries(d)) aj[k] = (aj[k] ?? 0) + x; await updateImportBatch(app.db, lote.id, { summary: { ...lote.summary, ajustes: aj } }); }
+    return out;
+  };
   app.patch<{ Params: { id: string } }>('/api/transactions/:id', async (req) => {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody.partial(), req.body), u.timezone);
@@ -113,13 +126,13 @@ export async function apiRoutes(app: FastifyInstance) {
       const from = b.account_id === undefined ? cur.account_id : b.account_id; const to = b.to_account_id === undefined ? cur.to_account_id : b.to_account_id;
       if (!from || !to || from === to) throw badRequest('Elige de qué cuenta salió y a cuál llegó (distintas).');
     }
-    const row = await updateTx(app.db, u.id, req.params.id, b);
+    const row = await sinMoverSaldo(u.id, req.params.id, () => updateTx(app.db, u.id, req.params.id, b));
     if (!row) throw notFound('Movimiento no encontrado');
     return toTx(row);
   });
   app.delete<{ Params: { id: string } }>('/api/transactions/:id', async (req) => {
     const u = currentUser(req);
-    if (!(await deleteTx(app.db, u.id, req.params.id))) throw notFound('Movimiento no encontrado');
+    if (!(await sinMoverSaldo(u.id, req.params.id, () => deleteTx(app.db, u.id, req.params.id)))) throw notFound('Movimiento no encontrado');
     return { ok: true };
   });
   app.post('/api/transactions/confirm-all', async (req) => {
