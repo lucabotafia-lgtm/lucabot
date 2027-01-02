@@ -322,6 +322,13 @@ async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today:
   return out;
 }
 
+/** Vencidos y sin pagar de los últimos 60 días. Nada anterior a cuando el usuario lo anotó (esas fechas no las llevaba LucaBot),
+ *  y lo que se cobra solo en la tarjeta no se atrasa: se paga con ella. */
+export async function overduePayments(db: Db, user: UserRow, today: Ymd, accounts: Account[]): Promise<CalendarPayment[]> {
+  const back = await paymentsBetween(db, user, addDays(today, -60), addDays(today, -1), today, accounts);
+  return back.filter((p) => p.overdue && !p.on_card && p.kind !== 'tarjeta' && !(p.created_on && p.due < p.created_on && monthOf(p.due) < monthOf(today)));
+}
+
 export async function calendarView(db: Db, user: UserRow, month: string, summaryFn: (m: string) => Promise<MonthSummary>, now = new Date()): Promise<CalendarView> {
   const tz = user.timezone;
   const today = todayYmd(now, tz);
@@ -334,10 +341,7 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
     const date = `${info.month}-${String(d).padStart(2, '0')}`;
     days.push({ date, day: d, color: d <= info.day && s.expense_cents > 0 ? s.day_colors[d - 1] ?? null : null, spent_cents: s.expense_by_day[d - 1] ?? 0, variable_cents: s.variable_by_day[d - 1] ?? 0, payments: payments.filter((p) => p.due === date) });
   }
-  // atrasados: hasta 60 días hacia atrás, vencidos y sin pagar
-  const back = await paymentsBetween(db, user, addDays(today, -60), addDays(today, -1), today, accounts);
-  // un compromiso creado este mes no "venció" en meses anteriores a su creación (si no, al terminar el registro ya salen 3 atrasados de noviembre)
-  const overdue = back.filter((p) => p.overdue && p.kind !== 'tarjeta' && !(p.created_on && p.due < monthFirstDay(monthOf(p.created_on))));
+  const overdue = await overduePayments(db, user, today, accounts);
   const upcoming = (await paymentsBetween(db, user, today, addDays(today, 14), today, accounts)).filter((p) => !p.paid || p.kind === 'tarjeta');
 
   // mapa de calor: 52 semanas (12 meses) que terminan en la semana de hoy; cada mes se calcula con la versión ligera (solo colores y conteo)

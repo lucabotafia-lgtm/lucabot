@@ -5,7 +5,7 @@ import {
   listGoalsExt, findGoalExt, createGoalExt, updateGoalExt, addGoalContribution, listGoalContributions, goalCommitments, goalViewExt, goalPeriodOf, suggestGoalAmounts,
   listLoans, findLoan, createLoan, addLoanPayment, settleLoan, listLoanPayments, loanView, loansSummary,
   cardsView, buildCardView, cardTransactions, addCardReconciliation, lastCardReconciliation, ADJUSTMENT_MERCHANT, cardSettingsFor, setCardSettings, rolloverProjection, minimumPayment,
-  calendarView, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, ensureCardPayment, listCommitments,
+  calendarView, overduePayments, postponeCommitment, findCommitment, periodOf, payCommitment, commitmentOccurrences, paymentStatementOf, ensureCardPayment, listCommitments,
   goalSeries, goalRhythmView, loansReduction,
   listAccounts, findAccount, createAccount, createTx, listConfirmedRows, toTx, principalAccount, savingsAccount,
   monthSummary, todayYmd, monthInfo, dayStart, dayEnd, atTime, monthOf, addDays, type UserRow, type Db, type Account
@@ -46,7 +46,7 @@ export async function metasResumen(db: Db, u: UserRow, now = new Date()) {
     listGoalsExt(db, u.id), loansSummary(db, u.id), cardsView(db, u, now), commitmentOccurrences(db, u.id, addDays(today, -60), addDays(today, 7))
   ]);
   const activas = goals.filter((g) => g.status === 'activa').length;
-  const atrasados = occ.filter((o) => !o.paid && o.next_due < today).length;
+  const atrasados = (await overduePayments(db, u, today, await listAccounts(db, u.id))).length; // la misma cuenta que ve en Calendario: nada anterior a cuando lo anotó
   const proximos = occ.filter((o) => !o.paid && o.next_due >= today).length;
   const tarjetas = cards.reduce((s, c) => s + (c.closed?.pending_cents ?? 0), 0);
   return {

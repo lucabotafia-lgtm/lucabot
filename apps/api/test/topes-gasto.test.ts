@@ -62,3 +62,14 @@ describe('lo que se cobra en la tarjeta', () => {
     const t = compromisosText(v); expect(t).toContain('Va a tus tarjetas'); expect(t.split('Va a tus tarjetas')[0]).not.toContain('Claude');
   });
 });
+
+describe('atrasados', () => {
+  it('un compromiso recién creado no aparece atrasado por meses anteriores', async () => {
+    const { overduePayments, listAccounts } = await import('@lucabot/core');
+    await db.query(`update commitments set created_at = '2026-12-26T12:00:00-05:00' where user_id = $1`, [u.id]);
+    expect((await overduePayments(db, u, '2027-01-02', await listAccounts(db, u.id))).map((p) => `${p.name} ${p.due}`)).toEqual([]);
+    await db.query(`update commitments set created_at = '2026-11-01T12:00:00-05:00' where user_id = $1`, [u.id]);
+    const names = (await overduePayments(db, u, '2027-01-02', await listAccounts(db, u.id))).map((p) => p.name);
+    expect(names).toContain('Alquiler'); expect(names).not.toContain('Google');
+  });
+});
