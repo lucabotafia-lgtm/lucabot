@@ -10,6 +10,8 @@ import { ElegirModo } from "@/components/ModoCuentas";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiOnboarding, type CatalogItem, type MetaTipo, type OnboardingState, type OnboardingSummary, type Perfil, type Propuesta, type PropuestaGasto } from "@/lib/api.onboarding";
 import { soles } from "@/lib/format";
+import { Icono } from "@/components/Icono";
+import { BankBadge } from "@/components/BankBadge";
 import { Toast, useToast } from "@/components/ui";
 
 type Sel = { key?: string; name: string; type: CatalogItem["type"]; kind: "gastar" | "guardar"; emoji: string; balance: string };
@@ -17,6 +19,7 @@ type Fijo = { name: string; amount: string; day: string };
 type Paso = "hola" | "tu" | "perfil" | "cuentas" | "saldos" | "ingreso" | "fijos" | "presupuesto" | "meta" | "correo" | "listo";
 
 const EMOJI: Record<CatalogItem["type"], string> = { efectivo: "💵", billetera: "📱", debito: "💳", credito: "💳", ahorro: "🏦", inversion: "📈" };
+const ICONO_PERFIL: Record<string, string> = { estudiante: "estudio", familia: "compartidos", profesional: "trabajo", cero: "saltar" };
 const FLUJO: Paso[] = ["hola", "tu", "perfil", "cuentas", "saldos", "ingreso", "fijos", "presupuesto", "meta", "correo", "listo"];
 const toCents = (s: string) => { const n = Number(String(s).replace(/[^\d.,-]/g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
 const mesActual = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
@@ -203,14 +206,16 @@ function Bienvenida() {
       {enFlujo && !reabrir && (
         <div className="steps" aria-label={`Paso ${i} de ${barra.length}`}>{barra.map((p, k) => <i key={p} className={k < i ? "on" : ""} />)}</div>
       )}
+      {enFlujo && !reabrir && <div className="ob-paso">Paso {i} de {barra.length}</div>}
       {reabrir && enFlujo && <button type="button" className="btn sm ghost" style={{ alignSelf: "flex-start", marginBottom: 10 }} onClick={() => router.push("/")}>‹ Volver al Home</button>}
 
       {paso === "hola" && (
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: "center", gap: 10 }}>
-          <div style={{ font: "700 44px var(--display)", color: "var(--teal)" }}>LucaBot</div>
-          <div style={{ fontWeight: 600 }}>Tu Coach Financiero Personal</div>
-          <div style={{ color: "var(--purple)", fontStyle: "italic" }}>Gestiona. Ahorra. Avanza.</div>
-          <p className="sub" style={{ marginTop: 24 }}>Son 3 minutos: tus cuentas, tus saldos, tus pagos fijos y un presupuesto 50/30/20 para arrancar. Con eso te digo cuánto tienes libre para gastar desde hoy.</p>
+          <div style={{ font: "700 40px var(--display)", color: "var(--marca)" }}>LucaBot</div>
+          <div style={{ font: "700 20px var(--display)", textWrap: "balance" }}>En 3 minutos sabes cuánto tienes libre para gastar</div>
+          <div className="ob-lista">
+            {([["billetera", "Tus cuentas y cuánto hay en cada una"], ["compromisos", "Tus pagos fijos del mes"], ["presupuestos", "Un presupuesto para arrancar"]] as const).map(([n, t]) => <div key={n}><Icono n={n} size={20} /><span>{t}</span></div>)}
+          </div>
           <button className="btn block" onClick={siguiente}>Empezar</button>
           <p className="hint">{st.ask_phone ? "Tu usuario de WhatsApp ya está vinculado." : `Tu número ${st.user.phone ? `+${st.user.phone}` : ""} ya está vinculado a WhatsApp.`}</p>
         </div>
@@ -236,7 +241,7 @@ function Bienvenida() {
           <p className="sub">Solo rellena lo básico, luego lo ajustas.</p>
           {st.perfiles.map((p) => (
             <button key={p.key} type="button" className={`opt ${perfil === p.key ? "sel" : ""}`} aria-pressed={perfil === p.key} onClick={() => elegirPerfil(p.key)}>
-              <b>{p.emoji}</b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{p.label}</b><br /><span className="muted" style={{ fontSize: 12 }}>{p.hint}</span></span>
+              <b><Icono n={ICONO_PERFIL[p.key] ?? "persona"} size={22} /></b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{p.label}</b><br /><span className="muted" style={{ fontSize: 12 }}>{p.hint}</span></span>
             </button>
           ))}
           <p className="hint">El perfil preselecciona tus cuentas, reparte tu presupuesto y esconde las categorías que no usas. Nada es definitivo.</p>
@@ -249,17 +254,17 @@ function Bienvenida() {
           <p className="sub">Marca todas las que uses. Cada cuenta es para gastar o para guardar.</p>
           {catalog.map((c) => (
             <button key={c.key} type="button" className={`opt ${isSel(c) ? "sel" : ""}`} aria-pressed={isSel(c)} onClick={() => toggle(c)}>
-              <b>{EMOJI[c.type]}</b><span style={{ flex: 1 }}>{c.name}</span><span className={`chip ${c.kind === "guardar" ? "c-pur" : "c-teal"}`}>{c.kind}</span>
+              <b><BankBadge account={{ name: c.name, type: c.type }} size={28} /></b><span style={{ flex: 1 }}>{c.name}</span><span className={`chip ${c.kind === "guardar" ? "c-pur" : "c-teal"}`}>{c.kind}</span>
             </button>
           ))}
           {sel.filter((s) => !s.key).map((s) => (
             <button key={s.name} type="button" className="opt sel" onClick={() => setSel((xs) => xs.filter((x) => x !== s))}>
-              <b>{s.emoji}</b><span style={{ flex: 1 }}>{s.name}</span><span className={`chip ${s.kind === "guardar" ? "c-pur" : "c-teal"}`}>{s.kind}</span>
+              <b><BankBadge account={{ name: s.name, type: s.type }} size={28} /></b><span style={{ flex: 1 }}>{s.name}</span><span className={`chip ${s.kind === "guardar" ? "c-pur" : "c-teal"}`}>{s.kind}</span>
             </button>
           ))}
           {!otra ? (
             <button type="button" className="opt" style={{ borderStyle: "dashed" }} onClick={() => setOtra(true)}>
-              <b style={{ color: "var(--purple)" }}>＋</b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>Agregar otra</b><br /><span className="muted" style={{ fontSize: 12 }}>Banco, billetera, tarjeta o efectivo</span></span>
+              <b style={{ color: "var(--marca)" }}><Icono n="agregar" size={22} /></b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>Agregar otra</b><br /><span className="muted" style={{ fontSize: 12 }}>Banco, billetera, tarjeta o efectivo</span></span>
             </button>
           ) : (
             <div className="card" style={{ marginTop: 8 }}>
@@ -287,7 +292,7 @@ function Bienvenida() {
           <p className="sub">¿Cuánto tienes hoy en cada una? Opcional, pero con esto tu Libre para gastar es real desde el primer día.</p>
           {sel.map((s, k) => (
             <div className="fieldrow" key={s.name}>
-              <span>{s.emoji} {s.name} <span className={`chip ${s.kind === "guardar" ? "c-pur" : "c-teal"}`} style={{ marginLeft: 4 }}>{s.type === "credito" ? "debes" : s.kind}</span></span>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}><BankBadge account={{ name: s.name, type: s.type }} size={28} />{s.name} <span className={`chip ${s.kind === "guardar" ? "c-pur" : "c-teal"}`} style={{ marginLeft: 4 }}>{s.type === "credito" ? "debes" : s.kind}</span></span>
               <input className="field" inputMode="decimal" placeholder={`${sym()} 0`} value={s.balance} onChange={(e) => setSel((xs) => xs.map((x, j) => j === k ? { ...x, balance: e.target.value } : x))} />
             </div>
           ))}
@@ -319,7 +324,7 @@ function Bienvenida() {
               <input className="field" placeholder="Alquiler" value={f.name} onChange={(e) => setFijos((xs) => xs.map((x, j) => j === k ? { ...x, name: e.target.value } : x))} />
               <input className="field" inputMode="decimal" placeholder="1400" value={f.amount} onChange={(e) => setFijos((xs) => xs.map((x, j) => j === k ? { ...x, amount: e.target.value } : x))} />
               <input className="field" inputMode="numeric" placeholder="21" value={f.day} onChange={(e) => setFijos((xs) => xs.map((x, j) => j === k ? { ...x, day: e.target.value.replace(/\D/g, "").slice(0, 2) } : x))} />
-              <button type="button" className="btn sm ghost" aria-label="Quitar" onClick={() => setFijos((xs) => xs.length > 1 ? xs.filter((_, j) => j !== k) : [{ name: "", amount: "", day: "" }])}>✕</button>
+              <button type="button" className="btn sm ghost" aria-label="Quitar" style={{ padding: 0 }} onClick={() => setFijos((xs) => xs.length > 1 ? xs.filter((_, j) => j !== k) : [{ name: "", amount: "", day: "" }])}><Icono n="cerrar" size={16} /></button>
             </div>
           ))}
           <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setFijos((xs) => [...xs, { name: "", amount: "", day: "" }])}>+ Otro pago fijo</button>
@@ -340,7 +345,7 @@ function Bienvenida() {
           ) : ingresoEfectivo <= 0 ? (
             <>
               <p className="sub">Sin tu ingreso no puedo proponerte topes. {reabrir ? "Ponlo en Configuración o escríbele a LucaBot \"/ingreso 3500\" y vuelve aquí." : "Si quieres, vuelve un paso y escríbelo; si no, lo saltamos y lo armas después desde Presupuestos."}</p>
-              <div className="card ob-aviso">💡 El 50/30/20 reparte tu ingreso en Necesidades (50 %), Gustos (30 %) y Ahorro (20 %).</div>
+              <div className="card ob-aviso"><Icono n="idea" size={16} style={{ marginRight: 6 }} />El 50/30/20 reparte tu ingreso en Necesidades (50 %), Gustos (30 %) y Ahorro (20 %).</div>
             </>
           ) : (
             <>
@@ -350,8 +355,8 @@ function Bienvenida() {
               {prop && (
                 <>
                   <div className="ob-bloque">
-                    <div className="ob-bloque-h"><span>🏠 Necesidades · 50 %</span><b>{soles(totNec + prop.fixed_cents)} <small>({pct(totNec + prop.fixed_cents, prop.income_cents)} %)</small></b></div>
-                    {prop.fixed_cents > 0 && <div className="fieldrow ob-fijo"><span>📌 Pagos fijos (ya registrados)</span><span className="ob-monto">{soles(prop.fixed_cents)}</span></div>}
+                    <div className="ob-bloque-h"><span><Icono n="home" size={16} style={{ marginRight: 6 }} />Necesidades · 50 %</span><b>{soles(totNec + prop.fixed_cents)} <small>({pct(totNec + prop.fixed_cents, prop.income_cents)} %)</small></b></div>
+                    {prop.fixed_cents > 0 && <div className="fieldrow ob-fijo"><span><Icono n="compromisos" size={15} style={{ marginRight: 6 }} />Pagos fijos (ya registrados)</span><span className="ob-monto">{soles(prop.fixed_cents)}</span></div>}
                     {itemsPresupuesto.filter((x) => x.nature === "necesidad").map((it) => (
                       <div className="fieldrow" key={it.category_id}>
                         <span>{it.emoji} {it.name}</span>
@@ -361,7 +366,7 @@ function Bienvenida() {
                     {!itemsPresupuesto.some((x) => x.nature === "necesidad") && <p className="hint">Tus pagos fijos ya cubren el 50 % de necesidades.</p>}
                   </div>
                   <div className="ob-bloque">
-                    <div className="ob-bloque-h"><span>🎉 Gustos · 30 %</span><b>{soles(totGus)} <small>({pct(totGus, prop.income_cents)} %)</small></b></div>
+                    <div className="ob-bloque-h"><span><Icono n="fiesta" size={16} style={{ marginRight: 6 }} />Gustos · 30 %</span><b>{soles(totGus)} <small>({pct(totGus, prop.income_cents)} %)</small></b></div>
                     {itemsPresupuesto.filter((x) => x.nature === "gusto").map((it) => (
                       <div className="fieldrow" key={it.category_id}>
                         <span>{it.emoji} {it.name}</span>
@@ -370,7 +375,7 @@ function Bienvenida() {
                     ))}
                   </div>
                   <div className="ob-bloque ob-ahorro">
-                    <div className="ob-bloque-h"><span>💎 Ahorro · 20 %</span><b>{soles(prop.ahorro_cents)} <small>({pct(prop.ahorro_cents, prop.income_cents)} %)</small></b></div>
+                    <div className="ob-bloque-h"><span><Icono n="ahorro" size={16} style={{ marginRight: 6 }} />Ahorro · 20 %</span><b>{soles(prop.ahorro_cents)} <small>({pct(prop.ahorro_cents, prop.income_cents)} %)</small></b></div>
                     <p className="hint" style={{ margin: 0 }}>Informativo: es lo que te queda para guardar si respetas los topes. Si creas una meta en el siguiente paso, se descuenta de tu Libre.</p>
                   </div>
                   <div className="ob-total"><span>Topes del mes</span><b>{soles(totPresupuesto)} · {pct(totPresupuesto, prop.income_cents)} % de tu ingreso</b></div>
@@ -425,31 +430,34 @@ function Bienvenida() {
 
       {paso === "listo" && (
         <div style={{ textAlign: "center", paddingTop: 30 }}>
-          <div style={{ fontSize: 52 }}>🎉</div>
+          <div style={{ color: "var(--marca)", marginBottom: 6 }}><Icono n="hecho" size={52} /></div>
           <h2>{reabrir ? "¡Listo!" : `¡Todo listo, ${primerNombre}!`}</h2>
           {resumen && (
             <div className="card" style={{ textAlign: "left", marginTop: 12 }}>
-              <div className="row"><span>💵 Disponible</span><b>{soles(resumen.disponible_cents)}</b></div>
-              {resumen.ahorrado_cents > 0 && <div className="row"><span>💎 Ahorrado</span><b>{soles(resumen.ahorrado_cents)}</b></div>}
-              {resumen.commitments_pending_cents > 0 && <div className="row"><span>📌 Compromisos pendientes</span><b>−{soles(resumen.commitments_pending_cents)}</b></div>}
-              <div className="row" style={{ border: 0, paddingTop: 10 }}><b style={{ color: "var(--teal-d)" }}>✅ Libre para gastar</b><span className="kpi" style={{ color: resumen.libre_cents < 0 ? "var(--bad)" : "var(--teal-d)", fontSize: 22 }}>{soles(resumen.libre_cents)}</span></div>
-              <div className="row" style={{ border: 0, padding: 0, color: "var(--muted)", fontSize: 12 }}><span>{resumen.days_left} días hasta fin de mes</span><b>≈ {soles(resumen.libre_per_day_cents)} por día</b></div>
-              {resumen.budget_total_cents > 0 && <div className="row" style={{ borderTop: "1px solid var(--line)", marginTop: 8, paddingTop: 8 }}><span>🎯 Presupuesto del mes</span><b>{soles(resumen.budget_total_cents)}</b></div>}
+              <div style={{ borderBottom: "1px solid var(--line)", paddingBottom: 12, marginBottom: 4 }}>
+                <div className="lbl">Libre para gastar</div>
+                <div className="kpi" style={{ fontSize: 32, color: resumen.libre_cents < 0 ? "var(--bad)" : "var(--marca)" }}>{resumen.libre_cents < 0 ? "−" : ""}{soles(Math.abs(resumen.libre_cents))}</div>
+                <small className="muted">{soles(resumen.libre_per_day_cents)} al día · {resumen.days_left} días hasta fin de mes</small>
+              </div>
+              <div className="row"><span>Disponible</span><b>{soles(resumen.disponible_cents)}</b></div>
+              {resumen.ahorrado_cents > 0 && <div className="row"><span>Ahorrado</span><b>{soles(resumen.ahorrado_cents)}</b></div>}
+              {resumen.commitments_pending_cents > 0 && <div className="row"><span>Compromisos pendientes</span><b>−{soles(resumen.commitments_pending_cents)}</b></div>}
+              {resumen.budget_total_cents > 0 && <div className="row"><span>Presupuesto del mes</span><b>{soles(resumen.budget_total_cents)}</b></div>}
               {resumen.goal && <div className="row" style={{ border: 0 }}><span>{resumen.goal.emoji} Meta {resumen.goal.name}</span><b>{soles(resumen.goal.target_cents)} · {soles(resumen.goal.monthly_cents)}/mes</b></div>}
             </div>
           )}
           {resumenReabrir && (
             <div className="card" style={{ textAlign: "left", marginTop: 12 }}>
-              {resumenReabrir.budget_total_cents !== undefined && <div className="row" style={{ border: 0 }}><span>🎯 Presupuesto del mes</span><b>{soles(resumenReabrir.budget_total_cents)}</b></div>}
+              {resumenReabrir.budget_total_cents !== undefined && <div className="row" style={{ border: 0 }}><span>Presupuesto del mes</span><b>{soles(resumenReabrir.budget_total_cents)}</b></div>}
               {resumenReabrir.goal && <div className="row" style={{ border: 0 }}><span>{resumenReabrir.goal.emoji} Meta {resumenReabrir.goal.name}</span><b>{soles(resumenReabrir.goal.target_cents)} · {soles(resumenReabrir.goal.monthly_cents)}/mes</b></div>}
             </div>
           )}
           {reabrir
             ? <p className="sub" style={{ marginTop: 12 }}>{reabrir === "presupuesto" ? "Te aviso cuando te acerques a cada tope. Cámbialos cuando quieras en Presupuestos." : "Tu aporte mensual se descuenta de tu Libre para gastar."}</p>
             : <p className="sub" style={{ marginTop: 12 }}>Te mandé este resumen por WhatsApp. Desde ahora escríbele tus gastos a LucaBot: <b>{mon.code === "PEN" ? '"café 12 con yape"' : '"café 45 en efectivo"'}</b>.</p>}
-          {!reabrir && <a className="btn block" href={`https://wa.me/${process.env.NEXT_PUBLIC_WA_NUMBER ?? "15556595265"}?text=hola`}>💬 Seguir en WhatsApp</a>}
-          {reabrir === "presupuesto" && <button className="btn block" onClick={() => router.replace("/presupuestos")}>🎯 Ver mis presupuestos</button>}
-          <button className={`btn block ${reabrir !== "meta" ? "ghost" : ""}`} style={{ marginTop: 8 }} onClick={() => router.replace("/")}>💻 Ver mi Home</button>
+          {!reabrir && <a className="btn block" href={`https://wa.me/${process.env.NEXT_PUBLIC_WA_NUMBER ?? "15556595265"}?text=hola`}><Icono n="chat" size={16} style={{ marginRight: 6 }} />Seguir en WhatsApp</a>}
+          {reabrir === "presupuesto" && <button className="btn block" onClick={() => router.replace("/presupuestos")}><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />Ver mis presupuestos</button>}
+          <button className={`btn block ${reabrir !== "meta" ? "ghost" : ""}`} style={{ marginTop: 8 }} onClick={() => router.replace("/")}><Icono n="home" size={16} style={{ marginRight: 6 }} />Ver mi Home</button>
         </div>
       )}
 

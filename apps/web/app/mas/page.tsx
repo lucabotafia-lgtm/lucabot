@@ -18,7 +18,7 @@ const PRONTO: [string, string, string][] = [
 ];
 
 /** Orden de la cuadrícula: de lo que más se usa a lo que menos. Lo que ya está en la barra de abajo no se repite. */
-const ORDEN = ["compromisos", "calendario", "presupuestos", "tarjetas", "metas", "prestamos", "patrimonio", "inversiones", "reportes", "asesor", "diagnostico", "gamificacion", "compartidos", "notificaciones", "categorias"];
+const ORDEN = ["flujo", "compromisos", "calendario", "presupuestos", "tarjetas", "metas", "prestamos", "patrimonio", "inversiones", "reportes", "asesor", "diagnostico", "gamificacion", "compartidos", "notificaciones"];
 const CORTO: Record<string, string> = { notificaciones: "Avisos", diagnostico: "Salud financiera" };
 
 export default function Mas() {
@@ -33,7 +33,7 @@ export default function Mas() {
     const a = ({ "#compromisos": "/compromisos", "#config": "/configuracion", "#cuentas": "/billetera", "#metas": "/metas" } as Record<string, string>)[window.location.hash];
     if (a) window.location.replace(a);
   }, []);
-  const fijos = [{ key: "compromisos", href: "/compromisos", icon: "🧾", label: "Compromisos" }, { key: "presupuestos", href: "/presupuestos", icon: "🎯", label: "Presupuestos" }];
+  const fijos = [{ key: "flujo", href: "/flujo", icon: "", label: "Flujo de caja" }, { key: "compromisos", href: "/compromisos", icon: "🧾", label: "Compromisos" }, { key: "presupuestos", href: "/presupuestos", icon: "🎯", label: "Presupuestos" }];
   const todos = [...fijos, ...MODULES.filter((m) => isModuleOn(modulesOff, m.key))];
   const tiles = ORDEN.map((k) => todos.find((m) => m.key === k)).filter((m): m is (typeof todos)[number] => !!m);
   const hay = (k: string) => todos.some((m) => m.key === k);
@@ -57,7 +57,8 @@ export default function Mas() {
           </Link>
         ); })}
       </nav>
-      <div style={{ display: "flex", gap: 18, justifyContent: "center", flexWrap: "wrap", padding: "10px 0 2px", fontSize: 13 }}>
+      <div style={{ display: "flex", gap: "0 14px", justifyContent: "center", flexWrap: "wrap", padding: "10px 0 2px", fontSize: 12.5 }}>
+        {hay("categorias") && <Link href="/categorias" className="muted mas-pie"><Icono n="categorias" size={16} style={{ marginRight: 6 }} />Categorías</Link>}
         {hay("importar") && <Link href="/importar" className="muted mas-pie"><Icono n="importar" size={16} style={{ marginRight: 6 }} />Importar</Link>}
         {hay("plan") && <Link href="/plan" className="muted mas-pie"><Icono n="plan" size={16} style={{ marginRight: 6 }} />Mi plan</Link>}
         {!salir ? <button type="button" className="muted mas-pie" onClick={() => setSalir(true)}><Icono n="salir" size={16} style={{ marginRight: 6 }} />Cerrar sesión</button>

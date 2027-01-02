@@ -514,3 +514,11 @@ button.bl-card:hover { transform: translateY(-3px); }
 @media (min-width: 760px) { .topbar > .brandmark { display: none; } }
 .btn > svg, .chip > svg { margin-right: 0 !important; }
 @media (max-width: 759px) { .cal-pago { flex-wrap: wrap; } .cal-pago > span:first-child { flex: 1 1 100%; } .cal-pago > span:last-child { flex: 1; justify-content: flex-end; } .cal-pago .amt { margin-right: auto; } }
+.ob-paso { font: 600 11px var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: -8px 0 8px; }
+.ob-lista { display: grid; gap: 14px; margin: 24px auto; text-align: left; font-size: 14px; }
+.ob-lista > div { display: flex; gap: 12px; align-items: center; }
+.ob-lista svg { color: var(--marca); }
+.opt > b:first-child { display: grid; place-items: center; }
+.opt > b:first-child > svg { color: var(--marca); }
+.askbtn { align-items: center; justify-content: center; line-height: 1; }
+.tabbar .hm-bdg { transform: translate(5px, -2px); }

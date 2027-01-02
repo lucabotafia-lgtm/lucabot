@@ -38,11 +38,10 @@ const SIDE: ({ href: string; icon: string; label: string; key?: string } | null)
   { href: "/notificaciones", icon: "notificaciones", label: "Notificaciones", key: "notificaciones" },
   { href: "/configuracion", icon: "configuracion", label: "Configuración", key: "configuracion" },
 ];
-/** Barra inferior del celular, igual al Preview: Home · Billetera · Flujo · Trans. · Más (Calendario va primero dentro de Más) */
+/** Barra inferior del celular, igual al Preview: Home · Billetera · "+" · Trans. · Más; Flujo es el primero dentro de Más y se abre también desde el Home */
 const MOBILE: { href: string; icon: string; short: string; key?: string }[] = [
   { href: "/", icon: "home", short: "Home" },
   { href: "/billetera", icon: "billetera", short: "Billetera" },
-  { href: "/flujo", icon: "flujo", short: "Flujo" },
   { href: "/transacciones", icon: "transacciones", short: "Trans." },
   { href: "/mas", icon: "mas", short: "Más" },
 ];

@@ -5,9 +5,9 @@ import { useState } from "react";
 import { apiCuentas, type Cuenta, type ModoCuentas as Modo } from "@/lib/api.cuentas";
 import { useQuery } from "@/components/useQuery";
 
-export const MODOS: { key: Modo["modo"]; emoji: string; label: string; hint: string }[] = [
-  { key: "practico", emoji: "⚡", label: "Práctico", hint: "Una cuenta por banco y casi sin preguntas. Tu tarjeta de crédito va siempre aparte." },
-  { key: "detallado", emoji: "🔎", label: "Detallado", hint: "Cada cuenta por separado, con su saldo como en el banco. Toma unos minutos armarlo." },
+export const MODOS: { key: Modo["modo"]; icono: string; label: string; hint: string }[] = [
+  { key: "practico", icono: "rapido", label: "Práctico", hint: "Una cuenta por banco y casi sin preguntas. Tu tarjeta de crédito va siempre aparte." },
+  { key: "detallado", icono: "detalle", label: "Detallado", hint: "Cada cuenta por separado, con su saldo como en el banco. Toma unos minutos armarlo." },
 ];
 
 export function ElegirModo({ modo, onPick, disabled }: { modo: Modo["modo"]; onPick: (m: Modo["modo"]) => void; disabled?: boolean }) {
@@ -15,7 +15,7 @@ export function ElegirModo({ modo, onPick, disabled }: { modo: Modo["modo"]; onP
     <div role="radiogroup" aria-label="Modo de cuentas">
       {MODOS.map((m) => (
         <button key={m.key} type="button" role="radio" aria-checked={modo === m.key} disabled={disabled} className={`opt ${modo === m.key ? "sel" : ""}`} onClick={() => onPick(m.key)}>
-          <b>{m.emoji}</b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{m.label}</b><br /><span className="muted" style={{ fontSize: 12 }}>{m.hint}</span></span>
+          <b><Icono n={m.icono} size={22} /></b><span style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{m.label}</b><br /><span className="muted" style={{ fontSize: 12 }}>{m.hint}</span></span>
         </button>
       ))}
     </div>
@@ -36,7 +36,7 @@ export function ModoCuentas({ cuentas, onMsg }: { cuentas: Cuenta[]; onMsg: (m: 
   return (
     <div className="card" style={{ marginBottom: 10 }}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span><b>{cur.emoji} Modo {cur.label}</b><br /><small className="muted">{cur.hint}</small></span>
+        <span><b><Icono n={cur.icono} size={16} style={{ marginRight: 6 }} /> Modo {cur.label}</b><br /><small className="muted">{cur.hint}</small></span>
         <button className="btn sm ghost" onClick={() => setAbierto(!abierto)} aria-expanded={abierto}>{abierto ? "Cerrar" : "Cambiar"}</button>
       </div>
       {abierto && <ElegirModo modo={data.modo} disabled={busy} onPick={(m) => { if (m !== data.modo) void run(() => apiCuentas.setModo(m), `Modo ${m === "detallado" ? "Detallado" : "Práctico"} activado`); }} />}
