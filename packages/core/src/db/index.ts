@@ -10,6 +10,7 @@ export * from './onboarding.js';
 export * from './cuentas.js';
 export * from './compartidos.js';
 export * from './importar.js';
+export * from './ajustes.js';
 export * from './metas.js';
 export * from './reportes.js';
 export * from './notificaciones.js';

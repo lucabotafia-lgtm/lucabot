@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   getCuentasModo, setCuentasModo, listCardLabels, saveCardLabel, deleteCardLabel, listCategories, buildTree, findCategory, createCategory, categoryIndex, updateCategory, setCategoryHidden, reorderCategories, categoryUsage, deleteOwnCategory,
-  listRules, updateRuleCategory, deleteRule, listAccounts, findAccount, createAccount, updateAccount, reorderAccounts, linkedChildren, normalizeText,
+  listRules, updateRuleCategory, deleteRule, listAccounts, findAccount, createAccount, updateAccount, reorderAccounts, linkedChildren, normalizeText, ajustarSaldo, listAjustes, findAjuste, explicarAjuste, borrarAjuste, periodRange,
   type Account, type Category
   , home
 } from '@lucabot/core';
@@ -237,7 +237,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       return cuentaView(p, await listAccounts(app.db, u.id, true));
     });
 
-    /** Renombrar, cambiar tipo/propósito, archivar, ligar/desligar y "saldo de hoy" (balance_cents: ajusta la apertura, de la madre si está ligada) */
+    /** Renombrar, cambiar tipo/propósito, archivar, ligar/desligar y "saldo de hoy" (balance_cents: ajusta la apertura, de la madre si está ligada, y lo anota en balance_adjustments) */
     r.patch<{ Params: { id: string } }>('/api/cuentas/:id', async (req) => {
       const u = currentUser(req);
       const b = parse(accBody.omit({ key: true, opening_balance_cents: true }).extend({ is_active: z.boolean().optional(), balance_cents: cents.optional() }), req.body ?? {});
@@ -265,13 +265,38 @@ export async function register(app: FastifyInstance): Promise<void> {
       if (rest.is_active === false && a.is_main) patch.is_main = false;
       if (Object.keys(patch).length) await updateAccount(app.db, u.id, a.id, patch);
       if (balance_cents !== undefined) {
-        const cur = (await findAccount(app.db, u.id, a.id))!;
-        const targetId = cur.linked_to ?? cur.id;
-        const target = targetId === cur.id ? cur : (await findAccount(app.db, u.id, targetId))!;
-        await updateAccount(app.db, u.id, targetId, { opening_balance_cents: target.opening_balance_cents + (balance_cents - cur.balance_cents) });
+        await ajustarSaldo(app.db, u.id, a.id, balance_cents); // la diferencia queda anotada en el historial de ajustes
       }
       const after = await listAccounts(app.db, u.id, true);
       return cuentaView(after.find((x) => x.id === a.id)!, after);
+    });
+
+    // ---- ajustes de saldo: se ven en Movimientos y en la cuenta, pero no son gasto ni ingreso ----
+    r.get('/api/ajustes', async (req) => {
+      const u = currentUser(req);
+      const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+      const q = parse(z.object({ account: uuid.optional(), period: z.enum(['hoy', '7dias', 'mes', 'anio', 'todo', 'custom']).default('todo'), from: ymd, to: ymd }), req.query);
+      const { from, to } = periodRange({ period: q.period, from: q.from, to: q.to }, u.timezone);
+      return { items: await listAjustes(app.db, u.id, { account_id: q.account, from: from ?? undefined, to: to ?? undefined }) };
+    });
+    r.post<{ Params: { id: string } }>('/api/ajustes/:id/explicar', async (req, reply) => {
+      const u = currentUser(req);
+      const b = parse(z.object({ amount_cents: cents.min(1), merchant: z.string().trim().max(120).nullable().default(null), category_id: uuid.nullable().default(null), occurred_at: z.string().datetime({ offset: true }).optional() }), req.body);
+      const a = await findAjuste(app.db, u.id, req.params.id);
+      if (!a) throw notFound('Ajuste no encontrado');
+      if (b.amount_cents > Math.abs(a.pending_cents)) throw badRequest(a.pending_cents ? 'Ese monto es mayor que lo que falta explicar' : 'Este ajuste ya está explicado');
+      const cat = b.category_id ? await findCategory(app.db, u.id, b.category_id) : null;
+      if (b.category_id && (!cat || (cat.user_id && cat.user_id !== u.id) || cat.kind !== (a.pending_cents < 0 ? 'gasto' : 'ingreso'))) throw badRequest('Esa categoría no sirve para este movimiento');
+      if (b.occurred_at && new Date(b.occurred_at) > new Date(a.created_at)) throw badRequest('La fecha tiene que ser anterior al ajuste');
+      reply.code(201);
+      return explicarAjuste(app.db, u.id, a, { ...b, occurred_at: b.occurred_at ? new Date(b.occurred_at) : undefined });
+    });
+    r.delete<{ Params: { id: string } }>('/api/ajustes/:id', async (req) => {
+      const u = currentUser(req);
+      const a = await findAjuste(app.db, u.id, req.params.id);
+      if (!a || a.removed_at) throw notFound('Ajuste no encontrado');
+      await borrarAjuste(app.db, u.id, a);
+      return { ok: true };
     });
 
     r.post('/api/cuentas/reordenar', async (req) => {

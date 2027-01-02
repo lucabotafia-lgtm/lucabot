@@ -2,7 +2,8 @@
 // Hojas de Mi billetera: editar una cuenta y + Agregar (a mano o con una captura de la app del banco).
 import { moneda, sym, symDe } from "@/lib/moneda";
 import { useEffect, useRef, useState } from "react";
-import { apiCuentas, type CatalogoItem, type Cuenta } from "@/lib/api.cuentas";
+import { AjusteSheet, FilaAjuste } from "@/components/AjusteSheet";
+import { apiCuentas, type Ajuste, type CatalogoItem, type Cuenta } from "@/lib/api.cuentas";
 import { apiBilletera, type Leida } from "@/lib/api.billetera";
 import { api } from "@/lib/api";
 import { reducirImagen } from "@/lib/api.home";
@@ -20,7 +21,7 @@ export const plata = (c: number, cur: string) => (cur === "USD" ? dolares(c) : s
 export type Que = "debito" | "credito" | "billetera" | "efectivo";
 const TIPO_DE: Record<Que, Account["type"]> = { debito: "debito", credito: "credito", billetera: "billetera", efectivo: "efectivo" };
 
-type Accion = "saldo" | "nombre" | "tipo" | "ligar" | "chanchito" | "mover" | null;
+type Accion = "saldo" | "nombre" | "tipo" | "ligar" | "chanchito" | "mover" | "historial" | null;
 
 export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; all: Cuenta[]; onClose: () => void; onDone: (m: string) => void }) {
   const [accion, setAccion] = useState<Accion>(null);
@@ -36,6 +37,9 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmArch, setConfirmArch] = useState(false);
+  const [aj, setAj] = useState<Ajuste[]>([]);
+  const [ajSel, setAjSel] = useState<Ajuste | null>(null);
+  useEffect(() => { setAj([]); setAjSel(null); if (a) apiCuentas.ajustes({ account: a.linked_to ?? a.id }).then((r) => setAj(r.items)).catch(() => undefined); }, [a]);
   useEffect(() => { if (a) { setAccion(null); setMonto(aTxt(a.type === "credito" ? Math.max(0, -a.balance_cents) : a.balance_cents)); setLast4(a.last4 ?? ""); setCts(a.is_cts); setApodo("Chanchito"); setParte(""); setNombre(a.name); setTipo(a.type); setKind(a.kind); setMadre(a.linked_to ?? ""); setErr(null); setConfirmArch(false); } }, [a]);
   if (!a) return null;
   const candidatas = all.filter((x) => x.is_active && x.id !== a.id && !x.linked_to && x.type !== "credito" && x.currency === "PEN" && !x.is_cts);
@@ -78,6 +82,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
             {puedeApartar && <Op k="chanchito" icon="🐷" t="Apartar en un chanchito" d="Se queda en tu banco, pero ya no cuenta como disponible" />}
             {madreChan && <Op k="mover" icon="🐷" t="Meter o sacar plata" d={`Entre ${a.name} y ${madreChan.name}`} />}
             <Op k="saldo" icon="🎯" t={credito ? "Ajustar lo que debes hoy" : "Ajustar saldo de hoy"} d={a.linked_name ? `Se ajusta el saldo de ${a.linked_name} (es la misma plata)` : "Sin tocar tus movimientos"} />
+            {aj.length > 0 && <Op k="historial" icon="⚖️" t="Historial de ajustes" d={`${aj.length} · ${aj.some((x) => x.pending_cents) ? "hay algo por explicar" : "todo explicado"}`} />}
             <Op k="nombre" icon="✏️" t="Nombre y últimos 4 números" d={a.last4 ? `Termina en ${a.last4}` : "Con sus 4 números le escribes “café 12 con la 1234”"} />
             {!a.linked_to && !a.pocket_of && <Op k="tipo" icon="🔁" t="Cambiar tipo o propósito" d={a.is_cts ? "CTS" : `${TIPO[a.type]} · para ${a.kind}`} />}
             {!credito && a.currency === "PEN" && !a.is_cts && !a.pocket_of && <Op k="ligar" icon="🔗" t={a.linked_to ? `Ligada a ${a.linked_name}` : "Ligar a otra cuenta"} d={a.linked_to ? "Desligar o cambiar de cuenta madre" : "Yape → Débito BCP, Plin → tu banco: un solo saldo"} />}
@@ -104,10 +109,13 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
           <div className="hint" style={{ marginBottom: 8 }}>{credito ? "¿Cuánto debes en total hoy, con cuotas incluidas?" : "¿Cuánto tienes ahí ahora mismo?"} LucaBot ajusta el saldo sin tocar tus movimientos.{a.linked_name ? ` Como está ligada, el ajuste cae en ${a.linked_name}.` : ""}{chanchitos.length ? ` Pon el saldo sin contar ${chanchitos.map((x) => `🐷 ${x.name} (${soles(x.balance_cents)})`).join(" ni ")}.` : ""}</div>
           <label className="lbl" style={{ display: "block" }}>{credito ? "Deuda" : "Saldo"} ({symDe(a.currency)})</label>
           <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
+          {nuevoSaldo !== a.balance_cents && monto !== "" && <p className="hint" style={{ marginBottom: 0 }}>⚖️ Diferencia: {nuevoSaldo < a.balance_cents ? "−" : "+"}{plata(Math.abs(nuevoSaldo - a.balance_cents), a.currency)}. Queda en tu historial como ajuste: no es gasto ni ingreso, y luego puedes decir qué fue.</p>}
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={() => run({ balance_cents: nuevoSaldo }, `✅ ${a.name}: ${credito ? "debes " : ""}${plata(Math.abs(nuevoSaldo) === nuevoSaldo || credito ? Math.abs(nuevoSaldo) : nuevoSaldo, a.currency)}`)} disabled={busy}>{busy ? "Guardando…" : "Guardar saldo"}</button>
         </>
       )}
+      {accion === "historial" && <div className="card" style={{ padding: "2px 12px" }}>{aj.map((x) => <FilaAjuste key={x.id} a={x} conDia onClick={() => setAjSel(x)} />)}</div>}
+      {ajSel && <AjusteSheet a={ajSel} onClose={() => setAjSel(null)} onDone={onDone} />}
       {accion === "chanchito" && (
         <>
           <p className="hint" style={{ marginTop: 0 }}>LucaBot solo lo anota: no mueve nada en tu banco. {a.name} tiene {soles(a.balance_cents)}; lo que apartes baja de tu disponible.</p>

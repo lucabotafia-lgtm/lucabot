@@ -13,9 +13,12 @@ import { useQuery } from "@/components/useQuery";
 import { Empty, ErrorCard, PageTitle, PeriodBar, Sk, SkCard, Toast, useIsPC, useToast, type Per } from "@/components/ui";
 import { TxEditor } from "@/components/TxEditor";
 import { BankBadge } from "@/components/BankBadge";
+import { AjusteSheet, FilaAjuste, estadoAjuste, montoAjuste } from "@/components/AjusteSheet";
+import { apiCuentas, type Ajuste } from "@/lib/api.cuentas";
 
 const PER_MAP: Record<string, Per> = { hoy: "hoy", "7dias": "7dias", mes: "mes", anio: "anio" };
 type Tipo = "todo" | TxType;
+type Linea = { at: string; tx: Tx; aj: null } | { at: string; tx: null; aj: Ajuste };
 
 export default function Page() {
   return <Suspense fallback={<SkCard lines={6} />}><Transacciones /></Suspense>;
@@ -43,6 +46,13 @@ function Transacciones() {
   const cats = useQuery(() => api.categories("gasto"), []);
   const budgets = useQuery(() => api.budgets(isoLocal(hoy()).slice(0, 7)).catch(() => null as Budgets | null), []);
   const list = useQuery(() => apiHome.transactions({ period, offset, type: tipo, account: cuenta || undefined, medio: medio || undefined, category: cat || undefined, q: qd || undefined }), [period, offset, tipo, cuenta, medio, cat, qd]);
+  // ajustes de saldo: se ven en la lista, en gris, pero no suman a nada
+  const conAjustes = tipo === "todo" && !medio && !cat && !qd;
+  const ajustes = useQuery(() => (conAjustes ? apiCuentas.ajustes({ ...(offset ? { period: "custom", from: isoLocal(rangoPeriodo(period, offset, hoy()).from).slice(0, 10), to: isoLocal(rangoPeriodo(period, offset, hoy()).to).slice(0, 10) } : { period }), account: cuenta || undefined }).catch(() => ({ items: [] as Ajuste[] })) : Promise.resolve({ items: [] as Ajuste[] })), [conAjustes, period, offset, cuenta]);
+  const [ajSel, setAjSel] = useState<Ajuste | null>(null);
+  const [verAj, setVerAj] = useState(false);
+  const todosAj = useQuery(() => apiCuentas.ajustes().catch(() => ({ items: [] as Ajuste[] })), []);
+  const porExplicar = (todosAj.data?.items ?? []).filter((x) => x.pending_cents).length;
   const porConfirmar = useQuery(() => api.transactions({ period: "mes", status: "por_confirmar" }), []);
   const porClasificar = useQuery(() => api.transactions({ period: "anio", status: "por_clasificar" }), []);
   // último registro que llegó por WhatsApp (texto, voz o foto) en los últimos 7 días, para la tarjeta "Nuevo desde WhatsApp"
@@ -52,7 +62,7 @@ function Transacciones() {
   }, []);
 
   useEffect(() => {
-    const f = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); };
+    const f = () => { void list.refetch(); void ajustes.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); };
     window.addEventListener("lb:refresh", f);
     return () => window.removeEventListener("lb:refresh", f);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,17 +71,17 @@ function Transacciones() {
   const rango = rangoPeriodo(period, offset, hoy());
   const label = period === "hoy" && offset === 0 ? "Hoy" : period === "hoy" && offset === -1 ? "Ayer" : rango.label;
 
+  const lineas = useMemo<Linea[]>(() => [...(list.data?.items ?? []).map((t) => ({ at: t.occurred_at, tx: t, aj: null })), ...(list.data ? ajustes.data?.items ?? [] : []).map((a) => ({ at: a.created_at, tx: null, aj: a }))].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()), [list.data, ajustes.data]);
   const grupos = useMemo(() => {
-    const items = list.data?.items ?? [];
-    const m = new Map<string, Tx[]>();
-    for (const t of items) {
-      const k = isoLocal(new Date(t.occurred_at)).slice(0, 10); // día local, no UTC
+    const m = new Map<string, Linea[]>();
+    for (const t of lineas) {
+      const k = isoLocal(new Date(t.at)).slice(0, 10); // día local, no UTC
       m.set(k, [...(m.get(k) ?? []), t]);
     }
     return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  }, [list.data]);
+  }, [lineas]);
 
-  const refrescar = () => { void list.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); window.dispatchEvent(new Event("lb:home")); };
+  const refrescar = () => { void todosAj.refetch(); void list.refetch(); void ajustes.refetch(); void porConfirmar.refetch(); void porClasificar.refetch(); void ultimoWa.refetch(); void budgets.refetch(); window.dispatchEvent(new Event("lb:home")); };
 
   // impacto del último gasto de WhatsApp en su tope del mes: % actual y "a este ritmo" a fin de mes
   const impactoWa = useMemo(() => {
@@ -159,8 +169,9 @@ function Transacciones() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <div className="chips" role="group" aria-label="Tipo">
           {(["todo", "gasto", "ingreso", "transferencia"] as Tipo[]).map((t) => (
-            <button key={t} aria-pressed={tipo === t} onClick={() => setTipo(t)}>{t === "todo" ? "Todo" : t === "gasto" ? "Gastos" : t === "ingreso" ? "Ingresos" : "Transf."}</button>
+            <button key={t} aria-pressed={!verAj && tipo === t} onClick={() => { setVerAj(false); setTipo(t); }}>{t === "todo" ? "Todo" : t === "gasto" ? "Gastos" : t === "ingreso" ? "Ingresos" : "Transf."}</button>
           ))}
+          {(todosAj.data?.items.length ?? 0) > 0 && <button aria-pressed={verAj} onClick={() => setVerAj(!verAj)}>⚖️ Ajustes{porExplicar ? ` · ${porExplicar}` : ""}</button>}
         </div>
         {(porConfirmar.data?.count ?? 0) > 0 && <button className="chip c-warn" style={{ border: 0, cursor: "pointer", minHeight: 32 }} onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>🎙️ {porConfirmar.data!.count}</button>}
         {(porClasificar.data?.count ?? 0) > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur" style={{ minHeight: 32 }} onClick={() => document.getElementById("hm-por-clasificar")?.scrollIntoView({ behavior: "smooth" })}>📥 {porClasificar.data!.count}</Link>}
@@ -184,28 +195,39 @@ function Transacciones() {
         </details>
       </div>
 
-      <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: pc ? "8px 12px" : "8px 60px 8px 12px", borderLeft: "4px solid var(--teal)" }}>
+      {verAj && (
+        <div className="card" style={{ padding: "8px 12px", marginBottom: 8 }}>
+          <b>Ajustes de saldo</b><p className="hint" style={{ margin: "2px 0 6px" }}>{porExplicar ? `${porExplicar} por explicar. Toca uno si recuerdas qué fue.` : "Todo explicado."} No cuentan como gasto, ingreso ni transferencia.</p>
+          {(todosAj.data?.items ?? []).map((x) => <FilaAjuste key={x.id} a={x} conDia onClick={() => setAjSel(x)} />)}
+        </div>
+      )}
+      {!verAj && <Link href={`/flujo?p=${period}`} className="card" style={{ display: "block", marginBottom: 8, padding: pc ? "8px 12px" : "8px 60px 8px 12px", borderLeft: "4px solid var(--teal)" }}>
         <div className="row" style={{ border: 0, padding: 0 }}>
           <span><b>{label} · {tipoLabel}{cuentaObj ? ` · ${cuentaObj.name}` : medioObj ? ` · ${medioObj.label}` : ""} · {list.data ? plural(list.data.count, "movimiento") : "…"}</b><br />
             <small className="muted">{period === "hoy" ? rango.label === "Hoy" ? etiquetaDia(hoy()) : rango.label : rango.label}{cuentaObj || medioObj ? "" : " · todos los medios"}</small></span>
           <span style={{ textAlign: "right" }}><b style={{ fontSize: 18 }} className="tnum">{list.data ? soles(list.data.total_cents) : "…"}</b><br /><span className="link">¿voy bien? › Flujo</span></span>
         </div>
-      </Link>
+      </Link>}
 
       {list.error && <ErrorCard msg={list.error} retry={list.refetch} />}
       {list.loading && !list.data && <><SkCard lines={3} /><div style={{ height: 8 }} /><SkCard lines={3} /></>}
-      {list.data && list.data.items.length === 0 && (
+      {!verAj && list.data && lineas.length === 0 && (
         <Empty emoji="🧾" title={qd ? `Nada con "${qd}"` : nPend ? "Nada confirmado en este periodo" : "Todavía no hay movimientos aquí"}
           example={qd ? "Prueba con el nombre de la tienda o persona, lo que compraste, la categoría o la nota." : "Ej.: escríbele a LucaBot “almuerzo 25 con bcp” y aparece en esta lista con su categoría."}
           action={<Link href="/nuevo" className="btn sm">+ Anotar uno ahora</Link>} />
       )}
 
-      {list.data && list.data.items.length > 0 && (pc ? (
+      {!verAj && list.data && lineas.length > 0 && (pc ? (
         <div className="card" style={{ padding: "4px 8px" }}>
           <table className="mt">
             <thead><tr><th>{period === "hoy" ? "Hora" : "Fecha"}</th><th>Origen</th><th>Descripción</th><th>Pagado a</th><th>Categoría</th><th>Medio</th><th style={{ textAlign: "right" }}>Monto</th></tr></thead>
             <tbody>
-              {list.data.items.map((t) => (
+              {lineas.map(({ tx: t, aj }) => aj ? (
+                <tr key={aj.id} className="muted" onClick={() => setAjSel(aj)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setAjSel(aj)}>
+                  <td className="tnum muted">{period === "hoy" ? hora(aj.created_at) : `${fechaNum(aj.created_at)} · ${hora(aj.created_at)}`}</td><td /><td className="muted">⚖️ Ajuste de saldo</td><td className="muted">{estadoAjuste(aj)}</td>
+                  <td><span className="chip c-line">Ajuste</span></td><td className="muted">{aj.account_name}</td><td className="amt muted" style={{ textAlign: "right" }}>{montoAjuste(aj)}</td>
+                </tr>
+              ) : (
                 <tr key={t.id} onClick={() => setSel(t)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(t)}>
                   <td className="tnum muted">{period === "hoy" ? hora(t.occurred_at) : `${fechaNum(t.occurred_at)} · ${hora(t.occurred_at)}`}</td>
                   <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
@@ -224,15 +246,16 @@ function Transacciones() {
           <div key={dia}>
             <div className="row" style={{ border: 0, padding: "8px 2px 2px" }}>
               <small className="muted" style={{ fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase" }}>{etiquetaDia(dia, hoy())}</small>
-              <small className="muted"><b>{soles(items.filter((t) => t.type === "gasto").reduce((s, t) => s + t.amount_home_cents, 0))}</b></small>
+              <small className="muted"><b>{soles(items.reduce((s, { tx }) => s + (tx?.type === "gasto" ? tx.amount_home_cents : 0), 0))}</b></small>
             </div>
             <div className="card" style={{ padding: "2px 12px", marginBottom: 4 }}>
-              {items.map((t) => <Fila key={t.id} t={t} onClick={() => setSel(t)} />)}
+              {items.map(({ tx, aj }) => aj ? <FilaAjuste key={aj.id} a={aj} onClick={() => setAjSel(aj)} /> : <Fila key={tx.id} t={tx} onClick={() => setSel(tx)} />)}
             </div>
           </div>
         ))
       ))}
 
+      <AjusteSheet a={ajSel} onClose={() => setAjSel(null)} onDone={(m) => { setAjSel(null); show(m); refrescar(); }} />
       <TxEditor tx={sel} onClose={() => setSel(null)}
         onSaved={(t) => { setSel(null); show(t.status === "confirmada" && sel?.status !== "confirmada" ? "Confirmado." : "Guardado."); refrescar(); }}
         onDeleted={() => { setSel(null); show("Eliminado."); refrescar(); }} />

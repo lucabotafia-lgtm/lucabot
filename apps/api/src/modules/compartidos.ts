@@ -6,7 +6,7 @@ import {
   createSpace, findSpace, updateSpace, listMembers, setMemberShare, joinSpaceByCode, setSharedAccount, findAccount, findTx, findCategory,
   shareExpense, unshareExpense, addSettlement, upsertSpaceBudget, deleteSpaceBudget, createSpaceGoal, contributeSpaceGoal, updateSpaceGoal,
   createAdditionalCard, findAdditionalCard, updateAdditionalCard, payLoan, sharedPartForMonth, isSharedAccount, monthInfo,
-  createImportBatch, findImportBatch, listImportBatches, updateImportBatch, deleteImportBatch, insertImportRows, insertHistorial, ajustarAperturas, undoImportBatch,
+  createImportBatch, findImportBatch, listImportBatches, updateImportBatch, deleteImportBatch, insertImportRows, insertHistorial, ajustarAperturas, explicarConLote, sumarExplicado, listAjustes, undoImportBatch,
   categoryIndex, type ImportRow, type ImportKind
 } from '@lucabot/core';
 import { badRequest, notFound, conflict } from '../errors.js';
@@ -370,7 +370,9 @@ async function importarRoutes(app: FastifyInstance) {
     try {
       if (lb) {
         const h = await insertHistorial(db, u.id, b.id, await crearCategorias(db, u.id, b.rows), u.timezone, toInstant);
-        await updateImportBatch(db, b.id, { status: 'importado', stage: null, rows: h.rows, imported_count: h.count, imported_at: new Date(), summary: { ...b.summary, ...summarize(h.rows), importados: h.count, ajustes: h.ajustes } });
+        const explicado = await explicarConLote(db, u.id, b.id);
+        const ajustes_explicados = (await listAjustes(db, u.id)).filter((a) => explicado[a.id]).map((a) => ({ id: a.id, account_name: a.account_name, currency: a.currency, created_at: a.created_at, diff_cents: a.diff_cents, explained_cents: a.explained_cents, pending_cents: a.pending_cents }));
+        await updateImportBatch(db, b.id, { status: 'importado', stage: null, rows: h.rows, imported_count: h.count, imported_at: new Date(), summary: { ...b.summary, ...summarize(h.rows), importados: h.count, ajustes: h.ajustes, explicado, ajustes_explicados } });
         return { ok: true, imported: h.count };
       }
       const r = await insertImportRows(db, u.id, b.id, b.rows, u.timezone, toInstant);
@@ -389,6 +391,7 @@ async function importarRoutes(app: FastifyInstance) {
     if (b.status !== 'importado') throw conflict('Solo se deshace un lote ya importado');
     const n = await undoImportBatch(db, u.id, b.id);
     if (b.summary.ajustes) await ajustarAperturas(db, u.id, b.summary.ajustes as Record<string, number>, 1);
+    if (b.summary.explicado) await sumarExplicado(db, u.id, b.summary.explicado as Record<string, number>, -1);
     await updateImportBatch(db, b.id, { status: 'deshecho', undone_at: new Date(), rows: b.rows.map((r) => ({ ...r, tx_id: null })), summary: { ...b.summary, deshechos: n } });
     return { ok: true, removed: n };
   });

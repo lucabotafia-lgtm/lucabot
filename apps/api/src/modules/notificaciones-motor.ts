@@ -567,8 +567,8 @@ async function corteTarjeta(g: Gen): Promise<boolean> {
     } else if (dias === 0) {
       const key = `tarjeta_cierre:${g.user.id}:${c.account.id}:${cut}`;
       if (await notificationExists(g.db, key)) continue;
-      const text = [`📄 *Hoy cerró tu ${c.account.name}* (corte ${dayLabel(cut)})`, `Según LucaBot debes ${S(c.current.total_cents)} y se paga el ${dayLabel(c.current.pay_date)}. ¿Coincide con tu estado de cuenta? Si no, en Tarjetas › Sincerar pones el total real.`].join('\n');
-      await enqueueNotification(g.db, { user_id: g.user.id, kind: 'tarjeta_corte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Hoy cerró tu ${c.account.name}: ${S(c.current.total_cents)}`, text, emoji: '📄', href: '/tarjetas', options: [{ id: 'notif:ok', title: 'Sí, coincide' }, { id: 'notif:web:/tarjetas', title: 'Sincerar' }], data: { account_id: c.account.id, cut, total_cents: c.current.total_cents } } });
+      const text = [`📄 *Hoy cerró tu ${c.account.name}* (corte ${dayLabel(cut)})`, `Según LucaBot debes ${S(c.current.total_cents)} y se paga el ${dayLabel(c.current.pay_date)}. ¿Coincide con tu estado de cuenta? Si no, en Tarjetas › Ajustar lo que debes pones el total real.`].join('\n');
+      await enqueueNotification(g.db, { user_id: g.user.id, kind: 'tarjeta_corte', due_at: dueAt(g, 9), dedupe_key: key, payload: { title: `Hoy cerró tu ${c.account.name}: ${S(c.current.total_cents)}`, text, emoji: '📄', href: '/tarjetas', options: [{ id: 'notif:ok', title: 'Sí, coincide' }, { id: 'notif:web:/tarjetas', title: 'Ajustar' }], data: { account_id: c.account.id, cut, total_cents: c.current.total_cents } } });
       created = true;
     }
   }

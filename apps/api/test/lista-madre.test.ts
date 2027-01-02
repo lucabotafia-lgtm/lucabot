@@ -19,8 +19,8 @@ const cuenta = async (n: string) => (await listAccounts(db, uid)).find((a) => a.
 
 describe('ajustes que llevan número no crean gastos', () => {
   it('saldo dictado, corte y pago de tarjeta, recordatorio, adelanto simulado', async () => {
-    expect(await s('mi saldo en yape es 350')).toContain('S/. 350.00'); expect((await cuenta('Yape')).balance_cents).toBe(35000);
-    expect(await s('en efectivo tengo 80')).toContain('S/. 80.00');
+    expect(await s('mi saldo en yape es 350')).toContain('S/. 350.00'); await s('2'); expect((await cuenta('Yape')).balance_cents).toBe(35000);
+    expect(await s('en efectivo tengo 80')).toContain('S/. 80.00'); await s('2');
     await s('cambia el corte de la black al 25'); await s('la black se paga el 8'); const b = await cuenta('BBVA Black'); expect([b.credit_cut_day, b.credit_pay_day]).toEqual([25, 8]);
     expect(await s('recuérdame pagar la luz el 5')).toContain('compromiso luz 80 el 5');
     expect(await s('recuérdame pagar 80 de agua el 7')).toContain('Agua'); expect((await listCommitments(db, uid)).map((c) => [c.name, c.amount_cents, c.due_day])).toEqual([['Agua', 8000, 7]]);

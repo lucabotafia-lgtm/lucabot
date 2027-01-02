@@ -4,7 +4,7 @@
 // cada paso que no sea esencial acepta "después"; nada se pierde.
 import { home,
   type Db, type UserRow, type PendingAction, type Account, createAccount, listAccounts, updateAccount, createCommitment, createPendingAction, deletePendingAction, latestPendingAction, updateUser, findUserById,
-  parseAmount, toCents, formatMoney, monthSummary, createLoginToken
+  parseAmount, toCents, formatMoney, monthSummary, createLoginToken, ajustarSaldo, diferenciaSaldo
 } from '@lucabot/core';
 import type { OutMessage, ListRow } from '../wa/types.js';
 import { norm } from './rules-parser.js';
@@ -378,8 +378,16 @@ export async function setBalanceByText(db: Db, user: UserRow, accounts: Account[
   }
   const debe = acc.type === 'credito'; // en una tarjeta de crédito, el saldo que dicta es lo que debe
   const target = debe ? -toCents(amount) : toCents(amount);
-  const delta = target - acc.balance_cents;
-  await updateAccount(db, user.id, acc.id, { opening_balance_cents: acc.opening_balance_cents + delta });
+  const d = (await diferenciaSaldo(db, user.id, acc.id, target))!;
+  const plata = (c: number) => (acc.currency === 'USD' ? formatMoney(c, { currency: 'USD' }) : S(c));
+  if (d.diff_cents && !d.primera) {
+    const pa = await createPendingAction(db, user.id, 'ajuste_saldo', { account_id: acc.id, target }, 60 * 24 * 3);
+    return {
+      text: [`⚖️ *${acc.name}*`, `${debe ? 'Según LucaBot debes' : 'LucaBot tiene'} ${plata(debe ? -d.before_cents : d.before_cents)} y tú dices ${plata(debe ? -target : target)}.`, d.diff_cents < 0 ? `Falta anotar ${plata(-d.diff_cents)} que ${debe ? 'gastaste' : 'salieron'}.` : `Hay ${plata(d.diff_cents)} de más que ${debe ? 'pagaste y no está anotado' : 'entraron y no están anotados'}.`, '', '¿Qué hacemos? Todavía no cambié nada.'].join('\n'),
+      buttons: [{ id: `aj:anotar:${pa.id}`, title: 'Anotar lo olvidado' }, { id: `aj:ok:${pa.id}`, title: 'Dejar como ajuste' }, { id: `aj:no:${pa.id}`, title: 'Cancelar' }]
+    };
+  }
+  await ajustarSaldo(db, user.id, acc.id, target);
   return { text: `✅ ${acc.name}: ${debe ? `ahora debes ${S(-target)}` : `ahora tienes ${acc.currency === 'USD' ? formatMoney(target, { currency: 'USD' }) : S(target)}`}.`, buttons: [{ id: 'q:saldo', title: 'Ver mi plata' }] };
 }
 

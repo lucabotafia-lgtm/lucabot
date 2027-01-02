@@ -320,30 +320,6 @@ export async function register(app: FastifyInstance): Promise<void> {
       const r2 = await pagarTarjeta(db, u, req.params.id, b.amount_cents, b.from_account_id ?? null);
       return r2;
     });
-    /** Sincerar (K1.1): el usuario escribe el total del estado de cuenta; la diferencia se registra como ajuste etiquetado sobre la tarjeta */
-    r.post<{ Params: { id: string } }>('/api/metas/tarjetas/:id/sincerar', async (req) => {
-      const u = currentUser(req);
-      const b = parse(z.object({ statement_cents: cents.min(0), reason: z.enum(['comision', 'consumo', 'interes', 'no_se']).optional() }), req.body);
-      const acc = await findAccount(db, u.id, req.params.id);
-      if (!acc || acc.type !== 'credito') throw notFound('Tarjeta no encontrada');
-      const today = todayYmd(new Date(), u.timezone);
-      const view = buildCardView(acc, await cardTransactions(db, u.id, acc.id), today, u.timezone);
-      const computed = view.closed?.pending_cents ?? 0;
-      const diff = b.statement_cents - computed;
-      let txId: string | null = null;
-      if (diff !== 0) {
-        // el ajuste se fecha el día del corte para que entre al ciclo cerrado
-        const when = view.closed ? atTime(view.closed.cut, '23:00', u.timezone) : new Date();
-        const reasonLabel = { comision: 'Comisión', consumo: 'Consumo que no anoté', interes: 'Interés', no_se: 'Sin identificar' }[b.reason ?? 'no_se'];
-        const tx = diff > 0
-          ? await createTx(db, u.id, { type: 'gasto', amount_cents: diff, account_id: acc.id, category_id: CAT.cuotasDeudas, merchant: ADJUSTMENT_MERCHANT, note: `Sincerar · ${reasonLabel}`, status: 'confirmada', source: 'web', occurred_at: when })
-          : await createTx(db, u.id, { type: 'ingreso', amount_cents: -diff, account_id: acc.id, category_id: CAT.reintegros, merchant: ADJUSTMENT_MERCHANT, note: `Sincerar · a favor`, status: 'confirmada', source: 'web', occurred_at: when });
-        txId = tx.id;
-      }
-      const rec = await addCardReconciliation(db, u.id, { account_id: acc.id, statement_cents: b.statement_cents, computed_cents: computed, reason: b.reason ?? null, transaction_id: txId });
-      const fresh = (await findAccount(db, u.id, acc.id))!;
-      return { ok: true, reconciliation: rec, card: buildCardView(fresh, await cardTransactions(db, u.id, acc.id), today, u.timezone) };
-    });
   });
 }
 

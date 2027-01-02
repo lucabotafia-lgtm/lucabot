@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   closePool, getPool, createUser, deleteUserByPhone, createAccount, createCommitment, upsertBudget, createTx, todayYmd, addDays, atTime, dayOfMonth, monthOf,
-  paymentStatementOf, statementOf, payDateOf, suggestGoalAmounts, goalOccurrences, listTx, type Account
+  paymentStatementOf, statementOf, payDateOf, suggestGoalAmounts, goalOccurrences, listTx, listAjustes, type Account
 } from '@lucabot/core';
 import { makeApp, login, auth, say } from './helpers.js';
 
@@ -205,13 +205,11 @@ describe('tarjetas de crédito', () => {
     expect(p.card.debt_cents).toBe(69000);
     expect(p.card.closed.payments_cents).toBe(10000);
 
-    // sincerar: el banco dice 15,350 → ajuste de 350 etiquetado en la tarjeta
-    const s = await post(`/api/metas/tarjetas/${tarjeta.id}/sincerar`, { statement_cents: 15350, reason: 'comision' });
-    expect(s.reconciliation.diff_cents).toBe(350);
-    expect(s.card.closed.pending_cents).toBe(15350);
-    expect(s.card.debt_cents).toBe(69350);
-    const adj = (await listTx(db(), uid, 'America/Lima', { period: 'todo', q: 'Ajuste' })).items[0];
-    expect(adj).toMatchObject({ merchant: 'Ajuste de conciliación', amount_cents: 350 });
+    // el banco dice que debes 69,350: la diferencia es un ajuste, no un gasto, y entra al corte cerrado
+    const s = await app.inject({ method: 'PATCH', url: `/api/cuentas/${tarjeta.id}`, headers: H, payload: { balance_cents: -69350 } });
+    expect(s.statusCode).toBe(200);
+    expect((await listAjustes(db(), uid))[0]).toMatchObject({ diff_cents: -350, pending_cents: -350, is_credit: true });
+    expect((await listTx(db(), uid, 'America/Lima', { period: 'todo', q: 'Ajuste' })).items).toHaveLength(0);
     // pagar el resto completo → full y queda la deuda de cuotas futuras + ciclo actual
     const p2 = await post(`/api/metas/tarjetas/${tarjeta.id}/pagar`, { amount_cents: 15350, from_account_id: debito.id });
     expect(p2.full).toBe(true);

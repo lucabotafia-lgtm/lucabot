@@ -44,7 +44,17 @@ const DEMO_CATALOGO: CatalogoItem[] = [
 export interface ModoCuentas { modo: "practico" | "detallado"; tarjetas: { id: string; label: string; account_id: string }[] }
 let demoModo: ModoCuentas = { modo: "practico", tarjetas: [] };
 
+export type Ajuste = { id: string; account_id: string; account_name: string; currency: string; is_credit: boolean; before_cents: number; after_cents: number; diff_cents: number; explained_cents: number; pending_cents: number; created_at: string; explained_at: string | null; removed_at: string | null };
+
 export const apiCuentas = {
+  // ---- ajustes de saldo ----
+  ajustes(p: { account?: string; period?: string; from?: string; to?: string } = {}): Promise<{ items: Ajuste[] }> {
+    if (IS_DEMO) return d({ items: [] });
+    const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return call("GET", `/api/ajustes?${q}`);
+  },
+  explicarAjuste(id: string, b: { amount_cents: number; merchant: string | null; category_id: string | null; occurred_at?: string }): Promise<{ tx_id: string; ajuste: Ajuste }> { return call("POST", `/api/ajustes/${id}/explicar`, b); },
+  quitarAjuste(id: string): Promise<{ ok: boolean }> { return call("DELETE", `/api/ajustes/${id}`); },
   // ---- categorías ----
   categorias(kind?: "gasto" | "ingreso"): Promise<{ items: CategoriaFull[]; rules: Regla[] }> {
     if (IS_DEMO) return d({ items: demoCats.filter((c) => !kind || c.kind === kind), rules: demoReglas });

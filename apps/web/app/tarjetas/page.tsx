@@ -7,6 +7,7 @@ import { apiMetas, aCentavos, type CardView, type CardsResponse } from "@/lib/ap
 import { fechaCorta, mesNombre, plural, soles } from "@/lib/format";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
+import { apiCuentas } from "@/lib/api.cuentas";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 
 const mesCorto = (ym: string) => `${mesNombre(Number(ym.slice(5, 7)) - 1).slice(0, 3)} ${ym.slice(2, 4)}`;
@@ -18,7 +19,7 @@ export default function Tarjetas() {
   const [sel, setSel] = useState<string>("todas");
   const [alta, setAlta] = useState(false);
   const [pagar, setPagar] = useState<CardView | null>(null);
-  const [sincerar, setSincerar] = useState<CardView | null>(null);
+  const [ajustar, setAjustar] = useState<CardView | null>(null);
   const [ajustes, setAjustes] = useState<CardView | null>(null);
   const [toast, show] = useToast();
   const data = q.data;
@@ -50,12 +51,12 @@ export default function Tarjetas() {
             </div>
           )}
           {!card && <Todas data={data} onPick={setSel} />}
-          {card && <Detalle c={card} month={data.month} onPagar={() => setPagar(card)} onSincerar={() => setSincerar(card)} onAjustes={() => setAjustes(card)} />}
+          {card && <Detalle c={card} month={data.month} onPagar={() => setPagar(card)} onAjustar={() => setAjustar(card)} onAjustes={() => setAjustes(card)} />}
         </>
       )}
       <AltaSheet open={alta} onClose={() => setAlta(false)} onDone={(m) => { setAlta(false); show(m); refresh(); }} />
       <PagarSheet c={pagar} from={data?.pay_from ?? []} onClose={() => setPagar(null)} onDone={(m) => { setPagar(null); show(m); refresh(); }} />
-      <SincerarSheet c={sincerar} onClose={() => setSincerar(null)} onDone={(m) => { setSincerar(null); show(m); refresh(); }} />
+      <AjustarDeudaSheet c={ajustar} onClose={() => setAjustar(null)} onDone={(m) => { setAjustar(null); show(m); refresh(); }} />
       <AjustesSheet c={ajustes} onClose={() => setAjustes(null)} onDone={(m) => { setAjustes(null); show(m); refresh(); }} />
       <Toast msg={toast} />
     </div>
@@ -87,7 +88,7 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
   );
 }
 
-function Detalle({ c, month, onPagar, onSincerar, onAjustes }: { c: CardView; month: CardsResponse["month"]; onPagar: () => void; onSincerar: () => void; onAjustes: () => void }) {
+function Detalle({ c, month, onPagar, onAjustar, onAjustes }: { c: CardView; month: CardsResponse["month"]; onPagar: () => void; onAjustar: () => void; onAjustes: () => void }) {
   const due = c.closed?.pending_cents ?? 0;
   const gastoMes = (c.current?.purchases_cents ?? 0);
   const enTarjeta = month.by_card[c.account.id] ?? 0;
@@ -137,7 +138,7 @@ function Detalle({ c, month, onPagar, onSincerar, onAjustes }: { c: CardView; mo
           )}
           <div className="mt-actions">
             <button className="btn sm" onClick={onPagar} disabled={due <= 0 && c.debt_cents <= 0}>Pagar</button>
-            <button className="btn sm ghost" onClick={onSincerar}>Sincerar saldo</button>
+            <button className="btn sm ghost" onClick={onAjustar}>Ajustar lo que debes</button>
           </div>
           <p className="hint" style={{ margin: "6px 0 0" }}>TEA {c.rates.tea_pct} % · mínimo {c.rates.min_pct} % de lo revolvente <button className="link" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer" }} onClick={onAjustes}>cambiar</button></p>
           {c.last_reconciliation && <p className="hint">Último sincerado {fechaCorta(c.last_reconciliation.created_at)}: banco {soles(c.last_reconciliation.statement_cents)} · LucaBot {soles(c.last_reconciliation.computed_cents)} · ajuste {c.last_reconciliation.diff_cents >= 0 ? "+" : "−"}{soles(Math.abs(c.last_reconciliation.diff_cents))}.</p>}
@@ -247,7 +248,7 @@ function AltaSheet({ open, onClose, onDone }: { open: boolean; onClose: () => vo
       </div>
       <label className="lbl" style={{ marginTop: 10 }}>Deuda actual ({sym()})</label>
       <input className="field" inputMode="decimal" value={deuda} onChange={(e) => setDeuda(e.target.value)} placeholder="0" />
-      <p className="hint">Sin logos de bancos: la tarjeta se muestra con su inicial y un color. Si ya debes algo, ponlo aquí y luego usa “Sincerar” cuando llegue el estado de cuenta.</p>
+      <p className="hint">Sin logos de bancos: la tarjeta se muestra con su inicial y un color. Si ya debes algo, ponlo aquí y luego usa “Ajustar lo que debes” cuando llegue el estado de cuenta.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : "Agregar"}</button>
     </Sheet>
@@ -297,7 +298,7 @@ function PagarSheet({ c, from, onClose, onDone }: { c: CardView | null; from: Ca
       <select className="field" value={cuenta} onChange={(e) => setCuenta(e.target.value)}>
         {from.map((a) => <option key={a.id} value={a.id}>{a.name} · {soles(a.balance_cents)}</option>)}
       </select>
-      <p className="hint">Se registra como transferencia a la tarjeta. Si pagas menos del total, LucaBot te muestra el interés antes de confirmar, lo suma a tus Pasivos y deja el saldo como compromiso del mes. Interés estimado con TEA {c.rates.tea_pct} %; el real lo ajustas con “Sincerar”.</p>
+      <p className="hint">Se registra como transferencia a la tarjeta. Si pagas menos del total, LucaBot te muestra el interés antes de confirmar, lo suma a tus Pasivos y deja el saldo como compromiso del mes. Interés estimado con TEA {c.rates.tea_pct} %; el real lo ajustas con “Ajustar lo que debes”.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy || !from.length}>{busy ? "Registrando…" : `Registrar pago${cents > 0 ? ` · ${soles(cents)}` : ""}`}</button>
     </Sheet>
@@ -333,46 +334,30 @@ function AjustesSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () 
   );
 }
 
-function SincerarSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () => void; onDone: (m: string) => void }) {
-  const computed = c?.closed?.pending_cents ?? 0;
-  const [monto, setMonto] = useState("");
-  const [reason, setReason] = useState<"comision" | "consumo" | "interes" | "no_se">("no_se");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (c) { setMonto(""); setReason("no_se"); setErr(null); } }, [c]);
+/** Un solo camino para cuadrar la tarjeta: lo que debes hoy. La diferencia queda como ajuste, no como gasto. */
+function AjustarDeudaSheet({ c, onClose, onDone }: { c: CardView | null; onClose: () => void; onDone: (m: string) => void }) {
+  const [monto, setMonto] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (c) { setMonto(""); setErr(null); } }, [c]);
   if (!c) return null;
-  const banco = aCentavos(monto);
-  const diff = banco !== null ? banco - computed : null;
+  const banco = aCentavos(monto); const diff = banco !== null ? banco - c.debt_cents : null;
   async function go() {
-    if (banco === null || banco < 0) { setErr("Escribe el total que dice tu estado de cuenta."); return; }
+    if (banco === null || banco < 0) { setErr("Escribe lo que debes hoy según tu banco."); return; }
     setBusy(true); setErr(null);
-    try {
-      const r = await apiMetas.reconcile(c!.account.id, banco, reason);
-      onDone(r.reconciliation.diff_cents === 0 ? "Cuadra con el banco: no hubo que ajustar nada." : `Sincerado: se registró “Ajuste de conciliación · ${soles(Math.abs(r.reconciliation.diff_cents))}” en ${c!.account.name}.`);
-    } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo"); }
-    finally { setBusy(false); }
+    try { await apiCuentas.editarCuenta(c!.account.id, { balance_cents: -banco }); onDone(diff === 0 ? "Ya cuadraba: no hubo que ajustar nada." : `✅ ${c!.account.name}: debes ${soles(banco)}. La diferencia quedó como ajuste.`); }
+    catch (e) { setErr(e instanceof Error ? e.message : "No se pudo"); } finally { setBusy(false); }
   }
   return (
-    <Sheet open={!!c} onClose={onClose} title="Sincerar saldo">
-      <p className="mt-sub">¿Tu estado de cuenta dice otro total? Escríbelo y LucaBot registra la diferencia como un ajuste etiquetado, para que el “a pagar” cuadre con el banco.</p>
-      <label className="lbl">Total según el banco ({sym()})</label>
-      <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder={String(computed / 100)} />
+    <Sheet open={!!c} onClose={onClose} title="Ajustar lo que debes">
+      <p className="mt-sub">¿Cuánto debes en total hoy según la app de tu banco, con tus cuotas incluidas?</p>
+      <label className="lbl">Deuda total ({sym()})</label>
+      <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder={(c.debt_cents / 100).toFixed(2)} />
       <div className="card" style={{ marginTop: 10 }}>
-        <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Según LucaBot</span><b>{soles(computed)}</b></div>
-        <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Según el banco</span><b>{banco !== null ? soles(banco) : "—"}</b></div>
-        <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Diferencia</span><b style={{ color: diff ? (diff > 0 ? "var(--bad)" : "var(--ok)") : undefined }}>{diff === null ? "—" : diff === 0 ? "cuadra ✓" : `${diff > 0 ? "+" : "−"}${soles(Math.abs(diff))}`}</b></div>
+        <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Según LucaBot</span><b>{soles(c.debt_cents)}</b></div>
+        <div className="row" style={{ border: 0, padding: "2px 0" }}><span>Diferencia</span><b>{diff === null ? "—" : diff === 0 ? "cuadra ✓" : `${diff > 0 ? "+" : "−"}${soles(Math.abs(diff))}`}</b></div>
       </div>
-      {diff !== null && diff > 0 && (
-        <>
-          <label className="lbl" style={{ marginTop: 10 }}>¿Qué fue?</label>
-          <div className="chips">
-            {([["comision", "Comisión"], ["consumo", "Consumo que no anoté"], ["interes", "Interés"], ["no_se", "No sé"]] as const).map(([k, t]) => <button key={k} aria-pressed={reason === k} onClick={() => setReason(k)}>{t}</button>)}
-          </div>
-        </>
-      )}
-      <p className="hint">{diff !== null && diff > 0 ? `Se registra un gasto “Ajuste de conciliación” de ${soles(diff)} en la tarjeta, fechado el día del corte.` : diff !== null && diff < 0 ? `Se registra un abono de ${soles(-diff)} a favor en la tarjeta.` : "No mueve plata de tus otras cuentas."}</p>
+      <p className="hint">La diferencia queda en tu historial como ajuste. No es gasto ni ingreso, y luego puedes decir qué fue.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
-      <button className="btn block" style={{ marginTop: 12 }} onClick={go} disabled={busy}>{busy ? "Guardando…" : "Sincerar"}</button>
+      <button className="btn block" style={{ marginTop: 12 }} onClick={go} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
     </Sheet>
   );
 }

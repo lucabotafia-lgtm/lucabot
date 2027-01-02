@@ -436,12 +436,16 @@ describe('acceso y webhooks', () => {
     expect(r3.text).toMatch(/Yape: S\/\./);
     const before = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
     const r4 = await say(app, BRANDON, { text: 'saldo yape 350' });
-    expect(r4.text).toMatch(/Yape: ahora tienes S\/\. 350\.00/);
+    expect(r4.text).toMatch(/Según|LucaBot tiene/); expect((await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!.balance_cents).toBe(before.balance_cents);
+    const r4b = await say(app, BRANDON, { text: '2' });
+    expect(r4b.text).toMatch(/Yape: ahora tienes S\/\. 350\.00/);
     const after = (await listAccounts(db(), u.id)).find((a) => a.name === 'Yape')!;
     expect(after.balance_cents).toBe(35000);
     expect(after.opening_balance_cents - before.opening_balance_cents).toBe(35000 - before.balance_cents);
     const r5 = await say(app, BRANDON, { text: 'tengo 80 en efectivo' });
-    expect(r5.text).toMatch(/Efectivo: ahora tienes S\/\. 80\.00/);
+    expect(r5.text).toMatch(/LucaBot tiene/);
+    const r5b = await say(app, BRANDON, { text: '2' });
+    expect(r5b.text).toMatch(/Efectivo: ahora tienes S\/\. 80\.00/);
     const r6 = await say(app, BRANDON, { text: '/novedades' });
     // el texto pasa de 4096: sale en varios mensajes; el encabezado va en el primero y nada se corta
     const outs = r6.items.slice(r6.items.map((m) => m.direction).lastIndexOf('in') + 1).filter((m) => m.direction === 'out');

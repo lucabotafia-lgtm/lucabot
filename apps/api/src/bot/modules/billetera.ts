@@ -66,8 +66,9 @@ export async function detallePorNombre(ctx: BotCtx, text: string, api: BotApi): 
 
 // ---------- captura con la lista de cuentas ----------
 interface Leidas { bank: string | null; items: CuentaLeida[]; editando?: boolean }
-function leidasMsg(id: string, l: Leidas): OutMessage {
-  const pista = (i: CuentaLeida) => (i.account_id ? 'ya la tenías, solo cambia el saldo' : i.type === 'cts' ? 'nueva, CTS, no suma' : i.currency === 'USD' ? 'nueva, dólares aparte' : i.type === 'credito' ? 'nueva, tarjeta de crédito' : 'nueva');
+function leidasMsg(id: string, l: Leidas, accounts: Account[]): OutMessage {
+  const dif = (i: CuentaLeida) => { const a = accounts.find((x) => x.id === i.account_id); if (!a) return 'ya la tenías, solo cambia el saldo'; const d = (i.type === 'credito' ? -Math.abs(i.balance_cents) : i.balance_cents) - a.balance_cents; return d === 0 ? 'ya cuadra ✅' : `ya la tenías, ajuste de ${d < 0 ? '−' : '+'}${plata(Math.abs(d), i.currency)}`; };
+  const pista = (i: CuentaLeida) => (i.account_id ? dif(i) : i.type === 'cts' ? 'nueva, CTS, no suma' : i.currency === 'USD' ? 'nueva, dólares aparte' : i.type === 'credito' ? 'nueva, tarjeta de crédito' : 'nueva');
   return {
     text: [`📸 Leí ${l.items.length === 1 ? '1 cuenta' : `${l.items.length} cuentas`}${l.bank ? ` de ${l.bank}` : ''}:`, ...l.items.map((i, n) => `${n + 1}. ${i.name}${i.last4 && !i.name.includes(i.last4) ? fin(i.last4) : ''}: ${i.type === 'credito' ? 'debes ' : ''}${plata(i.balance_cents, i.currency)} (${pista(i)})`), '', '¿Las guardo? Todavía no cambié nada.'].join('\n'),
     buttons: [{ id: `bill:ok:${id}`, title: '✅ Guardar' }, { id: `bill:edit:${id}`, title: 'Corregir' }, { id: `bill:no:${id}`, title: 'Cancelar' }]
@@ -75,7 +76,7 @@ function leidasMsg(id: string, l: Leidas): OutMessage {
 }
 export async function proponerLeidas(ctx: BotCtx, api: BotApi, l: Leidas): Promise<OutMessage> {
   const pa = await createPendingAction(api.db, ctx.user.id, 'cuentas_leidas', { ...l }, 60 * 24);
-  return leidasMsg(pa.id, l);
+  return leidasMsg(pa.id, l, ctx.accounts);
 }
 /** ¿Tocó "Con una captura" hace poco? Entonces la siguiente foto es la lista de cuentas. */
 export async function esperaCaptura(ctx: BotCtx, api: BotApi): Promise<boolean> {

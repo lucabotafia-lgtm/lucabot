@@ -146,7 +146,6 @@ export const apiMetas = {
   payCard: (id: string, amount_cents: number, from_account_id?: string) => call<{ ok: boolean; full: boolean; remaining_due_cents: number; card: CardView; from: { name: string }; rollover: PayOption | null; next_pay_date: string | null }>("POST", `/api/metas/tarjetas/${id}/pagar`, { amount_cents, from_account_id }),
   payOptions: (id: string, monto?: number) => call<PayOptions>("GET", `/api/metas/tarjetas/${id}/opciones-pago${qs({ monto })}`),
   cardSettings: (id: string, b: { tea_pct?: number; min_pct?: number }) => call<{ ok: boolean; card: CardView }>("PATCH", `/api/metas/tarjetas/${id}/ajustes`, b),
-  reconcile: (id: string, statement_cents: number, reason?: "comision" | "consumo" | "interes" | "no_se") => call<{ ok: boolean; reconciliation: { diff_cents: number }; card: CardView }>("POST", `/api/metas/tarjetas/${id}/sincerar`, { statement_cents, reason }),
 };
 
 /** "1,234.50" → centavos (null si no es número) */

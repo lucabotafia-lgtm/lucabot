@@ -1,6 +1,6 @@
 // Mi billetera: agrupa las cuentas como tarjetas (débito por banco, cada crédito aparte, Yape sin ligar, efectivo) y aplica lo leído de una captura.
 // La usan la web (/api/billetera) y el bot ("mi billetera").
-import { listAccounts, createAccount, updateAccount, findAccount, cardsView, normalizeText, countsInTotals, toCents, type Account, type CardView, type Db, type UserRow } from '@lucabot/core';
+import { listAccounts, createAccount, updateAccount, ajustarSaldo, findAccount, cardsView, normalizeText, countsInTotals, toCents, type Account, type CardView, type Db, type UserRow } from '@lucabot/core';
 import { cuentaView } from '../modules/cuentas.js';
 import type { LecturaCuentas } from '../bot/understanding.js';
 
@@ -128,7 +128,8 @@ export async function guardarLeidas(db: Db, userId: string, bankIn: string | nul
     const cur = it.account_id && !usados.has(it.account_id) ? await findAccount(db, userId, it.account_id) : null;
     if (cur && (cur.type === 'credito') === (it.type === 'credito') && cur.currency === it.currency && !cur.linked_to) {
       usados.add(cur.id);
-      await updateAccount(db, userId, cur.id, { opening_balance_cents: cur.opening_balance_cents + (saldo - cur.balance_cents), ...(it.last4 ? { last4: it.last4 } : {}), ...(it.type === 'cts' ? { is_cts: true } : {}), is_active: true });
+      await ajustarSaldo(db, userId, cur.id, saldo);
+      await updateAccount(db, userId, cur.id, { ...(it.last4 ? { last4: it.last4 } : {}), ...(it.type === 'cts' ? { is_cts: true } : {}), is_active: true });
       updated++; continue;
     }
     const libre = (n: string) => !all.some((a) => normalizeText(a.name) === normalizeText(n));
