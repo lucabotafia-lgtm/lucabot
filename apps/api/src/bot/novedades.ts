@@ -2,6 +2,12 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.25.0 · 2 ene 2027* · Pagos fijos, tu plan 50/30/20 y calendario con colores',
+  '· En la web, *Compromisos* ahora se llama *Pagos fijos*. Agregas uno y eliges con qué lo pagas: tu cuenta o tu tarjeta. También hay pagos de una vez al año.',
+  '· *Presupuestos* y *Reportes* separan obligatorios, necesarios, membresías, gustos y ahorro. Tus pagos fijos se agregan ahí mismo.',
+  '· *Calendario*: el monto de cada día sale siempre. Si un mes no tenía topes, el color lo compara con tu promedio. Lo importado pinta, pero no suma a tu racha.',
+  '· *Metas*: eliges en cuánto tiempo, desde 1 mes. *Tarjetas*: en "Datos" cambias tu línea, corte y pago.',
+  '',
   '*v0.24.1 · 2 ene 2027* · El botón "+" justo al medio',
   '· En el celular, *Flujo* ahora está en *Más*, en primer lugar. También se abre desde tu Home, tocando tu Libre.',
   '· La bienvenida de los usuarios nuevos tiene el mismo diseño.',

@@ -285,23 +285,22 @@ function PendientesCard({ h }: { h: Home }) {
 
 function PlataCard({ h }: { h: Home }) {
   const m = h.money;
-  // R7.9: inicial del banco por cuenta (sin logos), con su saldo, debajo de las tres casillas
+  // cuánto tienes y dónde: el total grande y solo las cuentas con plata, de mayor a menor. Lo demás vive en Mi billetera.
   const accounts = useQuery(() => api.accounts(), []);
-  const cuentas = (accounts.data?.items ?? []).filter((a) => a.type !== "credito" && !a.linked_to && a.currency !== "USD").slice(0, 6);
+  const con = (accounts.data?.items ?? []).filter((a) => a.purpose === "gastar" && a.type !== "credito" && !a.linked_to && a.currency !== "USD" && a.balance_cents !== 0).sort((a, b) => b.balance_cents - a.balance_cents);
+  const resto = con.slice(4).reduce((s, a) => s + a.balance_cents, 0);
   return (
     <div className="card">
-      <div className="row" style={{ border: 0, padding: "0 0 8px" }}><span className="lbl" style={{ margin: 0 }}>Tu plata hoy · todas las cuentas</span><Link href="/billetera" className="link" style={{ whiteSpace: "nowrap" }}>Mi billetera ›</Link></div>
-      <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
-        <Link href="/billetera" className="tile"><small>Disponible</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></b><small>en cuentas</small></Link>
-        <Link href="/metas" className="tile"><small>Ahorrado</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.ahorrado_cents} format={(v) => soles(v)} /></b><small>para guardar</small></Link>
-        <Link href="/patrimonio" className="tile"><small>Total</small><b className="tnum" style={{ whiteSpace: "nowrap", fontSize: "clamp(12px, 3.6vw, 16px)" }}><CountUp value={m.total_cents} format={(v) => soles(v)} /></b><small>{m.usd_cents ? `+ ${dolares(m.usd_cents)} aparte` : "disponible + ahorrado"}</small></Link>
-      </div>
-      {cuentas.length > 0 && (
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-          {cuentas.map((a) => <Link key={a.id} href="/billetera" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title={a.name}><BankBadge account={a} size={30} /><span><b className="tnum">{soles(a.balance_cents)}</b><br /><small className="muted">{a.name}</small></span></Link>)}
-        </div>
-      )}
-      <small className="muted" style={{ display: "block", marginTop: 6 }}>El Total no incluye inversiones ni deudas: eso vive en <Link href="/patrimonio" className="link">Patrimonio ›</Link></small>
+      <div className="row" style={{ border: 0, padding: 0 }}><span className="lbl" style={{ margin: 0 }}>Tu plata hoy</span><Link href="/billetera" className="link" style={{ whiteSpace: "nowrap" }}>Mi billetera ›</Link></div>
+      <div className="kpi tnum" style={{ fontSize: 30, margin: "6px 0 2px" }}><CountUp value={m.disponible_cents} format={(v) => soles(v)} /></div>
+      <small className="muted" style={{ display: "block", marginBottom: 6 }}>disponible en tus cuentas{m.usd_cents ? ` · ${dolares(m.usd_cents)} aparte` : ""}</small>
+      {con.slice(0, 4).map((a) => (
+        <Link key={a.id} href="/billetera" className="row" style={{ color: "var(--fg)", textDecoration: "none" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><BankBadge account={a} size={28} />{a.name}</span><b className="tnum">{soles(a.balance_cents)}</b>
+        </Link>
+      ))}
+      {con.length > 4 && <div className="row muted"><span>{con.length - 4} {con.length === 5 ? "cuenta más" : "cuentas más"}</span><span className="tnum">{soles(resto)}</span></div>}
+      {m.ahorrado_cents > 0 && <Link href="/metas" className="row muted" style={{ textDecoration: "none" }}><span>Ahorrado, aparte</span><span className="tnum">{soles(m.ahorrado_cents)}</span></Link>}
     </div>
   );
 }

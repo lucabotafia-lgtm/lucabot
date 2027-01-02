@@ -237,7 +237,7 @@ export interface CalendarPayment {
   overridden?: boolean;       // monto de este periodo distinto a la base (R7.3 "solo este")
 }
 
-export interface CalendarDay { date: Ymd; day: number; color: Color | null; spent_cents: number; variable_cents: number; payments: CalendarPayment[] }
+export interface CalendarDay { date: Ymd; day: number; color: Color | null; spent_cents: number; variable_cents: number; payments: CalendarPayment[]; fixed_spent?: boolean }
 
 export interface CalendarView {
   month: string;
@@ -329,7 +329,17 @@ async function paymentsBetween(db: Db, user: UserRow, from: Ymd, to: Ymd, today:
  *  y lo que se cobra solo en la tarjeta no se atrasa: se paga con ella. */
 export async function overduePayments(db: Db, user: UserRow, today: Ymd, accounts: Account[]): Promise<CalendarPayment[]> {
   const back = await paymentsBetween(db, user, addDays(today, -60), addDays(today, -1), today, accounts);
-  return back.filter((p) => p.overdue && !p.on_card && p.kind !== 'tarjeta' && !(p.created_on && p.due < p.created_on && monthOf(p.due) < monthOf(today)));
+  return back.filter((p) => p.overdue && !p.on_card && p.kind !== 'tarjeta' && !antesDeAnotarlo(p, today));
+}
+
+/** Una fecha de un mes pasado, sin pagar y anterior a cuando se anotó el pago fijo: LucaBot no la llevaba, así que no se muestra */
+export const antesDeAnotarlo = (p: Pick<CalendarPayment, 'paid' | 'created_on' | 'due'>, today: Ymd): boolean => !p.paid && !!p.created_on && p.due < p.created_on && monthOf(p.due) < monthOf(today);
+
+/** Días con al menos un movimiento anotado (WhatsApp, web o correo), sin contar lo importado de un archivo */
+async function diasAnotados(db: Db, userId: string, tz: string, from: Ymd, to: Ymd): Promise<Map<Ymd, true>> {
+  const r = await db.query<{ d: string }>(`select distinct to_char(occurred_at at time zone $2, 'YYYY-MM-DD') as d from transactions
+    where user_id = $1 and source <> 'importado' and import_batch_id is null and status in ('confirmada', 'por_clasificar') and occurred_at >= $3 and occurred_at <= $4`, [userId, tz, dayStart(from, tz), dayEnd(to, tz)]);
+  return new Map(r.rows.map((x) => [x.d, true as const]));
 }
 
 /** Promedio diario sin los días sueltos muy altos (más de 3 veces el promedio): una compra grande no pinta todo el mes de verde */
@@ -348,7 +358,7 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
   const info = monthInfo(now, tz, month);
   const accounts = await listAccounts(db, user.id);
   const s = await summaryFn(info.month);
-  const payments = await paymentsBetween(db, user, info.first, info.last, today, accounts);
+  const payments = (await paymentsBetween(db, user, info.first, info.last, today, accounts)).filter((p) => !antesDeAnotarlo(p, today));
   const days: CalendarDay[] = [];
   // un mes sin topes no tiene meta: cada día se compara con el promedio de ese mes, solo para verlo (no cuenta para rachas ni días en verde)
   const conGasto = s.variable_by_day.slice(0, Math.max(1, info.day)).filter((v) => v > 0);
@@ -379,14 +389,19 @@ export async function calendarView(db: Db, user: UserRow, month: string, summary
     }
     heat.push({ date: d, color: c, registered: reg });
   }
-  const seq = heat.filter((h) => h.color).map((h) => h.color!);
+  // la racha es de lo que se anota día a día: lo importado pinta el calendario, pero no suma a ninguna racha
+  const aMano = await diasAnotados(db, user.id, tz, heatFrom, heatTo);
+  const desde = [...aMano.keys()].sort()[0] ?? null;
+  const cuenta = heat.filter((h) => desde !== null && h.date >= desde && (h.registered === 0 || aMano.has(h.date)));
+  const seq = cuenta.filter((h) => h.color).map((h) => h.color!);
   let record = 0, run = 0;
   for (const c of seq) { run = c === 'verde' ? run + 1 : 0; record = Math.max(record, run); }
-  const regSeq = heat.filter((h) => h.date <= today).map((h) => h.registered > 0);
+  const regSeq = heat.filter((h) => h.date <= today).map((h) => aMano.has(h.date));
   let recordReg = 0, runReg = 0;
   for (const r of regSeq) { runReg = r ? runReg + 1 : 0; recordReg = Math.max(recordReg, runReg); }
   let streakReg = 0;
   for (let i = regSeq.length - 1; i >= 0 && regSeq[i]; i--) streakReg++;
+  for (const x of days) if (x.date < today && x.spent_cents > x.variable_cents) x.fixed_spent = true; // ese día salió un gasto fijo de verdad
   const tracked = promedio > 0 ? 0 : days.filter((d) => d.color).length;
   return {
     month: info.month, today, days, overdue, upcoming, heat, heat_from: heatFrom,

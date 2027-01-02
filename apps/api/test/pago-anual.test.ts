@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparado, agruparPresupuesto, occurrences, recurringEstimate, periodOf, type Commitment } from '@lucabot/core';
+import { antesDeAnotarlo, comparado, agruparPresupuesto, occurrences, recurringEstimate, periodOf, type Commitment } from '@lucabot/core';
 
 const c = { frequency: 'anual', due_date: '2026-06-17', amount_cents: 41412, remaining: null } as unknown as Commitment;
 
@@ -34,5 +34,12 @@ describe('Plan 50/30/20: pagos fijos dentro de Presupuestos', () => {
 describe('Calendario: mes sin topes', () => {
   it('compara cada día con el promedio', () => {
     expect([0, 5000, 5001, 7500, 7501].map((v) => comparado(v, 5000))).toEqual(['verde', 'verde', 'amarillo', 'amarillo', 'rojo']);
+  });
+});
+
+describe('Calendario: un pago fijo no se repite hacia atrás', () => {
+  it('oculta fechas de meses pasados anteriores a cuando se anotó; lo de este mes y lo pagado se ve', () => {
+    const p = (due: string, paid = false) => antesDeAnotarlo({ due, paid, created_on: '2027-01-02' }, '2027-01-10');
+    expect([p('2026-12-06'), p('2026-12-06', true), p('2027-01-01'), p('2027-01-06')]).toEqual([true, false, false, false]);
   });
 });

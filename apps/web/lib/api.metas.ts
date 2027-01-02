@@ -41,7 +41,7 @@ export type GoalsResponse = { items: GoalView[]; month_pending_cents: number; up
 export type GoalInput = { name: string; emoji?: string; target_cents: number; saved_cents?: number; deadline?: string | null; priority?: number; rhythm?: Rhythm; period_cents?: number; account_id?: string | null };
 
 export type CalPayment = { kind: "compromiso" | "meta" | "tarjeta"; id: string; name: string; emoji: string; amount_cents: number; due: string; original_due: string; period: string; paid: boolean; postponed: boolean; overdue: boolean; note?: string; account_id?: string | null; overridden?: boolean };
-export type CalDay = { date: string; day: number; color: Color | null; spent_cents: number; variable_cents: number; payments: CalPayment[] };
+export type CalDay = { date: string; day: number; color: Color | null; spent_cents: number; variable_cents: number; payments: CalPayment[]; fixed_spent?: boolean };
 export type Calendar = {
   month: string; today: string; days: CalDay[]; overdue: CalPayment[]; upcoming: CalPayment[];
   heat: { date: string; color: Color | null; registered: number }[]; heat_from: string; streak_days: number; record_days: number; green_days: number; tracked_days: number;
