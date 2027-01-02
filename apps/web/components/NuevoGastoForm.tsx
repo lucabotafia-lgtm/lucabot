@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { moneda, sym } from "@/lib/moneda";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, hoy } from "@/lib/api";
@@ -204,12 +205,12 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
       </div>
 
       {cur !== "PEN" && (
-        <div className="card" style={{ marginTop: 8, borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ marginTop: 8, borderLeft: "4px solid var(--teal)" }}>
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
             <span>Tipo de cambio</span>
             {fxEdit ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{sym()} <input className="field" inputMode="decimal" aria-label="Tipo de cambio" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 80, minHeight: 32, padding: "4px 8px" }} /> <button className="btn sm ghost" onClick={() => setFxEdit(false)}>Listo</button></span>
-            ) : <b>{sym()} {fxNum.toFixed(2)} por {cur === "USD" ? "dólar" : "euro"} <button className="link" style={{ background: "none", border: 0, padding: 0, fontSize: 12 }} onClick={() => setFxEdit(true)}>✏️ editar</button></b>}
+            ) : <b>{sym()} {fxNum.toFixed(2)} por {cur === "USD" ? "dólar" : "euro"} <button className="link" style={{ background: "none", border: 0, padding: 0, fontSize: 12 }} onClick={() => setFxEdit(true)}><Icono n="editar" size={16} style={{ marginRight: 6 }} />editar</button></b>}
           </div>
           <small className="muted">Tasa de referencia. Si tu banco te cobró otra, tócala y pon la tuya: se guarda con este movimiento.</small>
           {cents > 0 && <div className="row" style={{ border: 0, padding: "4px 0 0" }}><span>Se guarda como</span><b>{cur === "USD" ? "US$" : "€"} {(cents / 100).toFixed(2)} · {soles(centsHome)}</b></div>}
@@ -308,9 +309,9 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
 
       {tab === "gasto" && (
         <div style={{ display: "grid", gridTemplateColumns: hayVoz ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
-          <button className="btn ghost" onClick={() => fileRef.current?.click()} disabled={foto.busy}>{foto.busy ? "Leyendo la foto…" : "📷 Foto del recibo"}</button>
+          <button className="btn ghost" onClick={() => fileRef.current?.click()} disabled={foto.busy}>{foto.busy ? "Leyendo la foto…" : <><Icono n="foto" size={16} style={{ marginRight: 6 }} />Foto del recibo</>}</button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} aria-label="Foto del recibo" onChange={(e) => { const f = e.target.files?.[0]; if (f) void subirFoto(f); }} />
-          {hayVoz && <button className="btn ghost" onClick={dictar} disabled={dictando} aria-pressed={dictando}>{dictando ? "🎙️ Escuchando…" : "🎙️ Dictar"}</button>}
+          {hayVoz && <button className="btn ghost" onClick={dictar} disabled={dictando} aria-pressed={dictando}>{dictando ? <><Icono n="voz" size={16} style={{ marginRight: 6 }} />Escuchando…</> : <><Icono n="voz" size={16} style={{ marginRight: 6 }} />Dictar</>}</button>}
         </div>
       )}
       {foto.msg && <p role="status" style={{ color: "var(--teal-d)", fontSize: 13, margin: "8px 0 0" }}>{foto.msg}</p>}

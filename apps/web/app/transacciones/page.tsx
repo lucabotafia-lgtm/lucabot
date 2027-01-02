@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -110,7 +111,7 @@ function Transacciones() {
 
   return (
     <div className="fade-up">
-      <PageTitle extra={<>{!IS_DEMO && <a className="btn sm ghost" href={apiHome.pdfUrl({ period, offset, type: tipo === "todo" ? undefined : tipo, medio: medio || undefined, account: cuenta || undefined, q: qd || undefined })} target="_blank" rel="noreferrer" title="PDF con los filtros de la lista">⬇ PDF</a>}{pc ? <Link href="/nuevo" className="btn sm" style={{ marginLeft: 6 }}>+ Nuevo gasto</Link> : null}</>}>Transacciones</PageTitle>
+      <PageTitle extra={<>{!IS_DEMO && <a className="btn sm ghost" href={apiHome.pdfUrl({ period, offset, type: tipo === "todo" ? undefined : tipo, medio: medio || undefined, account: cuenta || undefined, q: qd || undefined })} target="_blank" rel="noreferrer" title="PDF con los filtros de la lista"><Icono n="importar" size={16} style={{ marginRight: 6 }} />PDF</a>}{pc ? <Link href="/nuevo" className="btn sm" style={{ marginLeft: 6 }}>+ Nuevo gasto</Link> : null}</>}>Transacciones</PageTitle>
       <PeriodBar period={period} onPeriod={setPeriod} offset={offset} onOffset={setOffset} label={label} />
 
       {ultimoWa.data && okWa !== ultimoWa.data.id ? (
@@ -130,14 +131,14 @@ function Transacciones() {
         </div>
       ) : (
         <div className="card" style={{ background: "var(--teal-s)", border: 0, marginBottom: 8, padding: "10px 14px" }}>
-          <b>📷 Nuevo desde WhatsApp</b>
+          <b><Icono n="foto" size={16} style={{ marginRight: 6 }} />Nuevo desde WhatsApp</b>
           <div style={{ fontSize: 13, marginTop: 2 }}>Manda la foto del voucher o escribe "café 12" a LucaBot y aparece aquí al instante, con su impacto en el mes.</div>
         </div>
       )}
 
       {porConfirmar.data && porConfirmar.data.count > 0 && (
         <div className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--warn)" }}>
-          <div className="row" style={{ border: 0, padding: 0 }}><b>🎙️ Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
+          <div className="row" style={{ border: 0, padding: 0 }}><b><Icono n="voz" size={16} style={{ marginRight: 6 }} />Por confirmar · {porConfirmar.data.count}</b><b>{soles(porConfirmar.data.total_cents)}</b></div>
           <small className="muted">LucaBot lo entendió a medias: {porConfirmar.data.items.map((t) => `${t.category?.emoji ?? "❓"} ${nombreTx(t)} ${t.amount_cents ? soles(t.amount_cents).replace(`${sym()}\u00a0`, "") : "(sin monto)"}`).join(" · ")}. Entran a la lista cuando confirmes{porConfirmar.data.items.some((t) => !t.amount_cents) ? "; los que no tienen monto se revisan uno por uno" : ""}.</small>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8, marginTop: 8 }}>
             {(() => { const n = porConfirmar.data.items.filter((t) => t.amount_cents > 0).length; return n > 0 ? <button className="btn sm" onClick={confirmarTodos}>{n === 1 ? "Confirmar 1" : `Confirmar los ${n}`}</button> : <button className="btn sm ghost" onClick={() => setVerPend("por_confirmar")}>Revisar uno por uno</button>; })()}
@@ -152,17 +153,17 @@ function Transacciones() {
       )}
 
       {porClasificar.data && porClasificar.data.count > 0 && (
-        <div id="hm-por-clasificar" className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--purple)" }}>
-          <div className="row" style={{ border: 0, padding: 0 }}><b>📥 Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
+        <div id="hm-por-clasificar" className="card" style={{ marginBottom: 8, padding: "10px 12px", borderLeft: "4px solid var(--teal)" }}>
+          <div className="row" style={{ border: 0, padding: 0 }}><b><Icono n="bandeja" size={16} style={{ marginRight: 6 }} />Por clasificar · {porClasificar.data.count}</b><b>{soles(porClasificar.data.total_cents)}</b></div>
           <small className="muted">Ya cuentan en tu Libre para gastar y en Flujo como "Sin clasificar". Tócalos para ordenarlos; el domingo LucaBot te los recuerda.</small>
           <div className="chips" style={{ marginTop: 6 }}>
-            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--purple)", color: "var(--purple)" }}>❓ {t.merchant ?? t.payee ?? "Gasto"} {soles(t.amount_cents).replace(`${sym()}\u00a0`, "")}</button>)}
+            {porClasificar.data.items.map((t) => <button key={t.id} onClick={() => setSel(t)} style={{ borderColor: "var(--teal)", color: "var(--marca)" }}><Icono n="duda" size={16} style={{ marginRight: 6 }} />{t.merchant ?? t.payee ?? "Gasto"} {soles(t.amount_cents).replace(`${sym()}\u00a0`, "")}</button>)}
           </div>
         </div>
       )}
 
       <div style={{ position: "relative", marginBottom: 8 }}>
-        <span aria-hidden style={{ position: "absolute", left: 12, top: 12, fontSize: 14 }}>🔍</span>
+        <span aria-hidden style={{ position: "absolute", left: 12, top: 12, fontSize: 14 }}><Icono n="buscar" size={16} /></span>
         <input className="field" style={{ paddingLeft: 36 }} placeholder="Buscar por compra, tienda, persona o nota" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
       </div>
 
@@ -171,17 +172,17 @@ function Transacciones() {
           {(["todo", "gasto", "ingreso", "transferencia"] as Tipo[]).map((t) => (
             <button key={t} aria-pressed={!verAj && tipo === t} onClick={() => { setVerAj(false); setTipo(t); }}>{t === "todo" ? "Todo" : t === "gasto" ? "Gastos" : t === "ingreso" ? "Ingresos" : "Transf."}</button>
           ))}
-          {(todosAj.data?.items.length ?? 0) > 0 && <button aria-pressed={verAj} onClick={() => setVerAj(!verAj)}>⚖️ Ajustes{porExplicar ? ` · ${porExplicar}` : ""}</button>}
+          {(todosAj.data?.items.length ?? 0) > 0 && <button aria-pressed={verAj} onClick={() => setVerAj(!verAj)}><Icono n="ajuste" size={16} style={{ marginRight: 6 }} />Ajustes{porExplicar ? ` · ${porExplicar}` : ""}</button>}
         </div>
-        {(porConfirmar.data?.count ?? 0) > 0 && <button className="chip c-warn" style={{ border: 0, cursor: "pointer", minHeight: 32 }} onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}>🎙️ {porConfirmar.data!.count}</button>}
-        {(porClasificar.data?.count ?? 0) > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur" style={{ minHeight: 32 }} onClick={() => document.getElementById("hm-por-clasificar")?.scrollIntoView({ behavior: "smooth" })}>📥 {porClasificar.data!.count}</Link>}
+        {(porConfirmar.data?.count ?? 0) > 0 && <button className="chip c-warn" style={{ border: 0, cursor: "pointer", minHeight: 32 }} onClick={() => setVerPend(verPend === "por_confirmar" ? null : "por_confirmar")}><Icono n="voz" size={16} style={{ marginRight: 6 }} />{porConfirmar.data!.count}</button>}
+        {(porClasificar.data?.count ?? 0) > 0 && <Link href="/transacciones?estado=por_clasificar" className="chip c-pur" style={{ minHeight: 32 }} onClick={() => document.getElementById("hm-por-clasificar")?.scrollIntoView({ behavior: "smooth" })}><Icono n="bandeja" size={16} style={{ marginRight: 6 }} />{porClasificar.data!.count}</Link>}
         <span className="muted" aria-hidden>·</span>
         <div className="chips" role="group" aria-label="Medio de pago">
           {MEDIOS.map((m) => <button key={m.key} aria-pressed={medio === m.key} onClick={() => { setMedio(m.key); setCuenta(""); }}>{m.label}</button>)}
           {!accounts.data && <Sk h={32} w={120} />}
         </div>
         <details style={{ fontSize: 12 }}>
-          <summary className="link" style={{ cursor: "pointer", listStyle: "none" }}>⚙ Filtros{(cuenta || cat) ? " · activos" : ""}</summary>
+          <summary className="link" style={{ cursor: "pointer", listStyle: "none" }}><Icono n="filtros" size={16} style={{ marginRight: 6 }} />Filtros{(cuenta || cat) ? " · activos" : ""}</summary>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
             <select className="field" aria-label="Categoría" value={cat} onChange={(e) => setCat(e.target.value)} style={{ width: "auto", minHeight: 32, padding: "4px 8px", fontSize: 12 }}>
               <option value="">Todas las categorías</option>
@@ -212,7 +213,7 @@ function Transacciones() {
       {list.error && <ErrorCard msg={list.error} retry={list.refetch} />}
       {list.loading && !list.data && <><SkCard lines={3} /><div style={{ height: 8 }} /><SkCard lines={3} /></>}
       {!verAj && list.data && lineas.length === 0 && (
-        <Empty emoji="🧾" title={qd ? `Nada con "${qd}"` : nPend ? "Nada confirmado en este periodo" : "Todavía no hay movimientos aquí"}
+        <Empty icono="compromisos" title={qd ? `Nada con "${qd}"` : nPend ? "Nada confirmado en este periodo" : "Todavía no hay movimientos aquí"}
           example={qd ? "Prueba con el nombre de la tienda o persona, lo que compraste, la categoría o la nota." : "Ej.: escríbele a LucaBot “almuerzo 25 con bcp” y aparece en esta lista con su categoría."}
           action={<Link href="/nuevo" className="btn sm">+ Anotar uno ahora</Link>} />
       )}
@@ -224,7 +225,7 @@ function Transacciones() {
             <tbody>
               {lineas.map(({ tx: t, aj }) => aj ? (
                 <tr key={aj.id} className="muted" onClick={() => setAjSel(aj)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setAjSel(aj)}>
-                  <td className="tnum muted">{period === "hoy" ? hora(aj.created_at) : `${fechaNum(aj.created_at)} · ${hora(aj.created_at)}`}</td><td /><td className="muted">⚖️ Ajuste de saldo</td><td className="muted">{estadoAjuste(aj)}</td>
+                  <td className="tnum muted">{period === "hoy" ? hora(aj.created_at) : `${fechaNum(aj.created_at)} · ${hora(aj.created_at)}`}</td><td /><td className="muted"><Icono n="ajuste" size={16} style={{ marginRight: 6 }} />Ajuste de saldo</td><td className="muted">{estadoAjuste(aj)}</td>
                   <td><span className="chip c-line">Ajuste</span></td><td className="muted">{aj.account_name}</td><td className="amt muted" style={{ textAlign: "right" }}>{montoAjuste(aj)}</td>
                 </tr>
               ) : (
@@ -278,7 +279,7 @@ function montoTx(t: Tx) {
 function Medio({ t }: { t: Tx }) {
   if (t.passthrough) { const a = t.to_account ?? t.account; return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{t.to_account ? "Entró a" : "Salió de"} {a ? <><BankBadge account={a} size={22} />{a.name}</> : "—"}</span>; }
   if (t.type === "transferencia") {
-    const lado = (a: Tx["account"]) => (a ? <><BankBadge account={a} size={22} />{a.name}</> : <>{t.note === "Inversión" ? "📈 Inversiones" : "—"}</>);
+    const lado = (a: Tx["account"]) => (a ? <><BankBadge account={a} size={22} />{a.name}</> : <>{t.note === "Inversión" ? <><Icono n="inversiones" size={16} style={{ marginRight: 6 }} />Inversiones</> : "—"}</>);
     return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{lado(t.account)} → {lado(t.to_account)}</span>;
   }
   if (!t.account) return <>—</>;

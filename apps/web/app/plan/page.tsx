@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { useState } from "react";
 import { apiNotif, type PlanKey, type PlanView } from "@/lib/api.notificaciones";
 import { fechaCorta } from "@/lib/format";
@@ -29,8 +30,8 @@ export default function PlanPage() {
 
   return (
     <div className="fade-up">
-      <PageTitle>💎 Mi plan</PageTitle>
-      {p.beta && <div className="card" style={{ marginBottom: 12, borderColor: "var(--teal)" }}><b>🧪 {p.beta_text ?? "En la beta todo está incluido"}</b><br /><small className="muted">Mientras dure la beta no hay topes ni candados: usa todo lo de Pro y Ultra sin pagar.</small></div>}
+      <PageTitle>Mi plan</PageTitle>
+      {p.beta && <div className="card" style={{ marginBottom: 12, borderColor: "var(--teal)" }}><b><Icono n="prueba" size={16} style={{ marginRight: 6 }} />{p.beta_text ?? "En la beta todo está incluido"}</b><br /><small className="muted">Mientras dure la beta no hay topes ni candados: usa todo lo de Pro y Ultra sin pagar.</small></div>}
       <FranjaFree plan={p} />
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="row" style={{ border: 0, padding: 0 }}>
@@ -50,8 +51,8 @@ export default function PlanPage() {
                 <b style={{ fontFamily: "var(--display)", fontSize: 18 }}>{pl.name}</b>
                 {actual ? <span className="chip c-teal">tu plan</span> : destacado ? <span className="chip c-pur">recomendado</span> : null}
               </div>
-              <div style={{ color: "var(--purple)", fontWeight: 800, fontSize: 18, marginTop: 2 }}>{pl.price_label}</div>
-              {pl.intro && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--purple)", margin: "8px 0 2px" }}>{pl.intro}</div>}
+              <div style={{ color: "var(--marca)", fontWeight: 800, fontSize: 18, marginTop: 2 }}>{pl.price_label}</div>
+              {pl.intro && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--marca)", margin: "8px 0 2px" }}>{pl.intro}</div>}
               <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{pl.features.map((f) => <li key={f}>{f}</li>)}</ul>
               <div style={{ marginTop: 12 }}>
                 {actual ? (
@@ -61,7 +62,7 @@ export default function PlanPage() {
                   ) : <button className="btn sm block" disabled>Es tu plan</button>
                 ) : ORDEN[pl.key] > ORDEN[p.effective] ? (
                   pl.key === "pro" && p.plan === "free" && !p.trial_used
-                    ? <button className="btn sm block" style={{ background: "var(--purple)", borderColor: "var(--purple)" }} disabled={busy} onClick={probar}>{busy ? "Activando…" : "Probar 7 días gratis"}</button>
+                    ? <button className="btn sm block" disabled={busy} onClick={probar}>{busy ? "Activando…" : "Probar 7 días gratis"}</button>
                     : <button className="btn sm block ghost" disabled title="Los pagos llegan pronto">Pronto · pagos en camino</button>
                 ) : (
                   <button className="btn sm block ghost" disabled>Incluido en tu plan</button>

@@ -1,5 +1,6 @@
 "use client";
 // Hojas de Mi billetera: editar una cuenta y + Agregar (a mano o con una captura de la app del banco).
+import { Icono } from "@/components/Icono";
 import { moneda, sym, symDe } from "@/lib/moneda";
 import { useEffect, useRef, useState } from "react";
 import { AjusteSheet, FilaAjuste } from "@/components/AjusteSheet";
@@ -58,7 +59,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
   };
   const Op = ({ k, icon, t, d }: { k: Accion; icon: string; t: string; d: string }) => (
     <button className="row" onClick={() => setAccion(k)} style={{ width: "100%", background: "none", border: 0, borderBottom: "1px solid var(--line)", textAlign: "left", minHeight: 48, color: "var(--fg)" }}>
-      <span><span aria-hidden style={{ marginRight: 8 }}>{icon}</span><b>{t}</b><br /><small className="muted" style={{ paddingLeft: 26, display: "block" }}>{d}</small></span><span className="muted">›</span>
+      <span><Icono n={icon} size={18} style={{ marginRight: 8 }} /><b>{t}</b><br /><small className="muted" style={{ paddingLeft: 26, display: "block" }}>{d}</small></span><span className="muted">›</span>
     </button>
   );
   return (
@@ -76,20 +77,20 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
           <div className="card" style={{ marginTop: 10, padding: "0 12px" }}>
             {puedePrincipal && !a.is_main && (
               <button className="row" onClick={() => run({ is_main: true }, `⭐ ${a.name} es la principal: de ahí sale lo que pagas con la tarjeta.`)} disabled={busy} style={{ width: "100%", background: "none", border: 0, borderBottom: "1px solid var(--line)", textAlign: "left", minHeight: 48, color: "var(--fg)" }}>
-                <span><span aria-hidden style={{ marginRight: 8 }}>⭐</span><b>Hacerla principal</b><br /><small className="muted" style={{ paddingLeft: 26, display: "block" }}>De aquí sale lo que pagas con la tarjeta de este banco</small></span><span className="muted">›</span>
+                <span><span aria-hidden style={{ marginRight: 8 }}><Icono n="plan" size={16} /></span><b>Hacerla principal</b><br /><small className="muted" style={{ paddingLeft: 26, display: "block" }}>De aquí sale lo que pagas con la tarjeta de este banco</small></span><span className="muted">›</span>
               </button>
             )}
-            {puedeApartar && <Op k="chanchito" icon="🐷" t="Apartar en un chanchito" d="Se queda en tu banco, pero ya no cuenta como disponible" />}
-            {madreChan && <Op k="mover" icon="🐷" t="Meter o sacar plata" d={`Entre ${a.name} y ${madreChan.name}`} />}
-            <Op k="saldo" icon="🎯" t={credito ? "Ajustar lo que debes hoy" : "Ajustar saldo de hoy"} d={a.linked_name ? `Se ajusta el saldo de ${a.linked_name} (es la misma plata)` : "Sin tocar tus movimientos"} />
-            {aj.length > 0 && <Op k="historial" icon="⚖️" t="Historial de ajustes" d={`${aj.length} · ${aj.some((x) => x.pending_cents) ? "hay algo por explicar" : "todo explicado"}`} />}
-            <Op k="nombre" icon="✏️" t="Nombre y últimos 4 números" d={a.last4 ? `Termina en ${a.last4}` : "Con sus 4 números le escribes “café 12 con la 1234”"} />
-            {!a.linked_to && !a.pocket_of && <Op k="tipo" icon="🔁" t="Cambiar tipo o propósito" d={a.is_cts ? "CTS" : `${TIPO[a.type]} · para ${a.kind}`} />}
-            {!credito && a.currency === "PEN" && !a.is_cts && !a.pocket_of && <Op k="ligar" icon="🔗" t={a.linked_to ? `Ligada a ${a.linked_name}` : "Ligar a otra cuenta"} d={a.linked_to ? "Desligar o cambiar de cuenta madre" : "Yape → Débito BCP, Plin → tu banco: un solo saldo"} />}
+            {puedeApartar && <Op k="chanchito" icon="ahorro" t="Apartar en un chanchito" d="Se queda en tu banco, pero ya no cuenta como disponible" />}
+            {madreChan && <Op k="mover" icon="ahorro" t="Meter o sacar plata" d={`Entre ${a.name} y ${madreChan.name}`} />}
+            <Op k="saldo" icon="presupuestos" t={credito ? "Ajustar lo que debes hoy" : "Ajustar saldo de hoy"} d={a.linked_name ? `Se ajusta el saldo de ${a.linked_name} (es la misma plata)` : "Sin tocar tus movimientos"} />
+            {aj.length > 0 && <Op k="historial" icon="ajuste" t="Historial de ajustes" d={`${aj.length} · ${aj.some((x) => x.pending_cents) ? "hay algo por explicar" : "todo explicado"}`} />}
+            <Op k="nombre" icon="editar" t="Nombre y últimos 4 números" d={a.last4 ? `Termina en ${a.last4}` : "Con sus 4 números le escribes “café 12 con la 1234”"} />
+            {!a.linked_to && !a.pocket_of && <Op k="tipo" icon="repetir" t="Cambiar tipo o propósito" d={a.is_cts ? "CTS" : `${TIPO[a.type]} · para ${a.kind}`} />}
+            {!credito && a.currency === "PEN" && !a.is_cts && !a.pocket_of && <Op k="ligar" icon="ligar" t={a.linked_to ? `Ligada a ${a.linked_name}` : "Ligar a otra cuenta"} d={a.linked_to ? "Desligar o cambiar de cuenta madre" : "Yape → Débito BCP, Plin → tu banco: un solo saldo"} />}
           </div>
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <div style={{ marginTop: 10 }}>
-            {!a.is_active ? <button className="btn block ghost" onClick={() => run({ is_active: true }, `${a.name} vuelve a tu billetera.`)} disabled={busy}>👁 Volver a mostrar</button>
+            {!a.is_active ? <button className="btn block ghost" onClick={() => run({ is_active: true }, `${a.name} vuelve a tu billetera.`)} disabled={busy}><Icono n="ver" size={16} style={{ marginRight: 6 }} />Volver a mostrar</button>
             : !confirmArch ? <button className="btn block ghost" onClick={() => setConfirmArch(true)} disabled={busy || a.linked_count > 0} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}>🙈 Ocultar{a.linked_count > 0 ? " (desliga primero)" : ""}</button>
             : (
               <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
@@ -109,7 +110,7 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
           <div className="hint" style={{ marginBottom: 8 }}>{credito ? "¿Cuánto debes en total hoy, con cuotas incluidas?" : "¿Cuánto tienes ahí ahora mismo?"} LucaBot ajusta el saldo sin tocar tus movimientos.{a.linked_name ? ` Como está ligada, el ajuste cae en ${a.linked_name}.` : ""}{chanchitos.length ? ` Pon el saldo sin contar ${chanchitos.map((x) => `🐷 ${x.name} (${soles(x.balance_cents)})`).join(" ni ")}.` : ""}</div>
           <label className="lbl" style={{ display: "block" }}>{credito ? "Deuda" : "Saldo"} ({symDe(a.currency)})</label>
           <input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
-          {nuevoSaldo !== a.balance_cents && monto !== "" && <p className="hint" style={{ marginBottom: 0 }}>⚖️ Diferencia: {nuevoSaldo < a.balance_cents ? "−" : "+"}{plata(Math.abs(nuevoSaldo - a.balance_cents), a.currency)}. Queda en tu historial como ajuste: no es gasto ni ingreso, y luego puedes decir qué fue.</p>}
+          {nuevoSaldo !== a.balance_cents && monto !== "" && <p className="hint" style={{ marginBottom: 0 }}><Icono n="ajuste" size={16} style={{ marginRight: 6 }} />Diferencia: {nuevoSaldo < a.balance_cents ? "−" : "+"}{plata(Math.abs(nuevoSaldo - a.balance_cents), a.currency)}. Queda en tu historial como ajuste: no es gasto ni ingreso, y luego puedes decir qué fue.</p>}
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={() => run({ balance_cents: nuevoSaldo }, `✅ ${a.name}: ${credito ? "debes " : ""}${plata(Math.abs(nuevoSaldo) === nuevoSaldo || credito ? Math.abs(nuevoSaldo) : nuevoSaldo, a.currency)}`)} disabled={busy}>{busy ? "Guardando…" : "Guardar saldo"}</button>
         </>
@@ -159,8 +160,8 @@ export function EditarCuenta({ a, all, onClose, onDone }: { a: Cuenta | null; al
           </select>
           <label className="lbl" style={{ display: "block", marginTop: 10 }}>Propósito</label>
           <div className="seg" role="radiogroup" style={{ width: "100%" }}>
-            <button role="radio" aria-checked={kind === "gastar"} aria-pressed={kind === "gastar"} onClick={() => setKind("gastar")} style={{ flex: 1 }}>💸 Para gastar</button>
-            <button role="radio" aria-checked={kind === "guardar"} aria-pressed={kind === "guardar"} onClick={() => setKind("guardar")} style={{ flex: 1 }} disabled={tipo === "credito"}>🏦 Para guardar</button>
+            <button role="radio" aria-checked={kind === "gastar"} aria-pressed={kind === "gastar"} onClick={() => setKind("gastar")} style={{ flex: 1 }}><Icono n="gastar" size={16} style={{ marginRight: 6 }} />Para gastar</button>
+            <button role="radio" aria-checked={kind === "guardar"} aria-pressed={kind === "guardar"} onClick={() => setKind("guardar")} style={{ flex: 1 }} disabled={tipo === "credito"}><Icono n="banco" size={16} style={{ marginRight: 6 }} />Para guardar</button>
           </div>
           {tipo !== "credito" && <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, fontSize: 14, minHeight: 36 }}><input type="checkbox" checked={cts} onChange={(e) => { setCts(e.target.checked); if (e.target.checked) { setTipo("ahorro"); setKind("guardar"); } }} /> Es mi CTS (se ve, pero no suma)</label>}
           <p className="hint">"Para gastar" suma a tu Disponible; "para guardar" a tu Ahorrado y no cuenta para la meta diaria.</p>
@@ -335,8 +336,8 @@ export function Agregar({ open, inicio, all, onClose, onDone }: { open: boolean;
       {que && !mano && !leido && (
         <>
           <div className="lbl" style={{ marginBottom: 8 }}>¿Cómo la agregamos?</div>
-          <button className="btn block" onClick={() => setMano(true)} disabled={leyendo}>✍️ A mano</button>
-          <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => file.current?.click()} disabled={leyendo}>{leyendo ? "Leyendo tu captura…" : "📷 Con una captura de tu banco"}</button>
+          <button className="btn block" onClick={() => setMano(true)} disabled={leyendo}><Icono n="escribir" size={16} style={{ marginRight: 6 }} />A mano</button>
+          <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => file.current?.click()} disabled={leyendo}>{leyendo ? "Leyendo tu captura…" : <><Icono n="foto" size={16} style={{ marginRight: 6 }} />Con una captura de tu banco</>}</button>
           <input ref={file} type="file" accept="image/*" hidden onChange={(e) => void leer(e.target.files?.[0])} aria-label="Captura de tu banco" />
           <p className="hint">La captura es la pantalla donde salen tus cuentas con su saldo. LucaBot solo toma el nombre, los 4 últimos números y el saldo; la imagen no se guarda.</p>
           {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}

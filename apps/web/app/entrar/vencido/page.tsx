@@ -1,3 +1,4 @@
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 
 const MOTIVOS: Record<string, { t: string; d: string }> = {
@@ -15,7 +16,7 @@ export default async function Vencido({ searchParams }: { searchParams: Promise<
       <div className="card fade-up" style={{ maxWidth: 420, width: "100%", textAlign: "center", padding: 28 }}>
         <div className="brandmark" style={{ fontSize: 30 }}>LucaBot</div>
         <p className="muted" style={{ margin: "2px 0 18px", fontSize: 13 }}>Tu Coach Financiero Personal</p>
-        <div style={{ fontSize: 40 }}>⏳</div>
+        <div style={{ fontSize: 40 }}><Icono n="espera" size={16} /></div>
         <h1 style={{ fontSize: 20, marginTop: 8 }}>{m.t}</h1>
         <p style={{ color: "var(--muted)", fontSize: 14, margin: "8px 0 18px" }}>{m.d}</p>
         <div className="card" style={{ background: "var(--teal-s)", border: 0, textAlign: "left", fontSize: 13 }}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -53,7 +54,7 @@ function Compartidos() {
       {ov.error && <ErrorCard msg={ov.error} retry={ov.refetch} />}
       {ov.loading && !ov.data && <SkCard lines={3} />}
       {ov.data && spaces.length === 0 && (
-        <Empty emoji="👥" title="Aún no compartes gastos con nadie" example={`Crea un espacio, por ejemplo "Tú y tu pareja" para el mercado y la casa. Solo lo que marques como compartido se ve ahí; lo demás sigue siendo privado.`}
+        <Empty icono="compartidos" title="Aún no compartes gastos con nadie" example={`Crea un espacio, por ejemplo "Tú y tu pareja" para el mercado y la casa. Solo lo que marques como compartido se ve ahí; lo demás sigue siendo privado.`}
           action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><button className="btn" onClick={() => setSheet("nuevo")}>Crear espacio (invitar)</button><button className="btn ghost" onClick={() => setSheet("codigo")}>Tengo un código</button></div>} />
       )}
       {ov.data && spaces.length > 0 && (
@@ -73,7 +74,7 @@ function Compartidos() {
                       <span className="amt">{soles(s.total_cents)} ›</span>
                     </button>
                   ))}
-                  <div className="row" style={{ border: 0, paddingTop: 8 }}><b>Tu parte en total</b><b className="amt" style={{ color: "var(--purple)" }}>{soles(ov.data.my_part_total_cents)}</b></div>
+                  <div className="row" style={{ border: 0, paddingTop: 8 }}><b>Tu parte en total</b><b className="amt" style={{ color: "var(--marca)" }}>{soles(ov.data.my_part_total_cents)}</b></div>
                   <p className="hint">Cada espacio es un vínculo con una persona o grupo. Lo de un espacio no aparece dentro de otro.</p>
                 </div>
                 <button className="card cp-dashed" onClick={() => setSheet("nuevo")}>+ Nuevo espacio (invitar a alguien)</button>
@@ -206,12 +207,12 @@ function Espacio({ id, month, mes, onChanged, show }: { id: string; month: strin
         <b>{d.space.emoji} {d.space.name}</b>
         <span className={`chip ${d.space.role === "owner" ? "c-teal" : "c-pur"}`}>{d.space.role === "owner" ? "lo creaste tú" : "invitado"}</span>
       </div>
-      <div className="row"><span>👤 Miembros y reparto</span><button className="link cp-link" onClick={() => open("reparto")}>{d.members.map((m) => `${nombre(m.name)} ${m.share_pct} %`).join(" · ")} ›</button></div>
-      <div className="row"><span>🏦 Cuentas compartidas</span><button className="link cp-link" onClick={() => open("cuentas")}>{d.accounts.length ? `${d.accounts.length} · ${soles(d.accounts.reduce((a, x) => a + x.balance_cents, 0))}` : "ninguna"} ›</button></div>
-      <div className="row"><span>🧾 Gastos del mes</span><span className="muted" style={{ fontSize: 12 }}>{soles(d.summary.total_cents)}</span></div>
-      <div className="row"><span>📊 Presupuesto compartido</span><span className="muted" style={{ fontSize: 12 }}>{budgetPct === null ? "sin topes" : `${budgetPct} %`}</span></div>
-      <div className="row"><span>🎯 Metas compartidas</span><span className="muted" style={{ fontSize: 12 }}>{d.goals.length}</span></div>
-      <div className="row" style={{ border: 0 }}><span>💳 Tarjetas adicionales</span><span className="muted" style={{ fontSize: 12 }}>{d.cards.length}</span></div>
+      <div className="row"><span><Icono n="persona" size={16} style={{ marginRight: 6 }} />Miembros y reparto</span><button className="link cp-link" onClick={() => open("reparto")}>{d.members.map((m) => `${nombre(m.name)} ${m.share_pct} %`).join(" · ")} ›</button></div>
+      <div className="row"><span><Icono n="banco" size={16} style={{ marginRight: 6 }} />Cuentas compartidas</span><button className="link cp-link" onClick={() => open("cuentas")}>{d.accounts.length ? `${d.accounts.length} · ${soles(d.accounts.reduce((a, x) => a + x.balance_cents, 0))}` : "ninguna"} ›</button></div>
+      <div className="row"><span><Icono n="compromisos" size={16} style={{ marginRight: 6 }} />Gastos del mes</span><span className="muted" style={{ fontSize: 12 }}>{soles(d.summary.total_cents)}</span></div>
+      <div className="row"><span><Icono n="grafico" size={16} style={{ marginRight: 6 }} />Presupuesto compartido</span><span className="muted" style={{ fontSize: 12 }}>{budgetPct === null ? "sin topes" : `${budgetPct} %`}</span></div>
+      <div className="row"><span><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />Metas compartidas</span><span className="muted" style={{ fontSize: 12 }}>{d.goals.length}</span></div>
+      <div className="row" style={{ border: 0 }}><span><Icono n="tarjetas" size={16} style={{ marginRight: 6 }} />Tarjetas adicionales</span><span className="muted" style={{ fontSize: 12 }}>{d.cards.length}</span></div>
       {d.space.role === "owner" && others.length === 0 && <div className="cp-note">Todavía estás solo aquí. <button className="link cp-link" onClick={invitar}>Manda el código</button> para que la otra persona entre.</div>}
     </div>
   );
@@ -220,7 +221,7 @@ function Espacio({ id, month, mes, onChanged, show }: { id: string; month: strin
     <div className="card">
       <div className="lbl">Resumen · {mes}</div>
       <div className="row"><span>Gastos compartidos</span><b className="amt">{soles(d.summary.total_cents)}</b></div>
-      <div className="row"><span>Tu parte ({me.share_pct} %)</span><b className="amt" style={{ color: "var(--purple)" }}>{soles(d.summary.my_part_cents)}</b></div>
+      <div className="row"><span>Tu parte ({me.share_pct} %)</span><b className="amt" style={{ color: "var(--marca)" }}>{soles(d.summary.my_part_cents)}</b></div>
       {d.summary.parts.filter((p) => p.user_id !== me.user_id).map((p) => <div key={p.user_id} className="row"><span>Parte de {nombre(p.name)}</span><span className="amt">{soles(p.part_cents)}</span></div>)}
       <div className="row"><span>Pagaste tú</span><span className="amt">{soles(d.summary.my_paid_cents)}</span></div>
       <div className="row" style={{ border: 0 }}>
@@ -266,7 +267,7 @@ function Espacio({ id, month, mes, onChanged, show }: { id: string; month: strin
       {d.cards.map((c) => (
         <div key={c.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}>
-            <span>💳 {c.account_name} · adicional de {c.person_name}<br /><small className="muted">{c.is_mine ? <>{nombre(c.person_name)} registra lo suyo · <b>{MODE_LABEL[c.mode].toLowerCase()}</b></> : `tarjeta de otro miembro · ${MODE_LABEL[c.mode].toLowerCase()}`}</small></span>
+            <span><Icono n="tarjetas" size={16} style={{ marginRight: 6 }} />{c.account_name} · adicional de {c.person_name}<br /><small className="muted">{c.is_mine ? <>{nombre(c.person_name)} registra lo suyo · <b>{MODE_LABEL[c.mode].toLowerCase()}</b></> : `tarjeta de otro miembro · ${MODE_LABEL[c.mode].toLowerCase()}`}</small></span>
             <span style={{ textAlign: "right" }}><span className="amt" style={{ color: c.over_limit ? "var(--bad)" : undefined }}>{soles(c.month_cents)}</span><br /><small className="muted">prom. 3 m {soles(c.avg3_cents)}{c.alert_limit_cents ? ` · tope ${soles(c.alert_limit_cents)}` : ""}</small></span>
           </div>
           {c.over_limit && <div className="cp-note" style={{ color: "var(--bad)" }}>Pasó el tope de aviso este mes.</div>}
@@ -277,7 +278,7 @@ function Espacio({ id, month, mes, onChanged, show }: { id: string; month: strin
       {d.loans.length > 0 && (
         <div style={{ marginTop: 8 }}>
           <div className="lbl">Te deben (préstamos por tarjeta)</div>
-          {d.loans.map((l) => <div key={l.id} className="row"><span>🤝 {l.borrower_name}<br /><small className="muted">{fechaCorta(l.created_at)}{l.paid_cents ? ` · pagó ${soles(l.paid_cents)}` : ""}</small></span><span><span className="amt">{soles(l.amount_cents - l.paid_cents)}</span> <button className="link cp-link" style={{ fontSize: 11 }} onClick={async () => { await C.payLoan(l.id, l.amount_cents - l.paid_cents); show("Préstamo marcado como pagado."); refresh(); }}>ya me pagó</button></span></div>)}
+          {d.loans.map((l) => <div key={l.id} className="row"><span><Icono n="prestamos" size={16} style={{ marginRight: 6 }} />{l.borrower_name}<br /><small className="muted">{fechaCorta(l.created_at)}{l.paid_cents ? ` · pagó ${soles(l.paid_cents)}` : ""}</small></span><span><span className="amt">{soles(l.amount_cents - l.paid_cents)}</span> <button className="link cp-link" style={{ fontSize: 11 }} onClick={async () => { await C.payLoan(l.id, l.amount_cents - l.paid_cents); show("Préstamo marcado como pagado."); refresh(); }}>ya me pagó</button></span></div>)}
         </div>
       )}
     </div>
@@ -306,7 +307,7 @@ function Espacio({ id, month, mes, onChanged, show }: { id: string; month: strin
 
   const privacidad = (
     <>
-      <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}><b>🔒 Privacidad</b><p className="hint" style={{ margin: "2px 0 0" }}>Solo lo que está en este espacio se comparte. Tus demás gastos, cuentas y sueldo son privados. Tu parte se suma a tus categorías con la etiqueta 👥.</p></div>
+      <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}><b><Icono n="candado" size={16} style={{ marginRight: 6 }} />Privacidad</b><p className="hint" style={{ margin: "2px 0 0" }}>Solo lo que está en este espacio se comparte. Tus demás gastos, cuentas y sueldo son privados. Tu parte se suma a tus categorías con la etiqueta 👥.</p></div>
       {d.space.role === "owner" && <button className="btn ghost sm block" style={{ marginTop: 8 }} onClick={invitar}>{d.invite ? `Código vigente: ${d.invite.code} · ver` : "Invitar a alguien más"}</button>}
     </>
   );
@@ -447,7 +448,7 @@ function NuevaTarjeta({ d, onDone, show }: { d: SpaceDetail; onDone: () => void;
       <div className="chips">{others.map((m) => <button key={m.user_id} aria-pressed={personUser === m.user_id} onClick={() => { setPerson(m.name); setPersonUser(m.user_id); }}>{m.name}</button>)}<button aria-pressed={personUser === null} onClick={() => { setPersonUser(null); setPerson(""); }}>Otra persona</button></div>
       {personUser === null && <input className="field" style={{ marginTop: 6 }} placeholder="Mamá" value={person} onChange={(e) => setPerson(e.target.value)} />}
       <label className="lbl" style={{ marginTop: 10 }}>¿Quién paga sus consumos? (se elige una vez)</label>
-      {(Object.keys(MODE_LABEL) as CardMode[]).map((m) => <button key={m} className={`opt ${mode === m ? "sel" : ""}`} onClick={() => setMode(m)}><b>{m === "yo_asumo" ? "🙋" : m === "me_devuelve" ? "🤝" : "❓"}</b><span><b>{MODE_LABEL[m]}</b><br /><small className="muted">{MODE_HINT[m]}</small></span></button>)}
+      {(Object.keys(MODE_LABEL) as CardMode[]).map((m) => <button key={m} className={`opt ${mode === m ? "sel" : ""}`} onClick={() => setMode(m)}><b>{m === "yo_asumo" ? "🙋" : m === "me_devuelve" ? <Icono n="prestamos" size={16} /> : <Icono n="duda" size={16} />}</b><span><b>{MODE_LABEL[m]}</b><br /><small className="muted">{MODE_HINT[m]}</small></span></button>)}
       <label className="lbl" style={{ marginTop: 10 }}>Tope de aviso al mes (opcional)</label><input className="field kpi" inputMode="decimal" placeholder="400" value={tope} onChange={(e) => setTope(e.target.value.replace(/[^\d.,]/g, ""))} />
       <p className="hint">Si pasa el tope, te avisa a ti, no a la persona.</p>
       <button className="btn block" style={{ marginTop: 12 }} disabled={busy || !accountId || !person} onClick={async () => { setBusy(true); try { await C.createCard(d.space.id, { account_id: accountId, person_name: person, person_user_id: personUser, mode, alert_limit_cents: toCents(tope) || null }); show("Tarjeta adicional lista."); onDone(); } catch (e) { show(e instanceof Error ? e.message : "No se pudo"); } finally { setBusy(false); } }}>{busy ? "Guardando…" : "Guardar"}</button>
@@ -460,7 +461,7 @@ function ConfigTarjeta({ card, onDone, show }: { card: CardView; onDone: () => v
   return (
     <>
       <div className="lbl" style={{ marginBottom: 6 }}>Quién paga</div>
-      {(Object.keys(MODE_LABEL) as CardMode[]).map((m) => <button key={m} className={`opt ${mode === m ? "sel" : ""}`} onClick={() => setMode(m)}><b>{m === "yo_asumo" ? "🙋" : m === "me_devuelve" ? "🤝" : "❓"}</b><span><b>{MODE_LABEL[m]}</b><br /><small className="muted">{MODE_HINT[m]}</small></span></button>)}
+      {(Object.keys(MODE_LABEL) as CardMode[]).map((m) => <button key={m} className={`opt ${mode === m ? "sel" : ""}`} onClick={() => setMode(m)}><b>{m === "yo_asumo" ? "🙋" : m === "me_devuelve" ? <Icono n="prestamos" size={16} /> : <Icono n="duda" size={16} />}</b><span><b>{MODE_LABEL[m]}</b><br /><small className="muted">{MODE_HINT[m]}</small></span></button>)}
       <label className="lbl" style={{ marginTop: 10 }}>Tope de aviso (0 = sin aviso)</label><input className="field kpi" inputMode="decimal" value={tope} onChange={(e) => setTope(e.target.value.replace(/[^\d.,]/g, ""))} />
       <div className="row" style={{ border: 0, fontSize: 12 }}><span className="muted">Este mes {soles(card.month_cents)} · promedio 3 meses {soles(card.avg3_cents)}</span></div>
       <button className="btn block" style={{ marginTop: 10 }} disabled={busy} onClick={async () => { setBusy(true); try { await C.patchCard(card.id, { mode, alert_limit_cents: toCents(tope) || null }); show("Guardado."); onDone(); } catch (e) { show(e instanceof Error ? e.message : "No se pudo"); } finally { setBusy(false); } }}>{busy ? "Guardando…" : "Guardar"}</button>

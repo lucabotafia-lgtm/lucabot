@@ -21,7 +21,7 @@ export function FranjaFree({ plan: given }: { plan?: PlanView } = {}) {
         <b>{agotado ? "Llegaste al tope del plan Free" : `Te quedan ${plan.remaining_tx} de ${plan.free_limit} transacciones este mes`}</b>
         <div className="bar" style={{ height: 4, marginTop: 4 }}><i style={{ width: `${pct}%`, background: agotado ? "var(--bad)" : "var(--purple)" }} /></div>
       </div>
-      <Link href="/plan" className="btn sm" style={{ background: "var(--purple)", borderColor: "var(--purple)", whiteSpace: "nowrap" }}>{plan.trial_used ? "Ver Pro" : "Probar Pro 7 días"}</Link>
+      <Link href="/plan" className="btn sm" style={{ whiteSpace: "nowrap" }}>{plan.trial_used ? "Ver Pro" : "Probar Pro 7 días"}</Link>
     </div>
   );
 }

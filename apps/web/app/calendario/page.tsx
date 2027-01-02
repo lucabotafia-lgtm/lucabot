@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -95,9 +96,9 @@ export default function Calendario() {
                 ))}
               </div>
               <div className="mt-legend"><span>Verde / amarillo / rojo según tu meta diaria · gris: sin datos aún</span><span>• pago ese día</span></div>
-              <div className="row" style={{ marginTop: 8 }}><span>🔥 Racha actual</span><b>{plural(data.streak_days, "día")} en verde</b></div>
-              <div className="row"><span>🏆 Mejor racha (12 meses)</span><b>{plural(data.record_days, "día")}</b></div>
-              <div className="row"><span>📊 Días en verde este mes</span><b>{data.green_days}/{data.tracked_days}{data.tracked_days ? ` (${Math.round((data.green_days / data.tracked_days) * 100)} %)` : ""}</b></div>
+              <div className="row" style={{ marginTop: 8 }}><span><Icono n="racha" size={16} style={{ marginRight: 6 }} />Racha actual</span><b>{plural(data.streak_days, "día")} en verde</b></div>
+              <div className="row"><span><Icono n="gamificacion" size={16} style={{ marginRight: 6 }} />Mejor racha (12 meses)</span><b>{plural(data.record_days, "día")}</b></div>
+              <div className="row"><span><Icono n="grafico" size={16} style={{ marginRight: 6 }} />Días en verde este mes</span><b>{data.green_days}/{data.tracked_days}{data.tracked_days ? ` (${Math.round((data.green_days / data.tracked_days) * 100)} %)` : ""}</b></div>
             </div>
 
             {dia && <DiaCard d={dia} today={data.today} dailyGoal={data.daily_goal_cents} {...acciones} />}
@@ -139,15 +140,15 @@ function PagoRow({ p, onPagar, onPosponer, onEditar, onPausar }: { p: CalPayment
   const info = p.kind === "tarjeta" ? (p.note === "corte" ? "cierra ciclo" : "día de pago") : p.paid ? "pagado ✓" : p.overdue ? `venció el ${fechaCorta(p.due)}` : `vence el ${fechaCorta(p.due)}`;
   const esTarjeta = p.kind === "compromiso" && p.account_id && p.name.startsWith("Pago ");
   return (
-    <div className="row">
+    <div className="row cal-pago">
       <span>{p.emoji} {p.name}{p.postponed ? <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10 }}>pospuesto</span> : null}{p.overridden ? <span className="chip c-pur" style={{ marginLeft: 6, fontSize: 10 }}>solo este mes</span> : null}<br /><small style={{ color: p.overdue ? "var(--bad)" : "var(--muted)" }}>{info}{p.postponed ? ` · era el ${fechaCorta(p.original_due)}` : ""}</small></span>
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         {p.kind === "tarjeta" ? <Link href="/tarjetas" className="link">Tarjetas ›</Link> : <span className={`amt ${p.paid ? "muted" : "neg"}`}>{p.paid ? "" : "−"}{soles(p.amount_cents)}</span>}
         {!p.paid && p.kind === "compromiso" && (esTarjeta ? <Link href="/tarjetas" className="btn sm ghost">Pagar</Link> : <>
           <button className="btn sm ghost" onClick={() => onPagar(p)}>Pagar</button>
-          <button className="btn sm ghost" onClick={() => onPosponer(p)} aria-label="Posponer" title="Posponer">⏭</button>
-          <button className="btn sm ghost" onClick={() => onEditar(p)} aria-label="Editar" title="Editar (solo este · siguientes · todos)">✏️</button>
-          <button className="btn sm ghost" onClick={() => onPausar(p)} aria-label="Pausar" title="Pausar o terminar">⏸</button>
+          <button className="btn sm ghost" onClick={() => onPosponer(p)} aria-label="Posponer" title="Posponer"><Icono n="saltar" size={16} /></button>
+          <button className="btn sm ghost" onClick={() => onEditar(p)} aria-label="Editar" title="Editar (solo este · siguientes · todos)"><Icono n="editar" size={16} /></button>
+          <button className="btn sm ghost" onClick={() => onPausar(p)} aria-label="Pausar" title="Pausar o terminar"><Icono n="pausar" size={16} /></button>
         </>)}
         {!p.paid && p.kind === "meta" && <Link href="/metas" className="btn sm ghost">Aportar</Link>}
       </span>
@@ -199,7 +200,7 @@ function Proximos30(acciones: Acciones) {
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Del {fechaCorta(d.from)} al {fechaCorta(d.to)}</span><b className="tnum" style={{ fontSize: 18 }}>{soles(d.total_cents)}</b></div>
           <div className="row"><span>Tienes hoy en tus cuentas</span><b>{soles(c.disponible_cents)}</b></div>
           <div className="row"><span>{c.pay_day ? `Sueldo del ${c.pay_day}${c.pay_date ? ` (${fechaCorta(c.pay_date)})` : ""}` : "Sueldo"}</span><b>{c.income_in_window ? `+${soles(c.income_cents)}` : c.pay_day ? "cae después de los 30 días" : "sin día de pago configurado"}</b></div>
-          <div className="row" style={{ border: 0 }}><b>{c.enough ? "✅ Te alcanza" : "⚠️ No te alcanza"}</b><b style={{ color: c.enough ? "var(--ok)" : "var(--bad)" }}>{c.enough ? `sobran ${soles(c.disponible_cents + (c.income_in_window ? c.income_cents : 0) - d.total_cents)}` : `faltan ${soles(c.gap_cents)}`}</b></div>
+          <div className="row" style={{ border: 0 }}><b>{c.enough ? <><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Te alcanza</> : <><Icono n="aviso" size={16} style={{ marginRight: 6 }} />No te alcanza</>}</b><b style={{ color: c.enough ? "var(--ok)" : "var(--bad)" }}>{c.enough ? `sobran ${soles(c.disponible_cents + (c.income_in_window ? c.income_cents : 0) - d.total_cents)}` : `faltan ${soles(c.gap_cents)}`}</b></div>
           <p className="hint">Cuenta tus compromisos, aportes a metas y el pago de tarjeta que vence en estos 30 días. {!c.pay_day ? "Pon tu día de pago en Configuración para que LucaBot sume el sueldo." : ""}</p>
         </div>
         {d.top.length > 0 && (
@@ -237,8 +238,8 @@ function Recurrentes({ rec, loading, error, retry, onEditar, onPausar, onNuevo }
         <small className="muted">{r.schedule} · {soles(r.amount_cents)}{r.frequency === "semanal" ? ` por semana ≈ ${soles(r.monthly_cents)} al mes` : " al mes"}{r.remaining ? ` · quedan ${r.remaining}` : ""}{r.account ? ` · ${r.account.name}` : ""}</small></span>
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <span style={{ textAlign: "right" }}><b className="tnum">{soles(r.yearly_cents)}</b><br /><small className="muted">al año</small></span>
-        <button className="btn sm ghost" onClick={() => onEditar(r)} aria-label="Editar" title="Editar">✏️</button>
-        <button className="btn sm ghost" onClick={() => onPausar(r)} aria-label={r.paused ? "Reanudar" : "Pausar"} title={r.paused ? "Reanudar" : "Pausar"}>{r.paused ? "▶" : "⏸"}</button>
+        <button className="btn sm ghost" onClick={() => onEditar(r)} aria-label="Editar" title="Editar"><Icono n="editar" size={16} /></button>
+        <button className="btn sm ghost" onClick={() => onPausar(r)} aria-label={r.paused ? "Reanudar" : "Pausar"} title={r.paused ? "Reanudar" : "Pausar"}>{r.paused ? <Icono n="reanudar" size={16} /> : <Icono n="pausar" size={16} />}</button>
       </span>
     </div>
   );
@@ -284,8 +285,8 @@ function MapaRachas({ data }: { data: Calendar }) {
       </div>
       <div className="mt-legend"><span>{fechaCorta(data.heat_from)}</span><span>{fechaCorta(data.today)}</span></div>
       {tab === "presupuesto"
-        ? <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}><span>🏆 Mejor racha: {plural(data.record_days, "día")}</span><span>{data.year_green_days} de {data.year_tracked_days} días en verde{data.year_tracked_days ? ` (${pct} %)` : ""}</span></div>
-        : <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}><span>✍️ Racha anotando: {plural(data.streak_registro_days, "día")} · récord {data.record_registro_days}</span><span>{regOk} de {regDays} días con registro</span></div>}
+        ? <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}><span><Icono n="gamificacion" size={16} style={{ marginRight: 6 }} />Mejor racha: {plural(data.record_days, "día")}</span><span>{data.year_green_days} de {data.year_tracked_days} días en verde{data.year_tracked_days ? ` (${pct} %)` : ""}</span></div>
+        : <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}><span><Icono n="escribir" size={16} style={{ marginRight: 6 }} />Racha anotando: {plural(data.streak_registro_days, "día")} · récord {data.record_registro_days}</span><span>{regOk} de {regDays} días con registro</span></div>}
       <p className="hint">Cada columna es una semana (lunes arriba). {tab === "presupuesto" ? "Verde: dentro de tu meta diaria." : "Más oscuro: más movimientos anotados ese día."}</p>
     </div>
   );
@@ -307,7 +308,7 @@ function PagarSheet({ p, onClose, onDone }: { p: CalPayment | null; onClose: () 
         <div className="kpi" style={{ fontSize: 28, marginTop: 4 }}>{soles(p.amount_cents)}</div>
         <small className="muted">{p.overdue ? `venció el ${fechaCorta(p.due)}` : `vence el ${fechaCorta(p.due)}`} · se registra el gasto con la cuenta y categoría del compromiso</small>
       </div>
-      <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy}>{busy ? "Registrando…" : "✅ Sí, ya lo pagué"}</button>
+      <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy}>{busy ? "Registrando…" : <><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Sí, ya lo pagué</>}</button>
       <button className="btn block ghost" style={{ marginTop: 8 }} onClick={onClose}>Todavía no</button>
     </Sheet>
   );

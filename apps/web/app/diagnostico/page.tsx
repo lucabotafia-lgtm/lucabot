@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useState } from "react";
 import { apiReportes, type DiagArea, type DiagRow, type DiagView } from "@/lib/api.reportes";
@@ -18,7 +19,7 @@ export default function Page() {
   const v = q.data;
   return (
     <div className="fade-up">
-      <PageTitle extra={v?.current && modo === "ver" ? <button className="btn sm ghost" onClick={() => setModo("responder")} disabled={!v.can_repeat} title={v.can_repeat ? "" : "Ya lo hiciste este mes; vuelve el próximo"}>🔁 Repetir</button> : undefined}>Tu salud financiera</PageTitle>
+      <PageTitle extra={v?.current && modo === "ver" ? <button className="btn sm ghost" onClick={() => setModo("responder")} disabled={!v.can_repeat} title={v.can_repeat ? "" : "Ya lo hiciste este mes; vuelve el próximo"}><Icono n="repetir" size={16} style={{ marginRight: 6 }} />Repetir</button> : undefined}>Tu salud financiera</PageTitle>
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
       {!v && !q.error && <SkCard lines={6} tall />}
       {v && (modo === "responder" || !v.current) && <Cuestionario v={v} pc={pc} onDone={(row) => { q.setData((d) => d ? { ...d, previous: d.current, current: row, can_repeat: false, history: [...d.history, { month: row.month, total: row.total }] } : d); setModo("ver"); show("Listo. Aquí está tu rueda."); }} onCancel={v.current ? () => setModo("ver") : undefined} />}
@@ -104,10 +105,10 @@ function Resultado({ v, pc }: { v: DiagView; pc: boolean }) {
             <div className="chips">{v.history.map((h) => <span key={h.month} className="chip c-line">{mesLabel(h.month)} · {h.total}</span>)}</div>
           </div>
         )}
-        <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
           <small className="muted">¿Quieres bajar esto a números concretos? El <Link href="/asesor" className="link">Asesor IA</Link> ya tiene tu resumen del mes, y <Link href="/asesor?t=alcanza" className="link">¿Me alcanza?</Link> simula cualquier compra grande.</small>
         </div>
-        {!v.can_repeat && <Empty emoji="📆" title="Ya hiciste el diagnóstico de este mes" example="Vuelve el próximo mes para compararlo. Mientras tanto, las 3 acciones son tu plan." />}
+        {!v.can_repeat && <Empty icono="calendario" title="Ya hiciste el diagnóstico de este mes" example="Vuelve el próximo mes para compararlo. Mientras tanto, las 3 acciones son tu plan." />}
       </div>
     </div>
   );

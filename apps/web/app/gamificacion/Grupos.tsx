@@ -1,5 +1,6 @@
 "use client";
 // Pestaña Grupos: ranking del mes con tus amigos. Nunca se muestran montos de nadie.
+import { Icono } from "@/components/Icono";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiGrupos, type Goal, type Grupo, type Grupos as Data } from "@/lib/api.grupos";
@@ -24,11 +25,11 @@ export function Grupos() {
   const { items, goals } = q.data;
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      {items.length === 0 && <Empty emoji="👥" title="Compite con tus amigos por quién ahorra mejor" example="Crea un grupo, comparte el código y cada mes hay un ranking nuevo. Solo se ven porcentajes, rachas y PL: nunca montos." action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><button className="btn" onClick={() => setHoja("crear")}>Crear grupo</button><button className="btn ghost" onClick={() => setHoja("unirme")}>Tengo un código</button></div>} />}
+      {items.length === 0 && <Empty icono="compartidos" title="Compite con tus amigos por quién ahorra mejor" example="Crea un grupo, comparte el código y cada mes hay un ranking nuevo. Solo se ven porcentajes, rachas y PL: nunca montos." action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><button className="btn" onClick={() => setHoja("crear")}>Crear grupo</button><button className="btn ghost" onClick={() => setHoja("unirme")}>Tengo un código</button></div>} />}
       <div className="nt-grid2">{items.map((g) => <Ranking key={g.id} g={g} onEdit={() => setEdit(g)} show={show} />)}</div>
       {items.length > 0 && <>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}><button className="btn ghost" onClick={() => setHoja("crear")}>+ Crear grupo</button><button className="btn ghost" onClick={() => setHoja("unirme")}>Tengo un código</button></div>
-        <p className="hint" style={{ margin: 0 }}>🔒 {VEN}</p>
+        <p className="hint" style={{ margin: 0 }}><Icono n="candado" size={16} style={{ marginRight: 6 }} />{VEN}</p>
       </>}
       <Crear open={hoja === "crear"} goals={goals} onClose={cerrar} onDone={listo} />
       <Unirme open={hoja === "unirme"} inicio={sp.get("unirme") ?? ""} onClose={cerrar} onDone={listo} />
@@ -49,11 +50,11 @@ function Ranking({ g, onEdit, show }: { g: Grupo; onEdit: () => void; show: (m: 
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 8px", alignItems: "flex-start" }}>
-        <span style={{ minWidth: 0 }}><b style={{ fontSize: 16 }}>👥 {g.name}</b><br /><small className="muted">{g.goal_emoji} {g.goal_label} · {capitalizar(g.month_label)}</small></span>
+        <span style={{ minWidth: 0 }}><b style={{ fontSize: 16 }}><Icono n="compartidos" size={16} style={{ marginRight: 6 }} />{g.name}</b><br /><small className="muted">{g.goal_emoji} {g.goal_label} · {capitalizar(g.month_label)}</small></span>
         <button className="btn sm ghost" onClick={onEdit}>Ajustes</button>
       </div>
       <table className="mt" style={{ width: "100%", fontSize: 14 }}>
-        <thead><tr><th style={{ textAlign: "left" }}>#</th><th style={{ textAlign: "left" }}>Miembro</th><th style={{ textAlign: "right" }}>Ahorro</th><th style={{ textAlign: "right" }}>🟢</th><th style={{ textAlign: "right" }}>🔥</th><th style={{ textAlign: "right" }}>PL</th></tr></thead>
+        <thead><tr><th style={{ textAlign: "left" }}>#</th><th style={{ textAlign: "left" }}>Miembro</th><th style={{ textAlign: "right" }}>Ahorro</th><th style={{ textAlign: "right" }}>🟢</th><th style={{ textAlign: "right" }}><Icono n="racha" size={16} /></th><th style={{ textAlign: "right" }}>PL</th></tr></thead>
         <tbody>{g.rows.map((r) => (
           <tr key={r.user_id} style={r.me ? { background: "var(--teal-s)" } : undefined}>
             <td>{r.medal || r.pos}</td><td style={{ fontWeight: r.me ? 700 : 500 }}>{r.alias}{r.me ? " (tú)" : ""}</td>
@@ -63,7 +64,7 @@ function Ranking({ g, onEdit, show }: { g: Grupo; onEdit: () => void; show: (m: 
       </table>
       <p className="hint">{g.tip}</p>
       {g.last && <p className="hint">{capitalizar(g.last.month_label)}: ganó {g.last.winners.join(" y ")}{g.last.my_pos && g.last.my_pos > 1 ? `; tú quedaste ${g.last.my_pos}.º` : ""}.</p>}
-      <div className="row" style={{ border: 0, padding: "10px 0 0" }}><span><small className="muted">Código</small><br /><b style={{ letterSpacing: ".06em" }}>{g.code}</b></span><button className="btn sm" onClick={() => void compartir()}>📤 Invitar</button></div>
+      <div className="row" style={{ border: 0, padding: "10px 0 0" }}><span><small className="muted">Código</small><br /><b style={{ letterSpacing: ".06em" }}>{g.code}</b></span><button className="btn sm" onClick={() => void compartir()}><Icono n="subir" size={16} style={{ marginRight: 6 }} />Invitar</button></div>
       {copia && <textarea className="field" readOnly value={invitacion(g)} onFocus={(e) => e.target.select()} style={{ marginTop: 8, minHeight: 80 }} aria-label="Texto de la invitación para copiar" />}
     </div>
   );
@@ -86,7 +87,7 @@ function Crear({ open, goals, onClose, onDone }: { open: boolean; goals: Data["g
       <Metas goals={goals} value={goal} onChange={setGoal} />
       <label className="lbl" htmlFor="gr-a" style={{ display: "block", margin: "12px 0 4px" }}>Cómo te ven (opcional)</label>
       <input id="gr-a" className="field" value={alias} maxLength={24} onChange={(e) => setAlias(e.target.value)} placeholder="Tu primer nombre" />
-      <p className="hint">🔒 {VEN}</p>
+      <p className="hint"><Icono n="candado" size={16} style={{ marginRight: 6 }} />{VEN}</p>
       <Err e={err} />
       <button className="btn block" style={{ marginTop: 10 }} disabled={busy || name.trim().length < 2} onClick={() => void crear()}>{busy ? "Creando…" : "Crear grupo"}</button>
     </Sheet>
@@ -106,11 +107,11 @@ function Unirme({ open, inicio, onClose, onDone }: { open: boolean; inicio: stri
         <Err e={err} />
         <button className="btn block" style={{ marginTop: 12 }} disabled={busy || code.trim().length < 4} onClick={() => void run(async () => setP(await apiGrupos.codigo(code.trim())))}>Buscar grupo</button>
       </> : <>
-        <div className="card" style={{ background: "var(--teal-s)", border: 0 }}><b>👥 {p.name}</b><br /><small>{p.goal_label} · {p.members} {p.members === 1 ? "persona" : "personas"}</small></div>
+        <div className="card" style={{ background: "var(--teal-s)", border: 0 }}><b><Icono n="compartidos" size={16} style={{ marginRight: 6 }} />{p.name}</b><br /><small>{p.goal_label} · {p.members} {p.members === 1 ? "persona" : "personas"}</small></div>
         {p.already ? <p className="hint">Ya estás en este grupo.</p> : <>
           <label className="lbl" htmlFor="gr-a2" style={{ display: "block", margin: "12px 0 4px" }}>Cómo te ven (opcional)</label>
           <input id="gr-a2" className="field" value={alias} maxLength={24} onChange={(e) => setAlias(e.target.value)} placeholder="Tu primer nombre" />
-          <p className="hint">🔒 {VEN}</p></>}
+          <p className="hint"><Icono n="candado" size={16} style={{ marginRight: 6 }} />{VEN}</p></>}
         <Err e={err} />
         <button className="btn block" style={{ marginTop: 10 }} disabled={busy} onClick={() => (p.already ? onClose() : void run(async () => onDone(await apiGrupos.unirme({ code: p.code, alias: alias.trim() || undefined }), `✅ Entraste a ${p.name}`)))}>{p.already ? "Listo" : busy ? "Entrando…" : "Entrar al grupo"}</button>
       </>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { apiMetas, aCentavos, type LoanInput, type LoanPayment, type LoanView, type LoansReduction } from "@/lib/api.metas";
@@ -57,13 +58,13 @@ export default function Prestamos() {
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
             <div className="seg" role="tablist">
-              {(["personas", "debo", "me_deben"] as View[]).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => { setView(t); if (t === "personas") setPersona(""); }}>{t === "personas" ? "👥 Por persona" : t === "debo" ? "📤 Debo" : "📥 Me deben"}</button>)}
+              {(["personas", "debo", "me_deben"] as View[]).map((t) => <button key={t} role="tab" aria-selected={view === t} onClick={() => { setView(t); if (t === "personas") setPersona(""); }}>{t === "personas" ? <><Icono n="compartidos" size={16} style={{ marginRight: 6 }} />Por persona</> : t === "debo" ? <><Icono n="subir" size={16} style={{ marginRight: 6 }} />Debo</> : <><Icono n="bandeja" size={16} style={{ marginRight: 6 }} />Me deben</>}</button>)}
             </div>
             <label className="sw" style={{ fontSize: 12 }}><i className={verSaldados ? "on" : ""} onClick={() => setVerSaldados(!verSaldados)} role="switch" aria-checked={verSaldados} /> ver saldados</label>
           </div>
           {view === "personas" && (
             <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
-              {porPersona.length === 0 ? <Empty emoji="🤝" title="Sin préstamos todavía" example="Anota lo que prestas o te prestan: “le presté 200 a Carlos”, “María me prestó 150”. Aquí verás a cada persona con su saldo." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar</button>} /> : (
+              {porPersona.length === 0 ? <Empty icono="prestamos" title="Sin préstamos todavía" example="Anota lo que prestas o te prestan: “le presté 200 a Carlos”, “María me prestó 150”. Aquí verás a cada persona con su saldo." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar</button>} /> : (
                 <div className="card">
                   <div className="scrollx">
                     <table className="mt-table">
@@ -71,7 +72,7 @@ export default function Prestamos() {
                       <tbody>
                         {porPersona.map((p) => (
                           <tr key={p.person} style={{ cursor: "pointer" }} onClick={() => { if (p.loans.length === 1) setFicha(p.loans[0]!); else { setPersona(p.person); setView(p.saldo_debo > p.saldo_me_deben ? "debo" : "me_deben"); } }}>
-                            <td>👤 {p.person}</td>
+                            <td><Icono n="persona" size={16} style={{ marginRight: 6 }} />{p.person}</td>
                             <td>{p.prestaste ? soles(p.prestaste) : ""}{p.prestaste && p.te_presto ? " / " : ""}{p.te_presto ? `te prestó ${soles(p.te_presto)}` : ""}{!p.prestaste && !p.te_presto ? "—" : ""}</td>
                             <td>{p.devuelto || p.pagado ? soles(p.devuelto + p.pagado) : "—"}</td>
                             <td>{p.saldo_me_deben > 0 ? <b style={{ color: "var(--ok)" }}>te debe {soles(p.saldo_me_deben)}</b> : p.saldo_debo > 0 ? <b style={{ color: "var(--bad)" }}>debes {soles(p.saldo_debo)}</b> : "al día ✓"}</td>
@@ -90,19 +91,19 @@ export default function Prestamos() {
           {view !== "personas" && personas.length > 0 && (
             <div className="chips" style={{ marginBottom: 10 }}>
               <button aria-pressed={!persona} onClick={() => setPersona("")}>Todas las personas</button>
-              {personas.map((p) => <button key={p.person} aria-pressed={persona.toLowerCase() === p.person.toLowerCase()} onClick={() => setPersona(p.person)}>👤 {p.person}{p.me_deben_cents ? ` · +${soles(p.me_deben_cents)}` : ""}{p.debo_cents ? ` · −${soles(p.debo_cents)}` : ""}</button>)}
+              {personas.map((p) => <button key={p.person} aria-pressed={persona.toLowerCase() === p.person.toLowerCase()} onClick={() => setPersona(p.person)}><Icono n="persona" size={16} style={{ marginRight: 6 }} />{p.person}{p.me_deben_cents ? ` · +${soles(p.me_deben_cents)}` : ""}{p.debo_cents ? ` · −${soles(p.debo_cents)}` : ""}</button>)}
             </div>
           )}
           {view !== "personas" && (items.length === 0 ? (
             tab === "me_deben"
-              ? <Empty emoji="🤝" title={persona ? `${persona} no te debe nada` : "Nadie te debe plata"} example="Cuando prestes, anótalo aquí o dile a LucaBot “le presté 200 a Carlos”. Sale de tu cuenta sin contar como gasto y te avisamos la fecha de devolución." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar un préstamo</button>} />
-              : <Empty emoji="📤" title={persona ? `No le debes a ${persona}` : "No debes a nadie"} example="Si alguien te presta, anótalo: entra a tu cuenta sin contar como ingreso y cada pago que hagas se descuenta. Dile a LucaBot “María me prestó 150”." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar una deuda</button>} />
+              ? <Empty icono="prestamos" title={persona ? `${persona} no te debe nada` : "Nadie te debe plata"} example="Cuando prestes, anótalo aquí o dile a LucaBot “le presté 200 a Carlos”. Sale de tu cuenta sin contar como gasto y te avisamos la fecha de devolución." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar un préstamo</button>} />
+              : <Empty icono="subir" title={persona ? `No le debes a ${persona}` : "No debes a nadie"} example="Si alguien te presta, anótalo: entra a tu cuenta sin contar como ingreso y cada pago que hagas se descuenta. Dile a LucaBot “María me prestó 150”." action={<button className="btn sm" onClick={() => setNuevo(true)}>Registrar una deuda</button>} />
           ) : (
             <div className="card">
               <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">{tab === "me_deben" ? "Te deben" : "Debes"} · {plural(items.filter((l) => l.status === "activo").length, "préstamo")}</span><b className="tnum">{soles(persona ? items.reduce((s, l) => s + (l.status === "activo" ? l.balance_cents : 0), 0) : total)}</b></div>
               {items.map((l) => (
                 <div className="row" key={l.id} style={{ cursor: "pointer" }} onClick={() => setFicha(l)}>
-                  <span>👤 {l.person}{l.status === "saldado" ? " ✓" : ""}{l.space_name ? <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>{l.space_emoji ?? "👥"} {l.space_name}</span> : null}<br />
+                  <span><Icono n="persona" size={16} style={{ marginRight: 6 }} />{l.person}{l.status === "saldado" ? " ✓" : ""}{l.space_name ? <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>{l.space_emoji ?? "👥"} {l.space_name}</span> : null}<br />
                     <small className="muted">{tab === "me_deben" ? "le prestaste" : "te prestó"} {soles(l.amount_cents)} el {fechaCorta(l.loan_date)}{l.paid_cents ? ` · ${tab === "me_deben" ? "devolvió" : "pagaste"} ${soles(l.paid_cents)}` : ""}{l.installment_cents ? ` · ${l.paid_installments}/${l.installments} cuotas de ${soles(l.installment_cents)}` : l.installments ? ` · ${l.installments} cuotas` : ""}</small>
                     {l.status === "activo" && l.next_installment_due && <><br /><small style={{ color: l.next_installment_due < new Date().toISOString().slice(0, 10) ? "var(--bad)" : "var(--muted)" }}>próxima cuota {fechaCorta(l.next_installment_due)}{l.ends ? ` · termina ${fechaCorta(l.ends)}` : ""}</small></>}
                     {l.due_date && l.status === "activo" && !l.next_installment_due && <><br /><small style={{ color: l.overdue ? "var(--bad)" : "var(--muted)" }}>{l.overdue ? `venció el ${fechaCorta(l.due_date)}` : l.days_to_due === 0 ? "vence hoy" : `vence el ${fechaCorta(l.due_date)} (${plural(l.days_to_due!, "día")})`}</small></>}
@@ -150,8 +151,8 @@ function NuevoSheet({ open, tab, onClose, onDone }: { open: boolean; tab: Tab; o
   return (
     <Sheet open={open} onClose={onClose} title="Nuevo préstamo">
       <div className="seg" role="radiogroup" style={{ width: "100%", marginBottom: 10 }}>
-        <button aria-pressed={dir === "me_deben"} onClick={() => setDir("me_deben")}>📥 Yo presté</button>
-        <button aria-pressed={dir === "debo"} onClick={() => setDir("debo")}>📤 Me prestaron</button>
+        <button aria-pressed={dir === "me_deben"} onClick={() => setDir("me_deben")}><Icono n="bandeja" size={16} style={{ marginRight: 6 }} />Yo presté</button>
+        <button aria-pressed={dir === "debo"} onClick={() => setDir("debo")}><Icono n="subir" size={16} style={{ marginRight: 6 }} />Me prestaron</button>
       </div>
       <label className="lbl">{dir === "me_deben" ? "¿A quién?" : "¿Quién te prestó?"}</label>
       <input className="field" value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Carlos" maxLength={60} />
@@ -218,7 +219,7 @@ function FichaSheet({ loan, onClose, onChanged }: { loan: LoanView | null; onClo
           <div><small className="muted">{yo ? "Te debe hoy" : "Le debes hoy"}</small><br /><b style={{ color: l.status === "saldado" ? "var(--muted)" : yo ? "var(--ok)" : "var(--bad)" }}>{l.status === "saldado" ? "saldado ✓" : soles(l.balance_cents)}</b></div>
           <div><small className="muted">{yo ? "Vence" : "Lo pagas"}</small><br /><b style={{ color: l.overdue ? "var(--bad)" : undefined }}>{l.due_date ? fechaCorta(l.due_date) : "sin fecha"}</b></div>
         </div>
-        {l.note && <p className="hint">📝 {l.note}</p>}
+        {l.note && <p className="hint"><Icono n="registro" size={16} style={{ marginRight: 6 }} />{l.note}</p>}
       </div>
       <div className="lbl" style={{ margin: "10px 0 4px" }}>Historial</div>
       <div className="card">
@@ -235,8 +236,8 @@ function FichaSheet({ loan, onClose, onChanged }: { loan: LoanView | null; onClo
           </div>
           <p className="hint">{yo ? "Entra a tu cuenta como “Préstamo recuperado”: no cuenta como ingreso real." : "Sale de tu cuenta como “Cuotas y deudas”."}</p>
           <div className="mt-actions">
-            {yo && <button className="btn sm ghost" onClick={recordar}>💬 Recordar</button>}
-            <button className="btn sm ghost" onClick={saldar} disabled={busy}>✅ Marcar saldado</button>
+            {yo && <button className="btn sm ghost" onClick={recordar}><Icono n="chat" size={16} style={{ marginRight: 6 }} />Recordar</button>}
+            <button className="btn sm ghost" onClick={saldar} disabled={busy}><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Marcar saldado</button>
           </div>
         </>
       )}

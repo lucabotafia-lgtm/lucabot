@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { Suspense, useState } from "react";
@@ -29,7 +30,7 @@ function Gamificacion() {
   if (loading || !data) return <SkCard lines={5} tall />;
   return (
     <div className="fade-up">
-      <PageTitle>🏆 Tu progreso</PageTitle>
+      <PageTitle>Tu progreso</PageTitle>
       <div className="chips nt-tabs" role="tablist" style={{ marginBottom: 12 }}>
         {TABS.map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => router.replace(k === "liga" ? "/gamificacion" : `/gamificacion?t=${k}`)}>{t}</button>)}
       </div>
@@ -60,9 +61,9 @@ function Liga({ g }: { g: Gami }) {
       <div className="nt-grid2">
         <div className="card">
           <div className="lbl" style={{ marginBottom: 6 }}>Rachas</div>
-          <div className="row"><span>🔥 Presupuesto (días en verde)</span><b>{g.streak.current} {g.streak.current === 1 ? "día" : "días"}</b></div>
-          <div className="row"><span>📝 Registro (días seguidos anotando)</span><b>{g.registro_streak.current} {g.registro_streak.current === 1 ? "día" : "días"}</b></div>
-          <div className="row" style={{ border: 0 }}><span>Récords</span><b>🔥 {g.streak.record}{g.streak.record_at ? <small className="muted"> · {fechaCorta(g.streak.record_at)}</small> : null} · 📝 {g.registro_streak.record}</b></div>
+          <div className="row"><span><Icono n="racha" size={16} style={{ marginRight: 6 }} />Presupuesto (días en verde)</span><b>{g.streak.current} {g.streak.current === 1 ? "día" : "días"}</b></div>
+          <div className="row"><span><Icono n="registro" size={16} style={{ marginRight: 6 }} />Registro (días seguidos anotando)</span><b>{g.registro_streak.current} {g.registro_streak.current === 1 ? "día" : "días"}</b></div>
+          <div className="row" style={{ border: 0 }}><span>Récords</span><b><Icono n="racha" size={16} style={{ marginRight: 6 }} />{g.streak.record}{g.streak.record_at ? <small className="muted"> · {fechaCorta(g.streak.record_at)}</small> : null} · 📝 {g.registro_streak.record}</b></div>
           {g.streak.current > 0 && g.streak.current >= g.streak.record && g.streak.record >= 3 && <p className="hint">¡Estás en tu mejor racha! Cada día más es un récord nuevo (+30 PL).</p>}
         </div>
         <div className="card">
@@ -80,7 +81,7 @@ function Liga({ g }: { g: Gami }) {
       <div className="card">
         <div className="lbl" style={{ marginBottom: 6 }}>Últimos puntos</div>
         {g.ledger.length === 0 ? <small className="muted">Todavía nada: registra un gasto (+2) o cierra el día en verde (+10).</small> : g.ledger.slice(0, 8).map((e) => (
-          <div className="row" key={e.id}><span>{e.note ?? e.kind}<br /><small className="muted">{fechaCorta(e.created_at)}</small></span><b style={{ color: "var(--purple)" }}>+{e.points} PL</b></div>
+          <div className="row" key={e.id}><span>{e.note ?? e.kind}<br /><small className="muted">{fechaCorta(e.created_at)}</small></span><b style={{ color: "var(--marca)" }}>+{e.points} PL</b></div>
         ))}
       </div>
     </div>
@@ -145,7 +146,7 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
   return (
     <div style={{ display: "grid", gap: 10 }}>
       {activos.length === 0 ? (
-        <Empty emoji="🎯" title="Sin retos en curso" example={`Ej.: 7 días sin Delivery, 5 días en verde o Taxis máximo ${sym()} 30 al día. Cumplirlos da PL.`} action={<button className="btn sm" onClick={() => setNuevo(true)}>+ Nuevo reto</button>} />
+        <Empty icono="presupuestos" title="Sin retos en curso" example={`Ej.: 7 días sin Delivery, 5 días en verde o Taxis máximo ${sym()} 30 al día. Cumplirlos da PL.`} action={<button className="btn sm" onClick={() => setNuevo(true)}>+ Nuevo reto</button>} />
       ) : (
         <div className="card">
           <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">En curso · {activos.length} de 3</span><button className="btn sm ghost" onClick={() => setNuevo(true)} disabled={activos.length >= 3}>+ Nuevo</button></div>
@@ -154,7 +155,7 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
             const pct = p ? Math.round((p.done / p.target) * 100) : 0;
             return (
               <div key={c.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
-                <div className="row" style={{ border: 0, padding: 0 }}><b>🎯 {c.name}</b><span style={{ color: "var(--purple)", fontWeight: 700 }}>+{c.points} PL</span></div>
+                <div className="row" style={{ border: 0, padding: 0 }}><b><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />{c.name}</b><span style={{ color: "var(--marca)", fontWeight: 700 }}>+{c.points} PL</span></div>
                 <div className="bar" style={{ margin: "6px 0 4px" }}><i style={{ width: `${pct}%` }} /></div>
                 <div className="row" style={{ border: 0, padding: 0, fontSize: 12, color: "var(--muted)" }}>
                   <span>{p ? `${p.done} de ${p.target} días` : ""} · hasta {fechaCorta(c.end_date)}</span>
@@ -173,7 +174,7 @@ function Retos({ g, setData }: { g: Gami; setData: (f: (d: Gami | null) => Gami 
         </div>
       )}
       <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
-        <div className="row" style={{ border: 0, padding: 0 }}><span>📅 <b>Tu patrón de la semana</b><br /><small className="muted">Qué día gastas más y cuál es el más tranquilo: sirve para elegir el reto.</small></span><Link href="/reportes?t=semana" className="btn sm ghost">Ver ›</Link></div>
+        <div className="row" style={{ border: 0, padding: 0 }}><span><Icono n="calendario" size={16} /><b>Tu patrón de la semana</b><br /><small className="muted">Qué día gastas más y cuál es el más tranquilo: sirve para elegir el reto.</small></span><Link href="/reportes?t=semana" className="btn sm ghost">Ver ›</Link></div>
       </div>
       <NuevoReto open={nuevo} onClose={() => setNuevo(false)} onCreated={(c) => { setData((d) => (d ? { ...d, challenges: [c, ...d.challenges] } : d)); setNuevo(false); show(`🎯 Reto “${c.name}” en curso`); }} />
       <Toast msg={toast} />
@@ -237,8 +238,8 @@ function ComoGanar({ g }: { g: Gami }) {
       <div className="card">
         <div className="lbl" style={{ marginBottom: 6 }}>Cómo se ganan los PL</div>
         <table className="mt nt-table"><tbody>
-          {g.actions.map((a) => <tr key={a.kind}><td>{a.label}</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--purple)" }}>+{a.points}</b></td></tr>)}
-          <tr><td>Sábado y domingo (registro, día en verde, cero delivery)</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--purple)" }}>×{g.weekend_multiplier}</b></td></tr>
+          {g.actions.map((a) => <tr key={a.kind}><td>{a.label}</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--marca)" }}>+{a.points}</b></td></tr>)}
+          <tr><td>Sábado y domingo (registro, día en verde, cero delivery)</td><td style={{ textAlign: "right" }}><b style={{ color: "var(--marca)" }}>×{g.weekend_multiplier}</b></td></tr>
         </tbody></table>
         <p className="hint">Los PL no caducan y no se pierden: la gamificación premia el hábito, no castiga.</p>
       </div>
@@ -266,7 +267,7 @@ function Misiones({ g }: { g: Gami }) {
       {g.missions.map((m) => (
         <div key={m.key} className="rp-mission">
           <span>{m.done ? "✅" : "⬜"} {m.label}{m.pending ? <small className="muted"> · {m.pending}</small> : null}</span>
-          <b style={{ color: "var(--purple)" }}>+{m.points} PL</b>
+          <b style={{ color: "var(--marca)" }}>+{m.points} PL</b>
         </div>
       ))}
       <p className="hint">Se cierran con el cierre del día: lo que cumplas suma solo, sin tocar nada.</p>
@@ -308,8 +309,8 @@ function MapaRachas({ g }: { g: Gami }) {
           </div>
           <div className="row" style={{ border: 0, paddingTop: 8, fontSize: 12, color: "var(--muted)" }}>
             {modo === "presupuesto"
-              ? <><span>🏆 Mejor racha histórica: {Math.max(r.record, g.streak.record)} días</span><span>{r.greens} de {r.total} días en verde ({r.green_pct} %)</span></>
-              : <><span>📝 Récord de registro: {g.registro_streak.record} días</span><span>{r.registered_days} días con registro en el año</span></>}
+              ? <><span><Icono n="gamificacion" size={16} style={{ marginRight: 6 }} />Mejor racha histórica: {Math.max(r.record, g.streak.record)} días</span><span>{r.greens} de {r.total} días en verde ({r.green_pct} %)</span></>
+              : <><span><Icono n="registro" size={16} style={{ marginRight: 6 }} />Récord de registro: {g.registro_streak.record} días</span><span>{r.registered_days} días con registro en el año</span></>}
           </div>
         </>
       )}

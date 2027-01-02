@@ -67,7 +67,7 @@ function ReporteListoCard({ h, onDone }: { h: Home; onDone: () => void }) {
     <Link href={r.href} className="card" style={{ display: "block", padding: "10px 12px", borderLeft: "4px solid var(--teal)" }}
       onClick={() => { void apiHome.marcar(`reporte:${r.month}`).catch(() => undefined); onDone(); }}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span>📋 <b>Tu reporte de {r.label} está listo</b><br /><small className="muted">{r.detail} · solo del 1 al 7</small></span>
+        <span><Icono n="reportes" size={16} /><b>Tu reporte de {r.label} está listo</b><br /><small className="muted">{r.detail} · solo del 1 al 7</small></span>
         <b style={{ color: "var(--teal-d)" }}>›</b>
       </div>
     </Link>
@@ -95,12 +95,12 @@ function CierreMesCard({ h, onDone }: { h: Home; onDone: () => void }) {
     finally { setBusy(false); }
   }
   return (
-    <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+    <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
-        <span className="lbl">🧾 Cierre de {c.label}</span>
+        <span className="lbl"><Icono n="compromisos" size={16} style={{ marginRight: 6 }} />Cierre de {c.label}</span>
         <small className="muted">solo del 1 al 3</small>
       </div>
-      <div style={{ fontSize: 20, fontWeight: 800, color: "var(--purple)" }}>Te sobraron {soles(c.sobrante_cents)}</div>
+      <div style={{ fontSize: 20, fontWeight: 800, color: "var(--marca)" }}>Te sobraron {soles(c.sobrante_cents)}</div>
       <small className="muted">Entró {soles(c.income_cents)} · gastaste {soles(c.expense_cents)} · {c.saving_cents < 0 ? "retiraste de tu ahorro" : "apartaste"} {soles(Math.abs(c.saving_cents))}. Ese sobrante sigue en tus cuentas: decide tú qué hacer con él.</small>
       <div style={{ display: "grid", gridTemplateColumns: c.goal ? "1fr 1fr" : "1fr", gap: 8, marginTop: 10 }}>
         {c.goal && <button className="btn sm" onClick={mover} disabled={busy}>Mover a {c.goal.emoji} {c.goal.name}</button>}
@@ -314,7 +314,7 @@ function CompromisosCard({ h }: { h: Home }) {
         <Link href="/compromisos" className="link">ver todos ›</Link>
       </div>
       {h.commitments.length === 0 ? (
-        <Empty emoji="🧾" title="Sin compromisos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre.`} action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
+        <Empty icono="compromisos" title="Sin compromisos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre.`} action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
           <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{!k.paid ? <small className="muted"> · {enDias(k.due_date)}</small> : null}{k.paid ? <small className="muted"> · pagado</small> : null}</span>

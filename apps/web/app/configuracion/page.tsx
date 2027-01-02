@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import type { Moneda } from "@/lib/moneda";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
@@ -14,8 +15,8 @@ import { ErrorCard, PageTitle, SkCard, Toast, useToast, useIsPC } from "@/compon
 
 type Sec = "perfil" | "modulos" | "notificaciones" | "apariencia" | "seguridad" | "plan" | "exportar" | "borrar";
 const ITEMS: [Sec, string, string][] = [
-  ["perfil", "👤", "Perfil"], ["modulos", "🧩", "Módulos"], ["notificaciones", "🔔", "Notificaciones"], ["apariencia", "🎨", "Apariencia"],
-  ["seguridad", "🔒", "Seguridad"], ["plan", "💎", "Mi plan"], ["exportar", "📤", "Exportar"], ["borrar", "🗑️", "Borrar mi cuenta"]
+  ["perfil", "persona", "Perfil"], ["modulos", "modulos", "Módulos"], ["notificaciones", "notificaciones", "Notificaciones"], ["apariencia", "tema", "Apariencia"],
+  ["seguridad", "candado", "Seguridad"], ["plan", "patrimonio", "Mi plan"], ["exportar", "subir", "Exportar"], ["borrar", "borrar", "Borrar mi cuenta"]
 ];
 const WA_NUMBER = (process.env.NEXT_PUBLIC_WA_NUMBER ?? "").replace(/[^\d]/g, "");
 
@@ -38,11 +39,11 @@ function Configuracion() {
     <div className="card" style={{ padding: "4px 14px" }}>
       {ITEMS.map(([k, i, n]) => (
         <div key={k} className="row nt-menu-row" role="button" tabIndex={0} aria-current={sec === k ? "page" : undefined} onClick={() => go(k)} onKeyDown={(e) => { if (e.key === "Enter") go(k); }} style={k === "borrar" ? { color: "var(--bad)" } : undefined}>
-          <span>{i} {n}</span><span className="muted" style={{ fontSize: 12 }}>{resumen(k, data)} ›</span>
+          <span><Icono n={i} size={16} style={{ marginRight: 6 }} />{n}</span><span className="muted" style={{ fontSize: 12 }}>{resumen(k, data)} ›</span>
         </div>
       ))}
-      <Link href="/billetera" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>👛 Mi billetera</span><span className="muted" style={{ fontSize: 12 }}>modo Práctico o Detallado ›</span></Link>
-      <Link href="/configuracion/asistente" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span>🤖 Asistente</span><span className="muted" style={{ fontSize: 12 }}>qué hace solo ›</span></Link>{/* módulo asistente (R7.8) */}
+      <Link href="/billetera" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span><Icono n="billetera" size={16} style={{ marginRight: 6 }} />Mi billetera</span><span className="muted" style={{ fontSize: 12 }}>modo Práctico o Detallado ›</span></Link>
+      <Link href="/configuracion/asistente" className="row nt-menu-row" style={{ textDecoration: "none", color: "inherit" }}><span><Icono n="asistente" size={16} style={{ marginRight: 6 }} />Asistente</span><span className="muted" style={{ fontSize: 12 }}>qué hace solo ›</span></Link>{/* módulo asistente (R7.8) */}
     </div>
   );
   const cabecera = (
@@ -58,7 +59,7 @@ function Configuracion() {
   if (pc) {
     return (
       <div className="fade-up">
-        <PageTitle>⚙️ Configuración{titulo ? ` › ${titulo}` : ""}</PageTitle>
+        <PageTitle>Configuración{titulo ? ` › ${titulo}` : ""}</PageTitle>
         <div className="nt-cfg-grid">
           <div>{cabecera}{menu}</div>
           <div>{body ?? <Seccion sec="perfil" data={data} setData={setData} refetch={refetch} />}</div>
@@ -68,7 +69,7 @@ function Configuracion() {
   }
   return (
     <div className="fade-up">
-      <PageTitle>⚙️ {sec ? titulo : "Configuración"}</PageTitle>
+      <PageTitle>{sec ? titulo : "Configuración"}</PageTitle>
       {sec ? (
         <>
           <button className="link" style={{ background: "none", border: 0, padding: "0 0 10px", fontSize: 14 }} onClick={() => go(null)}>‹ Configuración</button>
@@ -151,7 +152,7 @@ function PerfilSec({ user, currencies, onSaved }: { user: Perfil; currencies: Mo
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>👤 Perfil</div>
+        <div className="lbl" style={{ marginBottom: 8 }}><Icono n="persona" size={16} style={{ marginRight: 6 }} />Perfil</div>
         <label className="lbl" style={{ display: "block" }}>Nombre</label>
         <input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={40} />
         <label className="lbl" style={{ display: "block", marginTop: 10 }}>Correo</label>
@@ -189,12 +190,12 @@ function ModulosSec({ items, onSaved }: { items: ModuleItem[]; onSaved: () => vo
   const toggle = async (m: ModuleItem, on: boolean) => {
     const next = list.map((x) => (x.key === m.key ? { ...x, on } : x));
     setList(next);
-    try { await apiNotif.setModules(next.filter((x) => !x.on).map((x) => x.key)); show(on ? `🧩 ${m.label} prendido` : `🧩 ${m.label} apagado`); onSaved(); }
+    try { await apiNotif.setModules(next.filter((x) => !x.on).map((x) => x.key)); show(on ? `${m.label} prendido` : `${m.label} apagado`); onSaved(); }
     catch (e) { show((e as Error).message || "No se pudo guardar"); setList(list); }
   };
   return (
     <div className="card">
-      <div className="lbl" style={{ marginBottom: 4 }}>🧩 Módulos</div>
+      <div className="lbl" style={{ marginBottom: 4 }}><Icono n="modulos" size={16} style={{ marginRight: 6 }} />Módulos</div>
       <p className="hint" style={{ margin: "0 0 6px" }}>Apaga lo que no uses: desaparece del menú, del Home y de los avisos. Lo prendes cuando quieras, vuelve a su lugar y tus datos siguen ahí.</p>
       {list.map((m) => (
         <div className="row" key={m.key}>
@@ -212,7 +213,7 @@ function ModulosSec({ items, onSaved }: { items: ModuleItem[]; onSaved: () => vo
 function NotifSec({ hour }: { hour: number }) {
   return (
     <div className="card">
-      <div className="lbl" style={{ marginBottom: 8 }}>🔔 Notificaciones</div>
+      <div className="lbl" style={{ marginBottom: 8 }}><Icono n="notificaciones" size={16} style={{ marginRight: 6 }} />Notificaciones</div>
       <div className="row"><span>Cierre del día</span><b>{hour}:00</b></div>
       <div className="row"><span>Cierre de semana</span><b>domingo 20:00</b></div>
       <div className="row" style={{ border: 0 }}><span>Alertas de presupuesto, pagos, reporte mensual, regla de 48 h</span></div>
@@ -232,10 +233,10 @@ function AparienciaSec({ user }: { user: Perfil }) {
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>🎨 Tema</div>
+        <div className="lbl" style={{ marginBottom: 8 }}><Icono n="tema" size={16} style={{ marginRight: 6 }} />Tema</div>
         <div className="seg" role="radiogroup" aria-label="Tema" style={{ width: "100%" }}>
           {(["claro", "oscuro", "auto"] as Theme[]).map((t) => (
-            <button key={t} role="radio" aria-checked={theme === t} aria-pressed={theme === t} onClick={() => setTheme(t)} style={{ flex: 1 }}>{t === "claro" ? "☀️ Claro" : t === "oscuro" ? "🌙 Oscuro" : "🖥️ Sistema"}</button>
+            <button key={t} role="radio" aria-checked={theme === t} aria-pressed={theme === t} onClick={() => setTheme(t)} style={{ flex: 1 }}>{t === "claro" ? "☀️ Claro" : t === "oscuro" ? <><Icono n="noche" size={16} style={{ marginRight: 6 }} />Oscuro</> : "🖥️ Sistema"}</button>
           ))}
         </div>
         <p className="hint">Sistema sigue el modo de tu celular o PC. WhatsApp usa su propio tema.</p>
@@ -249,7 +250,7 @@ function AparienciaSec({ user }: { user: Perfil }) {
       </div>
       <div className="card">
         <div className="row" style={{ border: 0, padding: 0 }}>
-          <span>🙈 Ocultar importes<br /><small className="muted">Los montos se ven borrosos en toda la web. Tócalos para verlos un momento.</small></span>
+          <span><Icono n="ocultar" size={16} style={{ marginRight: 6 }} />Ocultar importes<br /><small className="muted">Los montos se ven borrosos en toda la web. Tócalos para verlos un momento.</small></span>
           <Interruptor on={ocultar} onChange={setO} label="Ocultar importes" />
         </div>
         <div style={{ marginTop: 10 }}><span className="amt" style={{ fontSize: 18 }}>{soles(123450)}</span> <small className="muted">← así se ve</small></div>
@@ -287,7 +288,7 @@ function SeguridadSec({ user, onSaved }: { user: Perfil; onSaved: (u: Perfil) =>
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <div className="card">
-        <div className="lbl" style={{ marginBottom: 8 }}>🔒 Dispositivos con sesión</div>
+        <div className="lbl" style={{ marginBottom: 8 }}><Icono n="candado" size={16} style={{ marginRight: 6 }} />Dispositivos con sesión</div>
         {loading || !data ? <SkCard lines={2} /> : data.items.map((s) => (
           <div className="row" key={s.id}>
             <span>{disp(s)}{s.current ? <span className="chip c-teal" style={{ marginLeft: 6 }}>este</span> : null}<br /><small className="muted">{s.last_seen_at ? `activo ${fechaCorta(s.last_seen_at)}` : `desde ${fechaCorta(s.created_at)}`} · vence {fechaCorta(s.expires_at)}</small></span>
@@ -323,11 +324,11 @@ function PlanSec({ data }: { data: Config }) {
   const info = p.plans.find((x) => x.key === p.effective)!;
   return (
     <div className="card">
-      <div className="lbl" style={{ marginBottom: 8 }}>💎 Mi plan</div>
+      <div className="lbl" style={{ marginBottom: 8 }}><Icono n="patrimonio" size={16} style={{ marginRight: 6 }} />Mi plan</div>
       <div className="row"><span>{info.name} · {info.price_label}</span><span className="chip c-teal">{p.trial_active ? `prueba hasta ${fechaCorta(p.trial_until!)}` : "activo"}</span></div>
-      {info.intro && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--purple)", margin: "8px 0 2px" }}>{info.intro}</div>}
+      {info.intro && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--marca)", margin: "8px 0 2px" }}>{info.intro}</div>}
       <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{info.features.map((f) => <li key={f}>{f}</li>)}</ul>
-      {p.beta && <div className="row" style={{ marginTop: 8 }}><span>🧪 {p.beta_text ?? "En la beta todo está incluido"}</span></div>}
+      {p.beta && <div className="row" style={{ marginTop: 8 }}><span><Icono n="prueba" size={16} style={{ marginRight: 6 }} />{p.beta_text ?? "En la beta todo está incluido"}</span></div>}
       {p.remaining_tx !== null && !p.beta && <div className="row" style={{ marginTop: 8 }}><span>Transacciones este mes</span><b>{p.used_tx} de {p.free_limit}</b></div>}
       <Link href="/plan" className="btn block" style={{ marginTop: 12 }}>Ver planes ›</Link>
     </div>
@@ -338,7 +339,7 @@ function PlanSec({ data }: { data: Config }) {
 function ExportarSec() {
   return (
     <div className="card">
-      <div className="lbl" style={{ marginBottom: 8 }}>📤 Exportar</div>
+      <div className="lbl" style={{ marginBottom: 8 }}><Icono n="subir" size={16} style={{ marginRight: 6 }} />Exportar</div>
       <div className="row"><span>Todos tus movimientos en CSV<br /><small className="muted">Fecha, tipo, monto, cuenta, categoría, descripción, pagado a, nota, estado y origen. Se abre en Excel o Google Sheets.</small></span></div>
       {IS_DEMO ? <button className="btn block" style={{ marginTop: 10 }} disabled title="Sin API en demo">Descargar CSV</button>
         : <a className="btn block" style={{ marginTop: 10 }} href={apiNotif.exportUrl()} download>Descargar CSV</a>}
@@ -367,7 +368,7 @@ function BorrarSec({ phone }: { phone: string }) {
   };
   return (
     <div className="card" style={{ borderColor: "var(--bad)" }}>
-      <div className="lbl" style={{ marginBottom: 8, color: "var(--bad)" }}>🗑️ Borrar mi cuenta</div>
+      <div className="lbl" style={{ marginBottom: 8, color: "var(--bad)" }}><Icono n="borrar" size={16} style={{ marginRight: 6 }} />Borrar mi cuenta</div>
       <p style={{ fontSize: 13, margin: 0 }}>Se borra todo: cuentas, movimientos, presupuestos, compromisos, metas, avisos, puntos y la conversación con LucaBot. No hay vuelta atrás.</p>
       {paso === 0 && <button className="btn block ghost" style={{ marginTop: 12, color: "var(--bad)", borderColor: "var(--bad)" }} onClick={() => setPaso(1)}>Quiero borrar mi cuenta</button>}
       {paso === 1 && (

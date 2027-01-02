@@ -1,5 +1,6 @@
 "use client";
 // Modo de cuentas: Práctico (una por banco) o Detallado (cada cuenta aparte), y las tarjetas que LucaBot ya reconoce en las capturas.
+import { Icono } from "@/components/Icono";
 import { useState } from "react";
 import { apiCuentas, type Cuenta, type ModoCuentas as Modo } from "@/lib/api.cuentas";
 import { useQuery } from "@/components/useQuery";
@@ -49,7 +50,7 @@ export function ModoCuentas({ cuentas, onMsg }: { cuentas: Cuenta[]; onMsg: (m: 
               <select className="field" aria-label={`Cuenta de ${t.label}`} value={t.account_id} disabled={busy} style={{ width: "auto", maxWidth: 170, margin: 0 }} onChange={(e) => void run(() => apiCuentas.cambiarTarjeta(t.id, e.target.value), `${t.label} cambiada`)}>
                 {elegibles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
-              <button className="btn sm ghost" aria-label={`Olvidar ${t.label}`} disabled={busy} onClick={() => void run(() => apiCuentas.olvidarTarjeta(t.id), `Olvidé ${t.label}. La próxima vez te pregunto.`)}>✕</button>
+              <button className="btn sm ghost" aria-label={`Olvidar ${t.label}`} disabled={busy} onClick={() => void run(() => apiCuentas.olvidarTarjeta(t.id), `Olvidé ${t.label}. La próxima vez te pregunto.`)}><Icono n="cerrar" size={16} /></button>
             </div>
           ))}
         </div>

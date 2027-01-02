@@ -1,5 +1,6 @@
 "use client";
 // Un ajuste de saldo: cuánto fue, cuánto falta explicar, "ya sé qué fue" y quitarlo. No es gasto ni ingreso.
+import { Icono } from "@/components/Icono";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { apiCuentas, type Ajuste } from "@/lib/api.cuentas";
@@ -18,7 +19,7 @@ export function FilaAjuste({ a, onClick, conDia }: { a: Ajuste; onClick: () => v
   return (
     <button onClick={onClick} className="row" style={{ width: "100%", textAlign: "left", background: "none", border: 0, borderBottom: "1px solid var(--line)", minHeight: 48, padding: "8px 0" }}>
       <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
-        <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>⚖️</span>
+        <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}><Icono n="ajuste" size={16} /></span>
         <span style={{ minWidth: 0 }}><span className="muted" style={{ display: "block", fontWeight: 600 }}>Ajuste de saldo</span>
           <small className="muted">{a.account_name} · {conDia ? `${etiquetaDia(a.created_at, hoy())} · ` : ""}{hora(a.created_at)} · {estadoAjuste(a)}</small></span>
       </span>

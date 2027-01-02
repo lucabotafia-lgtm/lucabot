@@ -34,8 +34,8 @@ export default function Page() {
             <Grafico p={p} />
           </div>
           <div style={{ display: "grid", gap: 10 }}>
-            <Lista titulo="📈 Activos" total={p.assets_cents} lines={p.assets} side="activo" onEdit={(l) => setEdit({ line: l, side: "activo" })} onAdd={() => setEdit({ side: "activo" })} vacio="Por ahora, tu patrimonio son tus cuentas. Agrega un bien o una inversión." />
-            <Lista titulo="📉 Pasivos" total={p.liabilities_cents} lines={p.liabilities} side="pasivo" onEdit={(l) => setEdit({ line: l, side: "pasivo" })} onAdd={() => setEdit({ side: "pasivo" })} vacio="Sin deudas registradas. Las tarjetas de crédito entran solas con su saldo." />
+            <Lista titulo="Activos" total={p.assets_cents} lines={p.assets} side="activo" onEdit={(l) => setEdit({ line: l, side: "activo" })} onAdd={() => setEdit({ side: "activo" })} vacio="Por ahora, tu patrimonio son tus cuentas. Agrega un bien o una inversión." />
+            <Lista titulo="Pasivos" total={p.liabilities_cents} lines={p.liabilities} side="pasivo" onEdit={(l) => setEdit({ line: l, side: "pasivo" })} onAdd={() => setEdit({ side: "pasivo" })} vacio="Sin deudas registradas. Las tarjetas de crédito entran solas con su saldo." />
           </div>
         </div>
       )}
@@ -66,7 +66,7 @@ function Resumen({ p }: { p: Patrimonio }) {
 function Grafico({ p }: { p: Patrimonio }) {
   const real = p.series.filter((s) => !s.forecast);
   if (real.length < 2) {
-    return <div className="card"><div className="lbl">Evolución</div><Empty emoji="📊" title="El gráfico aparece desde el segundo mes" example="Cada mes se guarda una foto de tus activos y pasivos. Con dos fotos ya se ve la curva del neto y el forecast de 3 meses." /></div>;
+    return <div className="card"><div className="lbl">Evolución</div><Empty icono="grafico" title="El gráfico aparece desde el segundo mes" example="Cada mes se guarda una foto de tus activos y pasivos. Con dos fotos ya se ve la curva del neto y el forecast de 3 meses." /></div>;
   }
   const bars: Bar[] = p.series.map((s) => ({ label: s.label + (s.forecast ? "·" : ""), value: s.assets_cents, value2: s.liabilities_cents, today: !s.forecast && s.month === p.month }));
   const cut = real.length - 1;

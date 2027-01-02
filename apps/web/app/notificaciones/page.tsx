@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -26,7 +27,7 @@ function Notificaciones() {
   const go = (t: "avisos" | "preferencias") => router.replace(t === "avisos" ? "/notificaciones" : "/notificaciones?t=preferencias");
   return (
     <div className="fade-up">
-      <PageTitle extra={tab === "avisos" ? <MarcarLeidas /> : undefined}>🔔 Notificaciones</PageTitle>
+      <PageTitle extra={tab === "avisos" ? <MarcarLeidas /> : undefined}>Notificaciones</PageTitle>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
         <button role="tab" aria-selected={tab === "avisos"} onClick={() => go("avisos")}>Avisos</button>
         <button role="tab" aria-selected={tab === "preferencias"} onClick={() => go("preferencias")}>Preferencias</button>
@@ -86,7 +87,7 @@ function Avisos() {
       </div>
       <CoachLine items={data.items} />
       {items.length === 0 ? (
-        <Empty emoji="🔔" title={filtro === "todos" ? "Aún no tienes avisos" : "Nada por aquí"} example="El cierre del día llega a las 21:00 (puedes cambiar la hora en Preferencias). También te aviso de pagos, topes y tu reporte mensual." />
+        <Empty icono="notificaciones" title={filtro === "todos" ? "Aún no tienes avisos" : "Nada por aquí"} example="El cierre del día llega a las 21:00 (puedes cambiar la hora en Preferencias). También te aviso de pagos, topes y tu reporte mensual." />
       ) : grupos.map((g) => (
         <section key={g.label} style={{ marginBottom: 10 }}>
           <div className="lbl" style={{ marginBottom: 6 }}>{g.label}</div>
@@ -104,9 +105,9 @@ function CoachLine({ items }: { items: Notif[] }) {
   if (!n) return null;
   const d = (n.payload.data ?? {}) as { count?: number; temas?: string };
   return (
-    <Link href="/asesor" className="card" style={{ display: "block", margin: "0 0 8px", padding: "10px 12px", borderLeft: "4px solid var(--purple)", color: "inherit" }}>
+    <Link href="/asesor" className="card" style={{ display: "block", margin: "0 0 8px", padding: "10px 12px", borderLeft: "4px solid var(--teal)", color: "inherit" }}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span>💡 <b>{d.count ?? 1} {d.count === 1 ? "sugerencia nueva" : "sugerencias nuevas"} del coach</b> → Asesor IA<br /><small className="muted">{d.temas}</small></span>
+        <span><Icono n="idea" size={16} /><b>{d.count ?? 1} {d.count === 1 ? "sugerencia nueva" : "sugerencias nuevas"} del coach</b> → Asesor IA<br /><small className="muted">{d.temas}</small></span>
         <small className="muted">{hora(new Date(n.at))}</small>
       </div>
     </Link>
@@ -203,7 +204,7 @@ function Preferencias() {
         {fila(byKey.reporte_mensual)}
       </div>
       <div className="card">
-        <div className="lbl" style={{ marginBottom: 6 }}>🧮 ¿Me alcanza? · reglas</div>
+        <div className="lbl" style={{ marginBottom: 6 }}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />¿Me alcanza? · reglas</div>
         {fila(byKey.regla_48h, p.regla_48h ? (
           <span style={{ display: "block", marginTop: 6 }}>
             <label className="muted" style={{ fontSize: 12 }}>Umbral </label>

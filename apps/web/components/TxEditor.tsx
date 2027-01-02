@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym, symDe } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
@@ -114,7 +115,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
           <input id="e-monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))} className="kpi"
             style={{ fontSize: 38, width: Math.max(2, monto.length + 1) + "ch", maxWidth: 200, border: 0, borderBottom: "3px solid var(--teal)", background: "transparent", textAlign: "center", padding: 0, outline: "none" }} />
         </div>
-        <small className="muted">{tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? "📥 importado" : "💬 WhatsApp"}</small>
+        <small className="muted">{tx.source === "web" ? "✍️ a mano" : tx.source === "correo" ? "📧 correo" : tx.source === "whatsapp_audio" ? "🎙️ voz" : tx.source === "whatsapp_foto" ? "📷 foto" : tx.source === "importado" ? <><Icono n="bandeja" size={16} style={{ marginRight: 6 }} />importado</> : <><Icono n="chat" size={16} style={{ marginRight: 6 }} />WhatsApp</>}</small>
       </div>
 
       <div className="seg" role="radiogroup" aria-label="Tipo de movimiento" style={{ marginBottom: 12 }}>
@@ -130,7 +131,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       )}
 
       {tx.currency && tx.currency !== "PEN" && (
-        <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: "4px solid var(--teal)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}>
             <label htmlFor="e-fx">Tipo de cambio <small className="muted">({sym()} por {tx.currency === "USD" ? "dólar" : tx.currency})</small></label>
             <input id="e-fx" className="field" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value.replace(/[^\d.,]/g, ""))} style={{ width: 90, minHeight: 32, padding: "4px 8px" }} />
@@ -198,10 +199,10 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
 
       <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
         {tx.status === "por_confirmar"
-          ? <button className="btn" onClick={() => guardar({ status: "confirmada" })} disabled={busy}>✅ Confirmar {soles(Math.round((parseFloat(monto) || 0) * 100))}</button>
+          ? <button className="btn" onClick={() => guardar({ status: "confirmada" })} disabled={busy}><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Confirmar {soles(Math.round((parseFloat(monto) || 0) * 100))}</button>
           : <button className="btn" onClick={() => guardar()} disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button>}
         {!confirmDel ? (
-          <button className="btn ghost" onClick={() => setConfirmDel(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}>🗑️ Eliminar</button>
+          <button className="btn ghost" onClick={() => setConfirmDel(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}><Icono n="borrar" size={16} style={{ marginRight: 6 }} />Eliminar</button>
         ) : (
           <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
             <b>¿Eliminar "{desc || quien || "este movimiento"}" de {soles(tx.amount_cents)}?</b>

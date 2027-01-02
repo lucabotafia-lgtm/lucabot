@@ -2,6 +2,7 @@
 
 // Frente calendario (R7.3): crear y editar un compromiso con alcance "Solo este · Este y los siguientes · Todos", pausar y reanudar.
 // Lo usan Calendario (bloque Suscripciones y recurrentes) y Más › Compromisos.
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
@@ -160,13 +161,13 @@ export function PausaSheet({ target, period, onClose, onDone }: { target: EditTa
       {t.paused ? (
         <>
           <p className="mt-sub">Está en pausa: no se cobra ni descuenta de tu Libre hasta que lo reanudes.</p>
-          <button className="btn block" onClick={() => run(() => apiMetas.resumeCompromiso(t.id), `${t.name} reanudado: vuelve a descontarse de tu Libre.`)} disabled={busy}>▶ Reanudar</button>
+          <button className="btn block" onClick={() => run(() => apiMetas.resumeCompromiso(t.id), `${t.name} reanudado: vuelve a descontarse de tu Libre.`)} disabled={busy}><Icono n="reanudar" size={16} style={{ marginRight: 6 }} />Reanudar</button>
         </>
       ) : (
         <>
           <p className="mt-sub">Pausar no borra nada: el compromiso sigue aquí, solo deja de cobrarse.</p>
-          {t.frequency !== "unico" && <button className="btn block" onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "solo_este", period ?? t.current_period), `${t.name}: este periodo no se cobra. El siguiente sale normal.`)} disabled={busy}>⏭ Saltar solo este periodo</button>}
-          <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "desde_ahora"), `${t.name} en pausa hasta que lo reanudes.`)} disabled={busy}>⏸ Pausar desde ahora</button>
+          {t.frequency !== "unico" && <button className="btn block" onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "solo_este", period ?? t.current_period), `${t.name}: este periodo no se cobra. El siguiente sale normal.`)} disabled={busy}><Icono n="saltar" size={16} style={{ marginRight: 6 }} />Saltar solo este periodo</button>}
+          <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "desde_ahora"), `${t.name} en pausa hasta que lo reanudes.`)} disabled={busy}><Icono n="pausar" size={16} style={{ marginRight: 6 }} />Pausar desde ahora</button>
         </>
       )}
       <div style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 }}>

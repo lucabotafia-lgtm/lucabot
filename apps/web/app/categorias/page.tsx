@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ export default function Categorias() {
       <PageTitle extra={<Link href="/mas" className="link">‹ Más</Link>}>Categorías</PageTitle>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <div className="seg" role="tablist">
-          {(["gasto", "ingreso"] as Kind[]).map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => { setKind(k); history.replaceState(null, "", k === "ingreso" ? "#ingresos" : "#gastos"); }}>{k === "gasto" ? "💸 Gastos" : "💰 Ingresos"}</button>)}
+          {(["gasto", "ingreso"] as Kind[]).map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => { setKind(k); history.replaceState(null, "", k === "ingreso" ? "#ingresos" : "#gastos"); }}>{k === "gasto" ? <><Icono n="gastar" size={16} style={{ marginRight: 6 }} />Gastos</> : <><Icono n="efectivo" size={16} style={{ marginRight: 6 }} />Ingresos</>}</button>)}
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           <button className="btn sm ghost" aria-pressed={ordenar} onClick={() => setOrdenar(!ordenar)} style={ordenar ? { background: "var(--teal-s)" } : undefined}>{ordenar ? "✓ Listo" : "↕ Ordenar"}</button>
@@ -58,7 +59,7 @@ export default function Categorias() {
       </div>
 
       {loading || !data ? <SkCard lines={6} /> : visibles.length === 0 ? (
-        <Empty emoji="🏷️" title={`Sin categorías de ${kind === "gasto" ? "gasto" : "ingreso"} visibles`} example="Crea una nueva o muestra alguna de las ocultas." />
+        <Empty icono="categorias" title={`Sin categorías de ${kind === "gasto" ? "gasto" : "ingreso"} visibles`} example="Crea una nueva o muestra alguna de las ocultas." />
       ) : (
         <div style={{ display: "grid", gap: 8 }}>
           {visibles.map((c) => {
@@ -203,9 +204,9 @@ function EditarSheet({ c, roots, onClose, onDone, onHide }: { c: CategoriaFull |
       {err && <p role="alert" style={{ color: "var(--bad)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
       <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
         {propia && <button className="btn" onClick={guardar} disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button>}
-        <button className="btn ghost" onClick={() => onHide(!c.hidden)} disabled={busy}>{c.hidden ? "👁️ Mostrar otra vez" : "🙈 Ocultar"}</button>
+        <button className="btn ghost" onClick={() => onHide(!c.hidden)} disabled={busy}>{c.hidden ? <><Icono n="ver" size={16} style={{ marginRight: 6 }} />Mostrar otra vez</> : <><Icono n="ocultar" size={16} style={{ marginRight: 6 }} />Ocultar</>}</button>
         {propia && (!confirm ? (
-          <button className="btn ghost" onClick={() => setConfirm(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}>🗑️ Eliminar</button>
+          <button className="btn ghost" onClick={() => setConfirm(true)} disabled={busy} style={{ color: "var(--bad)", borderColor: "var(--bad)" }}><Icono n="borrar" size={16} style={{ marginRight: 6 }} />Eliminar</button>
         ) : (
           <div className="card" style={{ borderColor: "var(--bad)", padding: 12 }}>
             <b>¿Eliminar "{c.name}"{tieneHijas ? " y sus subcategorías" : ""}?</b>
@@ -246,7 +247,7 @@ function Reglas({ rules, roots, onCambiar, onBorrar }: { rules: Regla[]; roots: 
   const texto = (r: Regla) => r.match_kind === "monto_menor" ? `Menos de ${sym()} ${r.match_value}` : r.match_value;
   return (
     <section style={{ marginTop: 18 }}>
-      <div className="lbl" style={{ marginBottom: 8 }}>🧠 Reglas aprendidas · {rules.length}</div>
+      <div className="lbl" style={{ marginBottom: 8 }}><Icono n="asesor" size={16} style={{ marginRight: 6 }} />Reglas aprendidas · {rules.length}</div>
       <div className="card" style={{ padding: "8px 12px" }}>
         {rules.length === 0 ? <p className="hint" style={{ margin: "4px 0" }}>Cuando le cambies la categoría a un gasto en WhatsApp, LucaBot aprende la regla ("chisitos → Comida › Antojos") y aparece aquí.</p> : rules.map((r) => (
           <div className="row" key={r.id} style={{ flexWrap: "wrap" }}>

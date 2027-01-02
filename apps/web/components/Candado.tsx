@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PlanKey } from "@/lib/api.notificaciones";
@@ -19,7 +20,7 @@ export function Candado({ plan, actual, children, inline = false, titulo }: { pl
     return (
       <span className="nt-candado-inline">
         <span className="nt-lock" aria-hidden>{children}</span>
-        <Link href="/plan" className="chip c-pur" title={`Disponible en ${NOMBRE[plan]}`}>🔒 {NOMBRE[plan]}</Link>
+        <Link href="/plan" className="chip c-pur" title={`Disponible en ${NOMBRE[plan]}`}><Icono n="candado" size={16} style={{ marginRight: 6 }} />{NOMBRE[plan]}</Link>
       </span>
     );
   }
@@ -27,10 +28,10 @@ export function Candado({ plan, actual, children, inline = false, titulo }: { pl
     <div className="nt-candado">
       <div className="nt-lock" aria-hidden>{children}</div>
       <div className="nt-candado-cap card">
-        <div style={{ fontSize: 26 }}>🔒</div>
+        <div style={{ fontSize: 26 }}><Icono n="candado" size={16} /></div>
         <b>{titulo ?? `Disponible en ${NOMBRE[plan]}`}</b>
         <p className="hint" style={{ margin: "4px 0 10px" }}>{plan === "pro" ? "Pro · S/. 15 al mes. Pruébalo 7 días gratis." : "Ultra · S/. 25 al mes."}</p>
-        <Link href="/plan" className="btn sm" style={{ background: "var(--purple)", borderColor: "var(--purple)" }}>Ver planes</Link>
+        <Link href="/plan" className="btn sm">Ver planes</Link>
       </div>
     </div>
   );
@@ -38,5 +39,5 @@ export function Candado({ plan, actual, children, inline = false, titulo }: { pl
 
 /** Chip pequeño para listas: "🔒 Pro" (sin envolver nada) */
 export function ChipPlan({ plan }: { plan: PlanKey }) {
-  return <Link href="/plan" className="chip c-pur" style={{ fontSize: 10 }}>🔒 {NOMBRE[plan]}</Link>;
+  return <Link href="/plan" className="chip c-pur" style={{ fontSize: 10 }}><Icono n="candado" size={16} style={{ marginRight: 6 }} />{NOMBRE[plan]}</Link>;
 }

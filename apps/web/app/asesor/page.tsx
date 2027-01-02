@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -24,11 +25,11 @@ function Asesor() {
   const a = q.data;
   return (
     <div className="fade-up">
-      <PageTitle extra={<Link href="/diagnostico" className="btn sm ghost">🩺 Tu salud financiera</Link>}>Asesor IA</PageTitle>
+      <PageTitle extra={<Link href="/diagnostico" className="btn sm ghost"><Icono n="diagnostico" size={16} style={{ marginRight: 6 }} />Tu salud financiera</Link>}>Asesor IA</PageTitle>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
-        <button role="tab" aria-selected={tab === "sugerencias"} onClick={() => setTab("sugerencias")}>💡 Sugerencias{a && a.suggestions_new ? ` · ${a.suggestions_new}` : ""}</button>
-        <button role="tab" aria-selected={tab === "alcanza"} onClick={() => setTab("alcanza")}>🧮 ¿Me alcanza?{a && a.decisions.some((d) => d.status === "esperando") ? " · ⏳" : ""}</button>
-        <button role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>💬 Pregúntale</button>
+        <button role="tab" aria-selected={tab === "sugerencias"} onClick={() => setTab("sugerencias")}><Icono n="idea" size={16} style={{ marginRight: 6 }} />Sugerencias{a && a.suggestions_new ? ` · ${a.suggestions_new}` : ""}</button>
+        <button role="tab" aria-selected={tab === "alcanza"} onClick={() => setTab("alcanza")}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />¿Me alcanza?{a && a.decisions.some((d) => d.status === "esperando") ? " · ⏳" : ""}</button>
+        <button role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}><Icono n="chat" size={16} style={{ marginRight: 6 }} />Pregúntale</button>
       </div>
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
       {tab === "sugerencias" && <Sugerencias pc={pc} show={show} retos={a?.retos_en_curso ?? []} />}
@@ -45,7 +46,7 @@ function Asesor() {
 function RetosCard({ retos }: { retos: { id: string; name: string; end_date: string; points: number }[] }) {
   return (
     <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
-      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🎯 Retos en curso · {retos.length}</span><Link href="/gamificacion?t=retos" className="btn sm ghost">{retos.length ? "Ver" : "+ Nuevo reto"} ›</Link></div>
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl"><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />Retos en curso · {retos.length}</span><Link href="/gamificacion?t=retos" className="btn sm ghost">{retos.length ? "Ver" : "+ Nuevo reto"} ›</Link></div>
       {retos.length === 0 && <small className="muted">Un consejo se vuelve reto cuando se puede medir desde tus gastos (Taxis máximo {sym()} 30 al día, 7 días sin Delivery). Se mide solo; cumplirlo da PL.</small>}
       {retos.map((r) => <div className="row" key={r.id}><span>{r.name}<br /><small className="muted">hasta {fechaCorta(r.end_date)}</small></span><span className="chip c-teal">+{r.points} PL</span></div>)}
     </div>
@@ -79,7 +80,7 @@ function Sugerencias({ pc, show, retos }: { pc: boolean; show: (m: string) => vo
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
           {s.rule_key.startsWith("sin_presupuesto") || s.rule_key.startsWith("categoria_roja") || s.rule_key.startsWith("repaso") || s.rule_key.startsWith("estacional") ? <Link href="/presupuestos" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>{s.rule_key.startsWith("repaso") || s.rule_key.startsWith("estacional") ? "Aplicar en Presupuestos" : "Ir a Presupuestos"}</Link>
             : s.rule_key.startsWith("meta") ? <Link href="/metas" className="btn sm" onClick={() => void marcar(s, "aplicada", "")}>Ver la meta</Link>
-            : s.rule_key === "ingreso_extra" || s.rule_key === "sueldo_llego" ? <Link href="/asesor?t=alcanza" className="btn sm" onClick={() => void marcar(s, "vista", "")}>🧮 ¿Me alcanza…?</Link>
+            : s.rule_key === "ingreso_extra" || s.rule_key === "sueldo_llego" ? <Link href="/asesor?t=alcanza" className="btn sm" onClick={() => void marcar(s, "vista", "")}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />¿Me alcanza…?</Link>
             : s.rule_key.startsWith("sobrante") ? <button className="btn sm" onClick={() => void marcar(s, "aplicada", "Anotado. Cuando registres la transferencia queda confirmada; si no la veo en 2 días te lo recuerdo.")}>Sí, lo paso</button>
             : <button className="btn sm" onClick={() => void marcar(s, "aplicada", "Marcada como aplicada.")}>Lo aplico</button>}
           <button className="btn sm ghost" onClick={() => void marcar(s, "descartada", "Descartada. No te la vuelvo a mostrar este mes.")}>{s.rule_key === "ingreso_extra" || s.rule_key === "sueldo_llego" ? "Seguir el plan" : "Descartar"}</button>
@@ -87,7 +88,7 @@ function Sugerencias({ pc, show, retos }: { pc: boolean; show: (m: string) => vo
       )}
     </div>
   );
-  if (!items.length) return <div style={{ display: "grid", gap: 10 }}><Empty emoji="🌱" title="Todo al día" example="Las sugerencias aparecen cuando una categoría se pone en rojo, la hormiga sube, falta un tope, una meta va atrasada, llega un ingreso extra o toca el repaso del mes. Se calculan con tus números, no con promedios." action={<Link href="/presupuestos" className="btn sm">Poner topes</Link>} /><RetosCard retos={retos} /></div>;
+  if (!items.length) return <div style={{ display: "grid", gap: 10 }}><Empty icono="brote" title="Todo al día" example="Las sugerencias aparecen cuando una categoría se pone en rojo, la hormiga sube, falta un tope, una meta va atrasada, llega un ingreso extra o toca el repaso del mes. Se calculan con tus números, no con promedios." action={<Link href="/presupuestos" className="btn sm">Poner topes</Link>} /><RetosCard retos={retos} /></div>;
   return (
     <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc ? "1.2fr 1fr" : "1fr", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
@@ -138,8 +139,8 @@ function Alcanza({ pc, initial, show, onChange, prefill }: { pc: boolean; initia
     catch (e) { show(e instanceof Error ? e.message : "No se pudo"); }
   }
   const form = (
-    <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
-      <div className="lbl">🧮 ¿Me alcanza?</div>
+    <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
+      <div className="lbl"><Icono n="calcular" size={16} style={{ marginRight: 6 }} />¿Me alcanza?</div>
       <p className="hint" style={{ margin: "2px 0 8px" }}>Antes de comprar algo grande, pregúntame. Lo simulo con tus números, no con promedios. No te digo que no: te digo cuánto cuesta decidirlo.</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
         <input className="field" placeholder="¿Qué quieres comprar? Ej.: moto" value={what} onChange={(e) => setWhat(e.target.value)} />
@@ -161,7 +162,7 @@ function Alcanza({ pc, initial, show, onChange, prefill }: { pc: boolean; initia
     <>
       {espera.length > 0 && (
         <div className="card">
-          <div className="lbl">⏳ Decisiones en espera · {espera.length}</div>
+          <div className="lbl"><Icono n="espera" size={16} style={{ marginRight: 6 }} />Decisiones en espera · {espera.length}</div>
           {espera.map((d) => {
             const h = d.remind_at ? Math.max(0, Math.round((new Date(d.remind_at).getTime() - Date.now()) / 36e5)) : 0;
             return (
@@ -190,7 +191,7 @@ function Alcanza({ pc, initial, show, onChange, prefill }: { pc: boolean; initia
   );
   const resultado = res && <Resultado sim={res.simulation} text={res.text} busy={busy} esperada={esperada} onEsperar={esperar48} coolingHours={initial.cooling_hours} />;
   return pc
-    ? <div style={{ display: "grid", gridTemplateColumns: "1fr 1.1fr", gap: 12, alignItems: "start" }}><div style={{ display: "grid", gap: 10 }}>{form}{lado}</div><div style={{ display: "grid", gap: 10 }}>{resultado ?? <Empty emoji="👆" title="Prueba con uno de esos" example="Son tus datos reales. Un toque y ves la simulación completa con los tres caminos." />}</div></div>
+    ? <div style={{ display: "grid", gridTemplateColumns: "1fr 1.1fr", gap: 12, alignItems: "start" }}><div style={{ display: "grid", gap: 10 }}>{form}{lado}</div><div style={{ display: "grid", gap: 10 }}>{resultado ?? <Empty icono="tocar" title="Prueba con uno de esos" example="Son tus datos reales. Un toque y ves la simulación completa con los tres caminos." />}</div></div>
     : <div style={{ display: "grid", gap: 10 }}>{form}{resultado}{lado}</div>;
 }
 
@@ -206,10 +207,10 @@ function Resultado({ sim, text, busy, esperada, onEsperar, coolingHours }: { sim
       <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
         <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">¿Me alcanza? · {sim.what} · {soles(sim.amount_cents)} · {sim.mode === "cuotas" ? `${sim.installments} cuotas` : "hoy"}</span><span className="chip c-warn">Simulación</span></div>
         <p className="hint" style={{ margin: "0 0 8px", fontSize: 13, color: "var(--fg)" }}>{text}</p>
-        <div className="row"><span>💵 Libre para gastar</span><span style={{ textAlign: "right", fontSize: 12 }}>{soles(sim.context.libre_cents)} → <b style={neg(c.libre_this_cents)}>{soles(c.libre_this_cents)}</b> en {sim.context.month_label}{c.libre_next_cents < 0 ? ` · ${sim.context.next_month_label} en rojo también` : ""}</span></div>
-        <div className="row"><span>🛟 Fondo de emergencia</span><span style={{ textAlign: "right", fontSize: 12 }}>{sim.fondo_meses_antes} meses de gastos → <b style={{ color: c.fondo_meses_despues < 3 ? "var(--bad)" : "var(--fg)" }}>{c.fondo_meses_despues} meses</b> ({soles(sim.context.ahorrado_cents)} → {soles(Math.max(0, sim.context.ahorrado_cents - (c.savings_used_cents ?? 0)))})</span></div>
-        {sim.goal && <div className="row"><span>🏁 Meta {sim.goal.emoji} {sim.goal.name}</span><span style={{ textAlign: "right", fontSize: 12 }}>{sim.goal.delay_months > 0 ? <>Se atrasa <b>{sim.goal.delay_months} mes(es)</b> si usas el fondo</> : sim.goal.missing_cents > 0 ? <>Faltan {soles(sim.goal.missing_cents)} · {soles(sim.goal.monthly_cents)} al mes</> : "Ya está completa"}</span></div>}
-        <div className="row" style={{ border: 0 }}><span>📈 Forecast del mes</span><span style={{ textAlign: "right", fontSize: 12 }}>Cierras {sim.context.month_label} en <b style={neg(c.forecast_close_cents)}>{soles(c.forecast_close_cents)}</b> en vez de {soles(sim.context.forecast_close_cents)}</span></div>
+        <div className="row"><span><Icono n="efectivo" size={16} style={{ marginRight: 6 }} />Libre para gastar</span><span style={{ textAlign: "right", fontSize: 12 }}>{soles(sim.context.libre_cents)} → <b style={neg(c.libre_this_cents)}>{soles(c.libre_this_cents)}</b> en {sim.context.month_label}{c.libre_next_cents < 0 ? ` · ${sim.context.next_month_label} en rojo también` : ""}</span></div>
+        <div className="row"><span><Icono n="fondo" size={16} style={{ marginRight: 6 }} />Fondo de emergencia</span><span style={{ textAlign: "right", fontSize: 12 }}>{sim.fondo_meses_antes} meses de gastos → <b style={{ color: c.fondo_meses_despues < 3 ? "var(--bad)" : "var(--fg)" }}>{c.fondo_meses_despues} meses</b> ({soles(sim.context.ahorrado_cents)} → {soles(Math.max(0, sim.context.ahorrado_cents - (c.savings_used_cents ?? 0)))})</span></div>
+        {sim.goal && <div className="row"><span><Icono n="metas" size={16} style={{ marginRight: 6 }} />Meta {sim.goal.emoji} {sim.goal.name}</span><span style={{ textAlign: "right", fontSize: 12 }}>{sim.goal.delay_months > 0 ? <>Se atrasa <b>{sim.goal.delay_months} mes(es)</b> si usas el fondo</> : sim.goal.missing_cents > 0 ? <>Faltan {soles(sim.goal.missing_cents)} · {soles(sim.goal.monthly_cents)} al mes</> : "Ya está completa"}</span></div>}
+        <div className="row" style={{ border: 0 }}><span><Icono n="inversiones" size={16} style={{ marginRight: 6 }} />Forecast del mes</span><span style={{ textAlign: "right", fontSize: 12 }}>Cierras {sim.context.month_label} en <b style={neg(c.forecast_close_cents)}>{soles(c.forecast_close_cents)}</b> en vez de {soles(sim.context.forecast_close_cents)}</span></div>
       </div>
       <div className="card">
         <div className="lbl">Tres caminos, con número</div>
@@ -223,7 +224,7 @@ function Resultado({ sim, text, busy, esperada, onEsperar, coolingHours }: { sim
       </div>
       {sim.cooling && !esperada && !decidir && (
         <div className="card" style={{ borderLeft: "4px solid var(--warn)" }}>
-          <div className="lbl">⏳ Paso final · esta compra es el {sim.pct_of_income} % de tu ingreso (pasa el 30 %)</div>
+          <div className="lbl"><Icono n="espera" size={16} style={{ marginRight: 6 }} />Paso final · esta compra es el {sim.pct_of_income} % de tu ingreso (pasa el 30 %)</div>
           <p className="hint" style={{ margin: "2px 0 8px", fontSize: 13, color: "var(--fg)" }}>¿Esperamos {coolingHours} horas? Te lo recordamos con esto mismo actualizado. Buena parte de las compras impulsivas no sobreviven dos días.</p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button className="btn sm" onClick={onEsperar} disabled={busy}>Esperar {coolingHours} h</button>
@@ -234,7 +235,7 @@ function Resultado({ sim, text, busy, esperada, onEsperar, coolingHours }: { sim
       {esperada && <div className="card" style={{ borderLeft: "4px solid var(--ok)" }}><b>Queda en espera.</b> <small className="muted">En {coolingHours} h te preguntamos si la sigues queriendo, con los tres caminos recalculados.</small></div>}
       {!sim.cooling && !decidir && <div className="rp-grid2"><button className="btn sm ghost" onClick={comprarIgual}>Comprar igual y reacomodar</button></div>}
       {decidir && (
-        <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
           <div className="lbl">{re?.title ?? "Es tu decisión"}</div>
           {re ? <>
             {re.items.map((it) => <div className="row" key={it.text}><span>{it.emoji} {it.text}</span><Link href={it.href} className="btn sm ghost">Ir ›</Link></div>)}

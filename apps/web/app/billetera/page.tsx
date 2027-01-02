@@ -1,5 +1,6 @@
 "use client";
 // Mi billetera (W1): tus tarjetas una debajo de otra; adentro, sus cuentas. En PC la tarjeta se abre a la derecha.
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { apiBilletera, type Tarjeta } from "@/lib/api.billetera";
@@ -129,7 +130,7 @@ export default function MiBilletera() {
         </div>
       )}
       {cards.length === 0 ? (
-        <Empty emoji="👛" title="Tu billetera está vacía" example="Agrega tu primera tarjeta o cuenta: a mano o con una captura de tu banco." action={<button className="btn" onClick={() => setAgregar("elegir")}>+ Agregar</button>} />
+        <Empty icono="billetera" title="Tu billetera está vacía" example="Agrega tu primera tarjeta o cuenta: a mano o con una captura de tu banco." action={<button className="btn" onClick={() => setAgregar("elegir")}>+ Agregar</button>} />
       ) : (
         <>
           <div>
@@ -152,7 +153,7 @@ export default function MiBilletera() {
       {(cards.length > 0 || (data?.hidden.length ?? 0) > 0) && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
           {cards.some((c, i) => i > 0 && cards[i - 1]!.kind === c.kind) && <button className="btn sm ghost" aria-pressed={ordenar} onClick={() => setOrdenar(!ordenar)}>{ordenar ? "✓ Listo" : "↕ Ordenar"}</button>}
-          <button className="btn sm ghost" aria-expanded={ajustes} onClick={() => setAjustes(!ajustes)}>⚙️ Modo y tarjetas</button>
+          <button className="btn sm ghost" aria-expanded={ajustes} onClick={() => setAjustes(!ajustes)}><Icono n="configuracion" size={16} style={{ marginRight: 6 }} />Modo y tarjetas</button>
           {(data?.hidden.length ?? 0) > 0 && <button className="btn sm ghost" aria-expanded={verOcultas} onClick={() => setVerOcultas(!verOcultas)}>Ocultas ({data!.hidden.length})</button>}
         </div>
       )}

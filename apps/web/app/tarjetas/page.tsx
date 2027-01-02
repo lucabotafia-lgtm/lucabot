@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -36,7 +37,7 @@ export default function Tarjetas() {
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
       {q.loading && !data && <SkCard lines={4} />}
       {data && data.items.length === 0 && (
-        <Empty emoji="💳" title="Sin tarjetas de crédito" example="Agrega tu tarjeta con su día de corte y de pago. LucaBot te dirá cuánto pagar cada mes, repartirá tus compras en cuotas y te avisará antes del vencimiento." action={<button className="btn sm" onClick={() => setAlta(true)}>Agregar mi tarjeta</button>} />
+        <Empty icono="tarjetas" title="Sin tarjetas de crédito" example="Agrega tu tarjeta con su día de corte y de pago. LucaBot te dirá cuánto pagar cada mes, repartirá tus compras en cuotas y te avisará antes del vencimiento." action={<button className="btn sm" onClick={() => setAlta(true)}>Agregar mi tarjeta</button>} />
       )}
       {data && data.items.length > 0 && (
         <>
@@ -114,12 +115,12 @@ function CargosCard({ c, onDone }: { c: CardView; onDone: (m: string) => void })
           <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <span className="amt">{soles(x.amount_cents)}</span>
             <button className="btn sm ghost" title="Ya se cobró" aria-label={`${x.name}: ya se cobró`} disabled={busy === x.id} onClick={() => void cobrado(x)}>✓</button>
-            <button className="btn sm ghost" title="Editar" aria-label={`Editar ${x.name}`} disabled={!de(x.id)} onClick={() => setEditar({ t: de(x.id)!, period: x.due_date })}>✏️</button>
-            <button className="btn sm ghost" title="Pausar o terminar" aria-label={`Pausar ${x.name}`} disabled={!de(x.id)} onClick={() => setPausa(de(x.id)!)}>⏸</button>
+            <button className="btn sm ghost" title="Editar" aria-label={`Editar ${x.name}`} disabled={!de(x.id)} onClick={() => setEditar({ t: de(x.id)!, period: x.due_date })}><Icono n="editar" size={16} /></button>
+            <button className="btn sm ghost" title="Pausar o terminar" aria-label={`Pausar ${x.name}`} disabled={!de(x.id)} onClick={() => setPausa(de(x.id)!)}><Icono n="pausar" size={16} /></button>
           </span>
         </div>
       ))}
-      {c.line_alert && <p style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, borderLeft: "3px solid var(--bad)", background: "var(--panel-2)", fontSize: 13 }}>⚠️ Te quedan {soles(c.line_alert.available_cents)} de línea. El {fechaCorta(c.line_alert.due_date)} entra {c.line_alert.name} por {soles(c.line_alert.amount_cents)} y podría rechazarse.</p>}
+      {c.line_alert && <p style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, borderLeft: "3px solid var(--bad)", background: "var(--panel-2)", fontSize: 13 }}><Icono n="aviso" size={16} style={{ marginRight: 6 }} />Te quedan {soles(c.line_alert.available_cents)} de línea. El {fechaCorta(c.line_alert.due_date)} entra {c.line_alert.name} por {soles(c.line_alert.amount_cents)} y podría rechazarse.</p>}
       <p className="hint">{pagos.length === 1 && pagos[0] ? `Entran en tu pago del ${fechaCorta(pagos[0])}. ` : ""}No se restan de tu Libre: los pagas con la tarjeta. ✓ cuando ya te lo cobraron.</p>
       <CompromisoEditor open={editar !== null} target={editar?.t ?? null} period={editar?.period} onClose={() => setEditar(null)} onDone={listo} />
       <PausaSheet target={pausa} onClose={() => setPausa(null)} onDone={listo} />
@@ -139,7 +140,7 @@ function Detalle({ c, month, onPagar, onAjustar, onAjustes, onCambio }: { onCamb
     <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
         <div className="card">
-          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl" style={{ margin: 0 }}>💳 {c.account.name}{c.account.last4 ? ` · ${c.account.last4}` : ""}</span>{c.limit_cents ? <span className="chip c-line">línea {soles(c.limit_cents)}</span> : null}</div>
+          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl" style={{ margin: 0 }}><Icono n="tarjetas" size={16} style={{ marginRight: 6 }} />{c.account.name}{c.account.last4 ? ` · ${c.account.last4}` : ""}</span>{c.limit_cents ? <span className="chip c-line">línea {soles(c.limit_cents)}</span> : null}</div>
           <div className="mt-grid2">
             <div><small className="muted">Corte</small><br /><b>{c.current ? fechaCorta(c.current.cut) : c.cut_day ? `día ${c.cut_day}` : "—"}</b></div>
             <div><small className="muted">Pago</small><br /><b>{c.closed ? fechaCorta(c.closed.pay_date) : c.pay_day ? `día ${c.pay_day}` : "—"}</b></div>

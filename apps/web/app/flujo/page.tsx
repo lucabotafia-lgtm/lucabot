@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { moneda } from "@/lib/moneda";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -33,7 +34,7 @@ function Flujo() {
 
   return (
     <div className="fade-up">
-      <PageTitle extra={pc ? <Link href="/presupuestos" className="btn sm ghost">🎯 Ajustar presupuesto</Link> : undefined}>Flujo de caja</PageTitle>
+      <PageTitle extra={pc ? <Link href="/presupuestos" className="btn sm ghost"><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />Ajustar presupuesto</Link> : undefined}>Flujo de caja</PageTitle>
       <PeriodBar period={period} onPeriod={setPeriod} offset={offset} onOffset={setOffset} label={f?.label ?? ""} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <div className="chips" role="group" aria-label="Medio de pago" style={{ margin: 0 }}>
@@ -46,7 +47,7 @@ function Flujo() {
           </select>
         )}
         <button className={`chip ${cmp ? "c-pur" : "c-line"}`} aria-pressed={cmp} onClick={() => setCmp(!cmp)} style={{ cursor: "pointer", border: 0, minHeight: 32 }}>{cmp ? "✓ " : ""}vs {f?.prev_label ?? "anterior"}</button>
-        {!pc && <Link href="/presupuestos" className="chip c-teal" style={{ minHeight: 32 }}>🎯 Ajustar presupuesto</Link>}
+        {!pc && <Link href="/presupuestos" className="chip c-teal" style={{ minHeight: 32 }}><Icono n="presupuestos" size={16} style={{ marginRight: 6 }} />Ajustar presupuesto</Link>}
       </div>
 
       {flow.error && <ErrorCard msg={flow.error} retry={flow.refetch} />}
@@ -104,7 +105,7 @@ function CierreHoyCard({ c }: { c: CierreHoy }) {
     <>
       <div className="card" style={{ borderLeft: `4px solid ${c.has_goal ? colorVar(c.color) : "var(--line)"}` }}>
         <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
-          <span className="lbl">🌙 Cierre de hoy · {c.date_label}</span>
+          <span className="lbl"><Icono n="noche" size={16} style={{ marginRight: 6 }} />Cierre de hoy · {c.date_label}</span>
           <small className="muted">{String(c.hour).padStart(2, "0")}:00</small>
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -126,7 +127,7 @@ function CierreHoyCard({ c }: { c: CierreHoy }) {
         <button className="link" style={{ background: "none", border: 0, padding: "6px 0 0", fontSize: 12 }} onClick={() => setOpen(!open)}>{open ? "Cómo se calculó ▴" : "¿Cómo se calculó? ▾"}</button>
       </div>
       {open && (
-        <div className="card" style={{ borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ borderLeft: "4px solid var(--teal)" }}>
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Cómo se calculó</span><span className="chip c-pur">Cierre de hoy</span></div>
           {c.how.map(([k, v]) => <div className="row" key={k}><span>{k}</span><small style={{ textAlign: "right", maxWidth: "60%" }}>{v}</small></div>)}
           <p className="hint">Mismas reglas que el semáforo del Home. Si algo no cuadra, corrige el movimiento en Transacciones y se recalcula.</p>
@@ -142,16 +143,16 @@ function VistaRapida({ f, period }: { f: Flow; period: Per }) {
   if (!q || period === "hoy") return null;
   const prev = q.prev;
   const tiles: [string, string, string, string][] = [
-    ["📊", `Promedio por ${q.avg_unit}`, soles(q.avg_per_day_cents), q.goal_cents ? `meta ${soles(q.goal_cents)}` : "sin tope"],
-    ["🏆", "Categoría top", q.top_category ? `${q.top_category.emoji} ${q.top_category.name}` : "—", q.top_category ? `${q.top_category.pct} % del gasto` : "sin gastos"],
-    ["📅", "Día que más gastas", q.top_day ? q.top_day.name : "—", q.top_day ? `${soles(q.top_day.avg_cents)} en promedio` : "sin gastos"],
-    ["↔", `vs ${prev?.label ?? "anterior"}`, prev?.delta_pct === null || prev?.delta_pct === undefined ? "sin dato" : `${prev.delta_pct > 0 ? "+" : ""}${prev.delta_pct} %`, prev && prev.delta_pct !== null ? `${soles(Math.abs(prev.diff_cents))} ${prev.diff_cents <= 0 ? "menos" : "más"}${period !== "7dias" ? " a la misma fecha" : ""}` : "el periodo anterior no tiene gastos"],
+    ["grafico", `Promedio por ${q.avg_unit}`, soles(q.avg_per_day_cents), q.goal_cents ? `meta ${soles(q.goal_cents)}` : "sin tope"],
+    ["gamificacion", "Categoría top", q.top_category ? `${q.top_category.emoji} ${q.top_category.name}` : "—", q.top_category ? `${q.top_category.pct} % del gasto` : "sin gastos"],
+    ["calendario", "Día que más gastas", q.top_day ? q.top_day.name : "—", q.top_day ? `${soles(q.top_day.avg_cents)} en promedio` : "sin gastos"],
+    ["transacciones", `vs ${prev?.label ?? "anterior"}`, prev?.delta_pct === null || prev?.delta_pct === undefined ? "sin dato" : `${prev.delta_pct > 0 ? "+" : ""}${prev.delta_pct} %`, prev && prev.delta_pct !== null ? `${soles(Math.abs(prev.diff_cents))} ${prev.diff_cents <= 0 ? "menos" : "más"}${period !== "7dias" ? " a la misma fecha" : ""}` : "el periodo anterior no tiene gastos"],
   ];
   return (
     <div className="card" style={{ padding: "10px 12px", marginBottom: 10 }}>
       <div className="lbl" style={{ marginBottom: 6 }}>Vista rápida · {PER_SUF[period]}</div>
       <div className="hm-grid4">
-        {tiles.map(([i, t, v, s]) => <div key={t} className="hm-tile"><small>{i} {t}</small><b>{v}</b><div style={{ fontSize: 11, color: "var(--muted)" }}>{s}</div></div>)}
+        {tiles.map(([i, t, v, s]) => <div key={t} className="hm-tile"><small><Icono n={i} size={13} style={{ marginRight: 5 }} />{t}</small><b>{v}</b><div style={{ fontSize: 11, color: "var(--muted)" }}>{s}</div></div>)}
       </div>
     </div>
   );
@@ -162,7 +163,7 @@ function Estado({ f, cmp }: { f: Flow; cmp: boolean }) {
   return (
     <div className="card" style={{ borderLeft: `4px solid ${f.totals.budget_cents > 0 ? colorVar(f.status.color) : "var(--line)"}`, padding: "10px 14px" }}>
       <div className="row" style={{ border: 0, padding: 0, flexWrap: "wrap" }}>
-        <span><b>{f.totals.budget_cents > 0 ? semaforoEmoji(f.status.color) : "📊"} {f.status.title}</b><br /><small className="muted">{f.status.detail}</small></span>
+        <span><b>{f.totals.budget_cents > 0 && <i className="punto" style={{ background: colorVar(f.status.color) }} />}{f.status.title}</b><br /><small className="muted">{f.status.detail}</small></span>
         <div style={{ display: "flex", gap: 14, fontSize: 12 }}>
           <span><small className="muted">Entró</small><br /><b style={{ color: "var(--ok)" }}>+{soles(f.totals.income_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.income_cents)}</small></>}</span>
           <span><small className="muted">Salió</small><br /><b style={{ color: "var(--bad)" }}>−{soles(f.totals.expense_cents)}</b>{cmp && p && <><br /><small className="muted">antes {num(p.totals.expense_to_date_cents)}</small></>}</span>
@@ -401,7 +402,7 @@ function Hormiga({ f, period }: { f: Flow; period: Per }) {
   const t = PER_SUF[period];
   return (
     <div className="card">
-      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🐜 Hormiga</span>{f.hormiga.count > 0 && <span className="chip c-warn">{soles(f.hormiga.amount_cents)}</span>}</div>
+      <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl"><Icono n="hormiga" size={16} style={{ marginRight: 6 }} />Hormiga</span>{f.hormiga.count > 0 && <span className="chip c-warn">{soles(f.hormiga.amount_cents)}</span>}</div>
       {f.hormiga.count === 0 ? <small className="muted">Sin gastos chicos {t}. Hormiga = gastos menores de {soles(moneda().hormiga_cents)}.</small> : (
         <small className="muted">{f.hormiga.count} {f.hormiga.count === 1 ? "gasto menor" : "gastos menores"} de {soles(moneda().hormiga_cents)} {t}. {period === "mes" ? `Al año serían ≈ ${num(f.hormiga.amount_cents * 12)}.` : "Suman más de lo que parece."}</small>
       )}

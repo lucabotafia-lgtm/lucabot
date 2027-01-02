@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -35,7 +36,7 @@ export function Sheet({ open, onClose, title, children, wide = false }: {
         <div className="grab" />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <h2 style={{ fontSize: 18 }}>{title}</h2>
-          <button onClick={onClose} aria-label="Cerrar" style={{ border: 0, background: "var(--bg)", borderRadius: "50%", width: 36, height: 36, color: "var(--muted)", fontSize: 16 }}>✕</button>
+          <button onClick={onClose} aria-label="Cerrar" style={{ border: 0, background: "var(--bg)", borderRadius: "50%", width: 36, height: 36, color: "var(--muted)", fontSize: 16 }}><Icono n="cerrar" size={16} /></button>
         </div>
         {children}
       </div>

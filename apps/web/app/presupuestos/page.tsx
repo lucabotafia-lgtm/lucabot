@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -50,7 +51,7 @@ export default function Presupuestos() {
       {loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={1} /><div className="hm-cards">{Array.from({ length: 6 }).map((_, i) => <SkCard key={i} lines={1} />)}</div></div>}
 
       {sinDatos && (
-        <Empty emoji="🎯" title="Todavía no tienes topes" example={`Un tope es cuánto quieres gastar como máximo en una categoría al mes. Ej.: Comida ${sym()} 400. LucaBot te avisa al 70 % y al 90 %.`}
+        <Empty icono="presupuestos" title="Todavía no tienes topes" example={`Un tope es cuánto quieres gastar como máximo en una categoría al mes. Ej.: Comida ${sym()} 400. LucaBot te avisa al 70 % y al 90 %.`}
           action={<div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm">Armar mi presupuesto</Link>{data!.without_budget.length > 0 && <button className="btn sm ghost" onClick={() => setNuevo(true)}>Poner un tope a mano</button>}</div>} />
       )}
 
@@ -110,14 +111,14 @@ function RepasoCard({ v, onAplicar, onAjustar, busy }: { v: BudgetsFull; onAplic
   const r = v.repaso;
   const txt = (xs: typeof r.items) => xs.map((i) => `${i.category.name} ${i.pct} %`).join(" · ");
   return (
-    <div className="card" style={{ borderLeft: "4px solid var(--purple)", margin: 0 }}>
+    <div className="card" style={{ borderLeft: "4px solid var(--teal)", margin: 0 }}>
       <div className="lbl" style={{ marginBottom: 6 }}>Repaso de {r.prev_label} · sugerencias para {r.label}</div>
       {!r.has_data ? (
         <small className="muted">Todavía no hay un mes anterior con gastos para comparar. Cuando cierres {r.label}, aquí te digo qué topes cumpliste, cuáles te quedaron chicos y qué cambiar. Ej.: "Comida 130 % → sube a 500".</small>
       ) : (
         <>
-          {r.cumplidas.length > 0 && <div className="row"><span>✅ {txt(r.cumplidas.slice(0, 3))}{r.cumplidas.length > 3 ? ` +${r.cumplidas.length - 3}` : ""}</span><span className="chip c-ok">cumplidas</span></div>}
-          {r.excedidas.length > 0 && <div className="row"><span>⚠️ {txt(r.excedidas.slice(0, 3))}{r.excedidas.length > 3 ? ` +${r.excedidas.length - 3}` : ""}</span><span className="chip c-bad">excedidas</span></div>}
+          {r.cumplidas.length > 0 && <div className="row"><span><Icono n="hecho" size={16} style={{ marginRight: 6 }} />{txt(r.cumplidas.slice(0, 3))}{r.cumplidas.length > 3 ? ` +${r.cumplidas.length - 3}` : ""}</span><span className="chip c-ok">cumplidas</span></div>}
+          {r.excedidas.length > 0 && <div className="row"><span><Icono n="aviso" size={16} style={{ marginRight: 6 }} />{txt(r.excedidas.slice(0, 3))}{r.excedidas.length > 3 ? ` +${r.excedidas.length - 3}` : ""}</span><span className="chip c-bad">excedidas</span></div>}
           {r.cumplidas.length === 0 && r.excedidas.length === 0 && <div className="row"><span>Topes con mucho aire el mes pasado</span><span className="chip c-warn">holgados</span></div>}
           {r.sugerencias.length > 0 ? (
             <>
@@ -172,13 +173,13 @@ function ExcepcionesCard({ v, moyActual, onEditar, onRecargar }: { v: BudgetsFul
         <div className="row" key={e.category.id}>
           <span>{e.category.emoji} {e.category.name} · <small className="muted">base {e.base_cents != null ? num(e.base_cents) : "—"}</small></span>
           <span style={{ fontSize: 12, color: "var(--muted)", textAlign: "right" }}>
-            {e.rules.map((r) => <span key={r.id} style={{ marginLeft: 6, whiteSpace: "nowrap" }}>{r.label} <b>{num(r.limit_cents)}</b> <button className="link" style={{ background: "none", border: 0, padding: 0 }} aria-label={`Editar ${r.label}`} onClick={() => onEditar(e.category.id, r.month_of_year)}>✏️</button><button className="link" style={{ background: "none", border: 0, padding: 0, color: "var(--bad)" }} aria-label={`Quitar ${r.label}`} disabled={busy === r.id} onClick={() => quitar(r.id)}>✕</button></span>)}
+            {e.rules.map((r) => <span key={r.id} style={{ marginLeft: 6, whiteSpace: "nowrap" }}>{r.label} <b>{num(r.limit_cents)}</b> <button className="link" style={{ background: "none", border: 0, padding: 0 }} aria-label={`Editar ${r.label}`} onClick={() => onEditar(e.category.id, r.month_of_year)}><Icono n="editar" size={16} /></button><button className="link" style={{ background: "none", border: 0, padding: 0, color: "var(--bad)" }} aria-label={`Quitar ${r.label}`} disabled={busy === r.id} onClick={() => quitar(r.id)}><Icono n="cerrar" size={16} /></button></span>)}
           </span>
         </div>
       ))}
       {v.exception_proposals.map((p) => (
         <div className="row" key={`${p.category.id}-${p.month_of_year}`} style={{ border: 0, paddingTop: 8 }}>
-          <span>💡 <b>{p.category.emoji} {p.category.name} en {p.label}</b><br /><small className="muted">el año pasado gastaste {p.veces}× tu promedio ({soles(p.suggested_cents)} vs base {soles(p.base_cents)})</small></span>
+          <span><Icono n="idea" size={16} /><b>{p.category.emoji} {p.category.name} en {p.label}</b><br /><small className="muted">el año pasado gastaste {p.veces}× tu promedio ({soles(p.suggested_cents)} vs base {soles(p.base_cents)})</small></span>
           <button className="btn sm ghost" disabled={busy === p.category.id} onClick={() => aceptar(p)}>Aceptar</button>
         </div>
       ))}
@@ -229,8 +230,8 @@ function CatCard({ i, inv, onClick }: { i: GrupoCat; inv: boolean; onClick?: () 
       </div>
       <div className="bar"><i style={{ width: `${Math.min(100, i.limit_cents > 0 ? i.pct : 100)}%`, background: colorVar(i.color) }} /></div>
       <div className="row" style={{ border: 0, padding: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>
-        <span>{soles(i.used_cents)}{i.limit_cents > 0 ? ` de ${soles(i.limit_cents)}${inv ? " mínimo" : ""}` : " apartados"}{origen ? <small style={{ display: "block", color: "var(--purple)" }}>{origen}{i.base_cents != null ? ` · base ${num(i.base_cents)}` : ""}</small> : null}</span>
-        <span style={{ color: colorTxt, fontWeight: 600, textAlign: "right" }}>{i.message}{onClick ? " · ✏️" : ""}</span>
+        <span>{soles(i.used_cents)}{i.limit_cents > 0 ? ` de ${soles(i.limit_cents)}${inv ? " mínimo" : ""}` : " apartados"}{origen ? <small className="muted" style={{ display: "block" }}>{origen}{i.base_cents != null ? ` · base ${num(i.base_cents)}` : ""}</small> : null}</span>
+        <span style={{ color: colorTxt, fontWeight: 600, textAlign: "right" }}>{i.message}{onClick ? <Icono n="editar" size={13} style={{ marginLeft: 6 }} /> : null}</span>
       </div>
     </Tag>
   );

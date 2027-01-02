@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -106,7 +107,7 @@ export default function LotePage() {
           {b.options.formato === "lucabot" && editable && <p className="hint">Este archivo ya trae cuentas, categorías y un código por movimiento: entra tal cual. <b>Tus saldos de hoy no cambian</b>, y si lo vuelves a subir solo entra lo nuevo.</p>}
           {(s.cuentas_faltan?.length ?? 0) > 0 && editable && <div className="cp-note">Primero agrega en <Link href="/billetera">Mi billetera</Link>: <b>{s.cuentas_faltan!.join(", ")}</b>. Luego vuelve a subir el archivo.</div>}
           {(s.categorias_faltan?.length ?? 0) > 0 && editable && <p className="hint">Se crearán estas categorías que aún no tienes: {s.categorias_faltan!.join(", ")}.</p>}
-          {b.status === "importado" && (s.ajustes_explicados?.length ?? 0) > 0 && <div className="cp-note">⚖️ Tus ajustes de saldo: {s.ajustes_explicados!.map((a) => `${a.account_name}, ${a.pending_cents === 0 ? "todo explicado ✓" : `de ${soles(Math.abs(a.diff_cents))} falta explicar ${soles(Math.abs(a.pending_cents))}`}`).join(" · ")}</div>}
+          {b.status === "importado" && (s.ajustes_explicados?.length ?? 0) > 0 && <div className="cp-note"><Icono n="ajuste" size={16} style={{ marginRight: 6 }} />Tus ajustes de saldo: {s.ajustes_explicados!.map((a) => `${a.account_name}, ${a.pending_cents === 0 ? "todo explicado ✓" : `de ${soles(Math.abs(a.diff_cents))} falta explicar ${soles(Math.abs(a.pending_cents))}`}`).join(" · ")}</div>}
           {(s.errores?.length ?? 0) > 0 && <p className="hint" style={{ color: "var(--bad)" }}>No pude leer: {s.errores!.join(" · ")}</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
             {b.status === "listo" && <button className="btn" disabled={busy || !(s.a_importar ?? 0) || (s.cuentas_faltan?.length ?? 0) > 0} onClick={() => setSheet("importar")}>Importar {s.a_importar ?? 0} movimientos</button>}

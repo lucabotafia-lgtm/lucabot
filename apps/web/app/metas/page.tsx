@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -47,7 +48,7 @@ export default function Metas() {
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
       {q.loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={2} /><SkCard lines={3} /></div>}
       {data && activas.length === 0 && completas.length === 0 && (
-        <Empty emoji="🏁" title="Todavía no tienes metas" example={`Ej.: Viaje a Cusco ${sym()} 2,000 para julio. Te digo cuánto apartar al mes, a la semana o al día, y ese aporte se descuenta de tu Libre antes de gastar. También puedes decirle a LucaBot “meta cusco 2000 julio”.`} action={<button className="btn sm" onClick={() => setEdit("nueva")}>Crear mi primera meta</button>} />
+        <Empty icono="metas" title="Todavía no tienes metas" example={`Ej.: Viaje a Cusco ${sym()} 2,000 para julio. Te digo cuánto apartar al mes, a la semana o al día, y ese aporte se descuenta de tu Libre antes de gastar. También puedes decirle a LucaBot “meta cusco 2000 julio”.`} action={<button className="btn sm" onClick={() => setEdit("nueva")}>Crear mi primera meta</button>} />
       )}
       {data && principal && (
         <div className="card mt-hero" style={{ marginBottom: 10 }}>
@@ -59,7 +60,7 @@ export default function Metas() {
         </div>
       )}
       {data && data.month_pending_cents > 0 && (
-        <div className="card" style={{ marginBottom: 10, borderLeft: "4px solid var(--purple)" }}>
+        <div className="card" style={{ marginBottom: 10, borderLeft: "4px solid var(--teal)" }}>
           <div className="row" style={{ border: 0, padding: 0 }}><span>Aportes pendientes este mes</span><b className="tnum">{soles(data.month_pending_cents)}</b></div>
           <p className="hint">Ya están descontados de tu Libre para gastar. Cuando aportes, el Libre no cambia: solo se mueve de “pendiente” a tu ahorro.</p>
         </div>
@@ -70,7 +71,7 @@ export default function Metas() {
             <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
               <b>{g.emoji} {g.name}</b>
               <span style={{ display: "flex", gap: 6 }}>
-                {g.status === "pausada" && <span className="chip c-warn">⏸ pausada</span>}
+                {g.status === "pausada" && <span className="chip c-warn"><Icono n="pausar" size={16} style={{ marginRight: 6 }} />pausada</span>}
                 <span className="chip c-pur" title={PRIORIDAD[g.priority] ?? ""}>prioridad {g.priority}</span>
               </span>
             </div>
@@ -82,7 +83,7 @@ export default function Metas() {
             </div>
             {g.period_cents > 0 && (
               <div className="row" style={{ border: 0, padding: "4px 0 0", fontSize: 12 }}>
-                <span>🔁 {soles(g.period_cents)} {RITMO[g.rhythm].cada}{g.next_due ? ` · próximo ${fechaCorta(g.next_due)}` : ""}</span>
+                <span><Icono n="repetir" size={16} style={{ marginRight: 6 }} />{soles(g.period_cents)} {RITMO[g.rhythm].cada}{g.next_due ? ` · próximo ${fechaCorta(g.next_due)}` : ""}</span>
                 <span style={{ color: g.pending_period_cents > 0 ? "var(--warn-t)" : "var(--muted)" }}>{g.pending_period_cents > 0 ? `falta ${soles(g.pending_period_cents)}` : "se descuenta de tu Libre"}</span>
               </div>
             )}
@@ -95,7 +96,7 @@ export default function Metas() {
               <button className="btn sm ghost" onClick={() => setEdit(g)}>Editar</button>
               {g.status === "activa" ? <button className="btn sm ghost" onClick={() => accion(g, "pausar")}>Pausar</button> : <button className="btn sm ghost" onClick={() => accion(g, "reanudar")}>Reanudar</button>}
               <button className="btn sm ghost" onClick={() => accion(g, "completar")}>Completar</button>
-              <Link href={`/asesor?simular=${encodeURIComponent(`¿Me alcanza para adelantar ${g.name} (${soles(g.left_cents)} que faltan)${g.deadline ? ` antes del ${fechaCorta(g.deadline)}` : ""}?`)}`} className="btn sm ghost" style={{ gridColumn: "1 / -1" }}>🧮 Simular adelanto</Link>
+              <Link href={`/asesor?simular=${encodeURIComponent(`¿Me alcanza para adelantar ${g.name} (${soles(g.left_cents)} que faltan)${g.deadline ? ` antes del ${fechaCorta(g.deadline)}` : ""}?`)}`} className="btn sm ghost" style={{ gridColumn: "1 / -1" }}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />Simular adelanto</Link>
             </div>
           </div>
         ))}
@@ -130,7 +131,7 @@ export default function Metas() {
       {completas.length > 0 && (
         <div className="card" style={{ marginTop: 10, opacity: 0.85 }}>
           <div className="lbl" style={{ marginBottom: 4 }}>Completadas</div>
-          {completas.map((g) => <div className="row" key={g.id}><span>✅ {g.emoji} {g.name}</span><span className="amt muted">{soles(g.target_cents)}</span></div>)}
+          {completas.map((g) => <div className="row" key={g.id}><span><Icono n="hecho" size={16} style={{ marginRight: 6 }} />{g.emoji} {g.name}</span><span className="amt muted">{soles(g.target_cents)}</span></div>)}
         </div>
       )}
       <p className="hint" style={{ marginTop: 12 }}>Los aportes salen como transferencia a tu cuenta de ahorro y aparecen en <Link href="/calendario" className="link">Calendario</Link>.</p>
@@ -280,7 +281,7 @@ function AporteSheet({ goal, accounts, onClose, onDone }: { goal: GoalView | nul
       </select>
       <p className="hint">Se registra como transferencia {destino ? `a ${destino.name}` : "a tu cuenta de ahorro"} y avanza la meta. Tu Libre no cambia: el aporte ya estaba descontado.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
-      <button className="btn block" style={{ marginTop: 12 }} onClick={aportar} disabled={busy}>{busy ? "Registrando…" : "✅ Registrar aporte"}</button>
+      <button className="btn block" style={{ marginTop: 12 }} onClick={aportar} disabled={busy}>{busy ? "Registrando…" : <><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Registrar aporte</>}</button>
       {goal.pending_period_cents > 0 && <button className="btn block ghost" style={{ marginTop: 8 }} onClick={saltar} disabled={busy}>Este periodo no puedo: saltar el aporte</button>}
     </Sheet>
   );

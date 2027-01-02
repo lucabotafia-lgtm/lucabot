@@ -66,7 +66,7 @@ export function Compromisos() {
         <button className="btn sm" onClick={() => setEditar("nuevo")} style={{ whiteSpace: "nowrap" }}>+ Agregar</button>
       </div>
       {pend.length === 0 ? (
-        <Empty emoji="🧾" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Agregar” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
+        <Empty icono="compromisos" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Agregar” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
       ) : (
         <div className="card">
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Sale de tus cuentas · {pend.length}</span><b className="tnum">{soles(total)}</b></div>
@@ -102,7 +102,7 @@ export function Compromisos() {
       {pagados.length > 0 && (
         <div className="card" style={{ marginTop: 10, opacity: 0.85 }}>
           <div className="lbl" style={{ marginBottom: 4 }}>Pagados este mes</div>
-          {pagados.map((k) => <div className="row" key={`${k.id}-${k.due_date}`}><span>✅ {k.emoji} {k.name} · {fechaCorta(k.due_date)}</span><span className="amt muted">{soles(k.amount_cents)}</span></div>)}
+          {pagados.map((k) => <div className="row" key={`${k.id}-${k.due_date}`}><span><Icono n="hecho" size={15} style={{ marginRight: 5, color: "var(--ok)" }} />{k.emoji} {k.name} · {fechaCorta(k.due_date)}</span><span className="amt muted">{soles(k.amount_cents)}</span></div>)}
         </div>
       )}
       {todos.data && (activos.length > 0 || pausados.length > 0) && (

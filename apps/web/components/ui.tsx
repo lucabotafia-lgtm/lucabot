@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "./Icono";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Color } from "@/lib/types";
@@ -144,10 +145,10 @@ export function SkCard({ lines = 3, tall = false }: { lines?: number; tall?: boo
 
 /* ---------- estado vacío ---------- */
 
-export function Empty({ emoji = "🌱", title, example, action }: { emoji?: string; title: string; example: string; action?: ReactNode }) {
+export function Empty({ emoji, icono = "brote", title, example, action }: { emoji?: string; icono?: string; title: string; example: string; action?: ReactNode }) {
   return (
     <div className="card fade-up" style={{ textAlign: "center", padding: "22px 16px" }}>
-      <div style={{ fontSize: 34 }}>{emoji}</div>
+      <div style={{ fontSize: 34, color: "var(--marca)" }}>{emoji ?? <Icono n={icono} size={34} />}</div>
       <div style={{ fontWeight: 700, marginTop: 6 }}>{title}</div>
       <p className="hint" style={{ margin: "4px auto 12px", maxWidth: 360 }}>{example}</p>
       {action}

@@ -2,6 +2,10 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.24.0 · 2 ene 2027* · La web y la app se ven más limpias',
+  '· Íconos de una sola familia en menús y botones. Tus categorías y compromisos siguen con su emoji.',
+  '· En el celular, el botón "+" está en la barra de abajo y ya no tapa nada.',
+  '',
   '*v0.23.0 · 2 ene 2027* · Lo que ya tomaste del mes que viene',
   '· Debajo de tu Libre ves cuánto de tu próximo pago de tarjeta ya gastaste: cuotas, compras y cargos que vienen. Sube con cada compra y no cambia tu Libre de este mes.',
   '· En el celular, *Más* muestra todo LucaBot en una cuadrícula, y en *Compromisos* tocas un pago para pagarlo, editarlo o pausarlo.',

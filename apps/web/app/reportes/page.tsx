@@ -1,5 +1,6 @@
 "use client";
 
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -14,7 +15,7 @@ type Tab = "tipos" | "dondeva" | "hormiga" | "anual" | "medios" | "regla" | "sem
 type Seg = "gastos" | "ingresos" | "transferencias";
 const ANIO = String(hoy().getFullYear());
 // Pestañas del Preview (Tipos y categorías · Dónde se te va · Hormiga · Tu <año>) más las que ya existían
-const TABS: [Tab, string][] = [["tipos", "Tipos y categorías"], ["dondeva", "Dónde se te va"], ["hormiga", "🐜 Hormiga"], ["anual", `Tu ${ANIO}`], ["medios", "Por dónde pagas"], ["regla", "50 / 30 / 20"], ["semana", "Día de la semana"]];
+const TABS: [Tab, string][] = [["tipos", "Tipos y categorías"], ["dondeva", "Dónde se te va"], ["hormiga", "Hormiga"], ["anual", `Tu ${ANIO}`], ["medios", "Por dónde pagas"], ["regla", "50 / 30 / 20"], ["semana", "Día de la semana"]];
 const ALIAS: Record<string, Tab> = { gastos: "tipos", ingresos: "tipos", transferencias: "tipos" };
 const MES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"];
 const mesCorto = (m: string) => MES_CORTO[Number(m.slice(5, 7)) - 1] ?? m;
@@ -52,11 +53,11 @@ function Reportes() {
     <div className="fade-up">
       <PageTitle extra={
         <span style={{ position: "relative" }}>
-          <button className="btn sm ghost" onClick={() => setExp((v) => !v)} aria-expanded={exp}>⬇ Exportar · PDF · CSV</button>
+          <button className="btn sm ghost" onClick={() => setExp((v) => !v)} aria-expanded={exp}><Icono n="importar" size={16} style={{ marginRight: 6 }} />Exportar · PDF · CSV</button>
           {exp && (
             <span className="card rp-exp" onMouseLeave={() => setExp(false)}>
-              <a className="btn sm block" href={pdf} download onClick={() => setExp(false)}>📄 PDF del mes{period === "mes" ? ` · ${label}` : ""}</a>
-              <a className="btn sm ghost block" href={csv} download onClick={() => setExp(false)} style={{ marginTop: 6 }}>📊 CSV {label} (Excel)</a>
+              <a className="btn sm block" href={pdf} download onClick={() => setExp(false)}><Icono n="pdf" size={16} style={{ marginRight: 6 }} />PDF del mes{period === "mes" ? ` · ${label}` : ""}</a>
+              <a className="btn sm ghost block" href={csv} download onClick={() => setExp(false)} style={{ marginTop: 6 }}><Icono n="grafico" size={16} style={{ marginRight: 6 }} />CSV {label} (Excel)</a>
               <small className="muted" style={{ display: "block", marginTop: 6 }}>El PDF es el resumen mensual; para el listado de movimientos usa el PDF de Transacciones.</small>
             </span>
           )}
@@ -119,7 +120,7 @@ function TablaMeses({ months, lines, totals, total, head, totalLabel, invert = f
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const anual = months.length > 1;
   const max = Math.max(1, ...lines.map((l) => l.total_cents));
-  if (!lines.length) return <Empty emoji="📭" title="Nada en este periodo" example="Cuando registres movimientos aquí aparecen agrupados mes a mes." />;
+  if (!lines.length) return <Empty icono="bandeja" title="Nada en este periodo" example="Cuando registres movimientos aquí aparecen agrupados mes a mes." />;
   const Row = ({ l, sub = false }: { l: RepLine; sub?: boolean }) => (
     <tr className={sub ? "rp-sub" : ""} onClick={() => l.children?.length && setOpen((o) => ({ ...o, [l.id]: !o[l.id] }))} style={{ cursor: l.children?.length ? "pointer" : "default" }}>
       <td style={{ whiteSpace: "nowrap", paddingLeft: sub ? 22 : 8 }}>{!sub && l.children?.length ? <span className="muted" style={{ display: "inline-block", width: 12 }}>{open[l.id] ? "▾" : "▸"}</span> : null}{l.emoji} {l.name}</td>
@@ -196,7 +197,7 @@ function Tipos({ r, pc }: { r: Resumen; pc: boolean }) {
         {g.other_total_cents > 0 && <small className="muted">Además salieron {soles(g.other_total_cents)} que no son gasto (préstamo otorgado, deuda devuelta).</small>}
       </div>
       {anual && g.total_cents > 0 && <div className="card"><div className="lbl" style={{ marginBottom: 4 }}>Mes a mes</div><Bars bars={bars} h={150} legend={[{ color: "var(--teal)", text: "gasto del mes" }]} /></div>}
-      {!g.lines.length ? <Empty emoji="📋" title={`Tu primer reporte llega el 1 de ${mesNombre((hoy().getMonth() + 1) % 12)}`} example="Los reportes comparan meses; con pocos días de datos todavía no hay patrón. Mientras tanto, Flujo de caja te dice cómo vas." /> : (
+      {!g.lines.length ? <Empty icono="reportes" title={`Tu primer reporte llega el 1 de ${mesNombre((hoy().getMonth() + 1) % 12)}`} example="Los reportes comparan meses; con pocos días de datos todavía no hay patrón. Mientras tanto, Flujo de caja te dice cómo vas." /> : (
         <div className="card" style={{ padding: "8px 0 4px" }}>
           <div className="scrollx">
             <table className="mt rp-table" style={{ width: "100%", fontSize: 12 }}>
@@ -247,7 +248,7 @@ function Ranking({ titulo, color, rows }: { titulo: string; color: string; rows:
 
 function DondeVa({ r, pc }: { r: Resumen; pc: boolean }) {
   const d = r.donde_va;
-  if (!d.total_cents) return <Empty emoji="🧭" title="Sin gastos en el periodo" example="Cuando registres gastos verás tus top categorías y top comercios, con cuántas veces y cuánto por vez." />;
+  if (!d.total_cents) return <Empty icono="brujula" title="Sin gastos en el periodo" example="Cuando registres gastos verás tus top categorías y top comercios, con cuántas veces y cuánto por vez." />;
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc ? "1fr 1fr" : "1fr", alignItems: "start" }}>
@@ -263,7 +264,7 @@ function DondeLlega({ r, pc }: { r: Resumen; pc: boolean }) {
   const g = r.ingresos;
   const rows = [...g.lines, ...g.other_lines].map((l) => ({ name: l.name, emoji: l.emoji, amount_cents: l.total_cents, count: l.count, per_time_cents: Math.round(l.total_cents / Math.max(1, l.count)), other: g.other_lines.includes(l) }));
   const mx = Math.max(1, ...rows.map((x) => x.amount_cents));
-  if (!rows.length) return <Empty emoji="💰" title="Sin ingresos en el periodo" example="Registra tu sueldo y lo que te llega: aquí verás de dónde viene, cuántas veces y cuánto por vez." />;
+  if (!rows.length) return <Empty icono="efectivo" title="Sin ingresos en el periodo" example="Registra tu sueldo y lo que te llega: aquí verás de dónde viene, cuántas veces y cuánto por vez." />;
   return (
     <div className="card" style={{ maxWidth: pc ? 620 : undefined }}>
       <div className="lbl" style={{ marginBottom: 4 }}>De dónde te llega · {g.range.label} · {soles(g.total_cents)}</div>
@@ -287,7 +288,7 @@ function TuAnio({ year, pc }: { year: string; pc: boolean }) {
   const a = q.data;
   if (q.error) return <ErrorCard msg={q.error} retry={q.refetch} />;
   if (!a) return <SkCard lines={6} tall />;
-  if (!a.ready) return <Empty emoji="🎁" title={`Tu ${year} se arma con tus movimientos`} example="Con el primer mes registrado ya aparecen los 9 números del año y las tarjetas para compartir." />;
+  if (!a.ready) return <Empty icono="regalo" title={`Tu ${year} se arma con tus movimientos`} example="Con el primer mes registrado ya aparecen los 9 números del año y las tarjetas para compartir." />;
   const mask = (v: string) => (ocultar ? v.replace(/(S\/\.|US\$|\$|€|₲|Bs)\s?[\d,.]+/g, "$1 ••••") : v);
   const compartir = () => {
     const txt = [`Mi ${a.year} con LucaBot`, ...a.kpis.map((k) => `${k.title}: ${mask(k.value)} (${k.detail})`)].join("\n");
@@ -378,8 +379,8 @@ function HormigaCards({ h, pc }: { h: Hormiga; pc: boolean }) {
     <div style={{ display: "grid", gap: 10, gridTemplateColumns: pc ? "1.3fr 1fr" : "1fr", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 10 }}>
         <div className="card">
-          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">🐜 Hormiga · {h.label}</span><b style={{ fontSize: 18 }}>{soles(h.total_cents)}</b></div>
-          {h.count === 0 ? <Empty emoji="🧹" title="Sin gastos hormiga" example={`Ningún gasto de ${soles(h.threshold_cents)} o menos en este periodo. Bien ahí.`} /> : (
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl"><Icono n="hormiga" size={16} style={{ marginRight: 6 }} />Hormiga · {h.label}</span><b style={{ fontSize: 18 }}>{soles(h.total_cents)}</b></div>
+          {h.count === 0 ? <Empty icono="limpiar" title="Sin gastos hormiga" example={`Ningún gasto de ${soles(h.threshold_cents)} o menos en este periodo. Bien ahí.`} /> : (
             <>
               <small className="muted" style={{ display: "block", marginBottom: 8 }}>{h.count} gastos de {soles(h.threshold_cents)} o menos que juntos son el <b>{h.pct_of_expense} %</b> de lo que gastaste.</small>
               {h.groups.map((g) => (
@@ -418,7 +419,7 @@ function Medios({ r }: { r: Resumen }) {
   const m = r.medios;
   const colorDe = (k: number) => CAT_COLORS[k % CAT_COLORS.length] ?? "var(--teal)";
   const parts = m.items.map((i, k) => ({ pct: i.pct, color: colorDe(k) }));
-  if (!m.items.length) return <Empty emoji="💳" title="Sin gastos en el periodo" example="Cuando registres gastos verás con qué medio pagaste cada uno." />;
+  if (!m.items.length) return <Empty icono="tarjetas" title="Sin gastos en el periodo" example="Cuando registres gastos verás con qué medio pagaste cada uno." />;
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Por dónde pagas · {r.gastos.range.label}</span><b>{soles(m.total_cents)}</b></div>
@@ -466,7 +467,7 @@ function Semana({ r }: { r: Resumen }) {
   const s = r.semana;
   const bars: Bar[] = s.items.map((i) => ({ label: i.label, value: i.avg_cents, color: i.dow === s.max_dow ? "var(--bad)" : i.dow === s.min_dow ? "var(--ok)" : "var(--teal)" }));
   const total = s.items.reduce((a, i) => a + i.amount_cents, 0);
-  if (!total) return <Empty emoji="📅" title="Sin gastos en el periodo" example="Con unas semanas de registro verás qué día de la semana gastas más." />;
+  if (!total) return <Empty icono="calendario" title="Sin gastos en el periodo" example="Con unas semanas de registro verás qué día de la semana gastas más." />;
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Promedio por día de la semana · {r.gastos.range.label}</span><b>{soles(total)}</b></div>

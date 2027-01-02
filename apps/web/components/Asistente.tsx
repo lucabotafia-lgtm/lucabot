@@ -153,8 +153,8 @@ export function AsistenteSheet({ open, onClose, inicial }: { open: boolean; onCl
       </div>
       <form className="askin" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
         <input ref={input} className="as-input" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={grabando ? "Escuchando…" : esperando.current ? `Monto de ${esperando.current.monto_para.toLowerCase()}…` : "Escribe o toca el micro…"} aria-label="Pregunta" autoComplete="off" />
-        {hayVoz && <button type="button" className={`as-mic${grabando ? " on" : ""}`} aria-label={grabando ? "Detener dictado" : "Dictar"} aria-pressed={grabando} onClick={dictar}>🎙️</button>}
-        <button type="submit" className="as-send" aria-label="Enviar" disabled={busy || !texto.trim()}>➤</button>
+        {hayVoz && <button type="button" className={`as-mic${grabando ? " on" : ""}`} aria-label={grabando ? "Detener dictado" : "Dictar"} aria-pressed={grabando} onClick={dictar}><Icono n="voz" size={16} /></button>}
+        <button type="submit" className="as-send" aria-label="Enviar" disabled={busy || !texto.trim()}><Icono n="enviar" size={16} /></button>
       </form>
       <p className="hint" style={{ margin: "6px 0 0" }}>Lo que hace solo y lo que pregunta lo eliges en <Link href="/configuracion/asistente" className="link" onClick={onClose}>Configuración › Asistente</Link>.</p>
     </Sheet>
@@ -180,7 +180,7 @@ function Burbuja({ r, usadas, soloUno, onSoloUno, onAccion }: { r: Respuesta; us
         <div className="as-card">
           <div className="lbl" style={{ margin: "0 0 4px" }}>{r.requiere_ok ? "Cambios por aprobar" : "Registrado"}</div>
           {r.items.map((it) => <Item key={it.n} it={it} />)}
-          <p className="hint" style={{ margin: "4px 0 0" }}>🔁 = mueve plata entre cuentas</p>
+          <p className="hint" style={{ margin: "4px 0 0" }}><Icono n="repetir" size={16} style={{ marginRight: 6 }} />= mueve plata entre cuentas</p>
         </div>
       )}
       {(vigentes.length > 0 || (solos.length > 1 && !usadas)) && (
@@ -200,9 +200,9 @@ function Item({ it }: { it: PropuestaItem }) {
   return (
     <div className="row" style={{ padding: "4px 0", fontSize: 12, alignItems: "flex-start" }}>
       <span>
-        {it.mueve_plata && <span title="Mueve plata entre cuentas" aria-label="mueve plata">🔁 </span>}
+        {it.mueve_plata && <span title="Mueve plata entre cuentas" aria-label="mueve plata"><Icono n="repetir" size={16} /></span>}
         <b>{it.descripcion}</b>{it.cuenta ? ` · ${it.cuenta}` : ""}{it.categoria ? ` · ${it.categoria}` : ""}
-        {it.aviso && <><br /><small style={{ color: "var(--warn, #b7791f)" }}>⚠️ {it.aviso}</small></>}
+        {it.aviso && <><br /><small style={{ color: "var(--warn, #b7791f)" }}><Icono n="aviso" size={16} style={{ marginRight: 6 }} />{it.aviso}</small></>}
       </span>
       <b className="amt" style={{ whiteSpace: "nowrap" }}>{it.tipo === "ingreso" ? "+" : ""}{soles(it.monto_cents)}</b>
     </div>

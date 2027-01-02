@@ -1,5 +1,6 @@
 "use client";
 // Inversiones: cuánto valen, cuánto pusiste y cuánto ganaste, mes a mes. En PC el detalle se abre a la derecha.
+import { Icono } from "@/components/Icono";
 import { moneda, sym, symDe } from "@/lib/moneda";
 import { useCallback, useEffect, useState } from "react";
 import { apiInversiones, type InvKind, type InvMonth, type InvMove, type Inversion, type Portafolio } from "@/lib/api.inversiones";
@@ -46,7 +47,7 @@ export default function Inversiones() {
   const lista = (
     <div style={{ display: "grid", gap: 10 }}>
       {p.items.length === 0 ? (
-        <Empty emoji="📈" title="Todavía no tienes inversiones" example="Un fondo mutuo, un plazo fijo, acciones o cripto. Pones cuánto invertiste y, cuando cambie, cuánto vale: LucaBot te dice cuánto ganaste cada mes." action={<button className="btn" onClick={() => setNueva(true)}>+ Agregar</button>} />
+        <Empty icono="inversiones" title="Todavía no tienes inversiones" example="Un fondo mutuo, un plazo fijo, acciones o cripto. Pones cuánto invertiste y, cuando cambie, cuánto vale: LucaBot te dice cuánto ganaste cada mes." action={<button className="btn" onClick={() => setNueva(true)}>+ Agregar</button>} />
       ) : (
         <>
           <div className="hero">
@@ -144,7 +145,7 @@ function Detalle({ i, onMov, onEdit, onBorrar }: { i: Inversion; onMov: (t: InvM
           <div className="row" key={m.id}>
             <span>{NOMBRE[m.type]}<br /><small className="muted">{fechaCorta(m.date)}{m.account_name ? ` · ${m.type === "aporte" ? "salió de" : "entró a"} ${m.account_name}` : ""}</small></span>
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}><b className="tnum">{m.type === "retiro" ? "−" : m.type === "aporte" ? "+" : ""}{plata(m.amount_cents, i.currency)}</b>
-              {i.moves.length > 1 && (quitar === m.id ? <button className="btn sm" style={{ background: "var(--bad)" }} onClick={() => { setQuitar(null); onBorrar(m); }}>¿Borrar?</button> : <button aria-label={`Borrar ${NOMBRE[m.type]} del ${fechaCorta(m.date)}`} onClick={() => setQuitar(m.id)} style={{ background: "none", border: 0, color: "var(--muted)", minWidth: 32, minHeight: 32 }}>✕</button>)}</span>
+              {i.moves.length > 1 && (quitar === m.id ? <button className="btn sm" style={{ background: "var(--bad)" }} onClick={() => { setQuitar(null); onBorrar(m); }}>¿Borrar?</button> : <button aria-label={`Borrar ${NOMBRE[m.type]} del ${fechaCorta(m.date)}`} onClick={() => setQuitar(m.id)} style={{ background: "none", border: 0, color: "var(--muted)", minWidth: 32, minHeight: 32 }}><Icono n="cerrar" size={16} /></button>)}</span>
           </div>
         ))}
         {i.moves.length > 5 && <button className="link" style={{ background: "none", border: 0, padding: "8px 0" }} onClick={() => setTodos(!todos)}>{todos ? "Ver menos" : `Ver los ${i.moves.length}`}</button>}
