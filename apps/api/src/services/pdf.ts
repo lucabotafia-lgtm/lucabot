@@ -169,7 +169,7 @@ export async function pdfTransacciones(i: PdfTxInput): Promise<Buffer> {
     { title: 'Categoría', width: 100, key: 'categoria' }, { title: 'Medio', width: 92, key: 'medio' }, { title: 'Monto', width: 65, key: 'monto', align: 'right' }
   ];
   const rows = i.rows.map((r) => ({
-    fecha: r.fecha, hora: r.hora, descripcion: r.descripcion + (r.estado === 'por_clasificar' ? ' (por clasificar)' : ''), categoria: r.tipo === 'transferencia' ? 'Transferencia' : r.categoria, medio: r.medio,
+    fecha: r.fecha, hora: r.hora, descripcion: r.descripcion + (r.estado === 'por_clasificar' ? ' (por clasificar)' : ''), categoria: r.tipo === 'transferencia' ? (r.categoria === 'Plata de paso' ? r.categoria : 'Transferencia') : r.categoria, medio: r.medio,
     monto: r.tipo === 'gasto' ? `−${S(r.monto_cents)}` : r.tipo === 'ingreso' ? `+${S(r.monto_cents)}` : S(r.monto_cents), tone: r.tipo === 'gasto' ? 'neg' : r.tipo === 'ingreso' ? 'pos' : ''
   }));
   p.table(cols, rows, { colorKey: 'tone' });

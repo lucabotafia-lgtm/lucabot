@@ -18,6 +18,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   const [catId, setCatId] = useState<string | null>(null);
   const [tipo, setTipo] = useState<Tx["type"]>("gasto");
   const [toId, setToId] = useState<string | null>(null);
+  const [paso, setPaso] = useState<null | "entra" | "sale">(null);
   const [accId, setAccId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
   const [horaS, setHoraS] = useState("");
@@ -38,6 +39,7 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
     setCatId(tx.category?.id ?? null);
     setAccId(tx.account?.id ?? null);
     setTipo(tx.type); setToId(tx.to_account?.id ?? null);
+    setPaso(tx.passthrough ? (tx.to_account ? "entra" : "sale") : null); if (tx.passthrough && tx.to_account) setAccId(tx.to_account.id);
     // el API devuelve occurred_at en UTC (Z): fecha y hora se editan en la hora local del navegador
     const local = isoLocal(new Date(tx.occurred_at));
     setFecha(local.slice(0, 10));
@@ -64,7 +66,8 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
   }, [catId, cats]);
   if (!tx) return null;
   // aporte a una inversión: sale de la cuenta y no llega a otra; se edita el monto, no el destino
-  const aFuera = tx.type === "transferencia" && !tx.to_account && tipo === "transferencia";
+  const aFuera = tx.type === "transferencia" && !tx.to_account && !tx.passthrough && tipo === "transferencia" && !paso;
+  const esPaso = tipo === "transferencia" && !!paso;
 
   async function guardar(extra: { status?: "confirmada" } = {}) {
     if (!tx) return;
@@ -75,10 +78,11 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       const enMoneda = tx.currency && tx.currency !== "PEN";
       const fxNum = enMoneda ? parseFloat(fx.replace(",", ".")) : NaN;
       if (enMoneda && !(fxNum > 0)) throw new Error("Pon el tipo de cambio (mayor a 0).");
-      if (tipo === "transferencia" && !aFuera && (!accId || !toId || accId === toId)) throw new Error("Elige de qué cuenta salió y a cuál llegó.");
+      if (esPaso && !accId) throw new Error("Elige la cuenta.");
+      if (tipo === "transferencia" && !aFuera && !esPaso && (!accId || !toId || accId === toId)) throw new Error("Elige de qué cuenta salió y a cuál llegó.");
       const t = await api.patchTx(tx.id, {
-        ...(tipo !== tx.type ? { type: tipo } : {}), ...(aFuera ? {} : tipo === "transferencia" ? { to_account_id: toId } : tx.type === "transferencia" ? { to_account_id: null } : {}),
-        amount_cents: cents, category_id: tipo === "transferencia" ? null : catId, account_id: accId, merchant: desc.trim() || null, payee: tipo === "transferencia" ? null : quien.trim() || null, note: nota || null,
+        ...(tipo !== tx.type ? { type: tipo } : {}), ...(esPaso ? { to_account_id: paso === "entra" ? accId : null } : aFuera ? {} : tipo === "transferencia" ? { to_account_id: toId } : tx.type === "transferencia" ? { to_account_id: null } : {}),
+        amount_cents: cents, category_id: tipo === "transferencia" ? null : catId, account_id: esPaso && paso === "entra" ? null : accId, ...(esPaso || tx.passthrough ? { passthrough: esPaso } : {}), merchant: desc.trim() || null, payee: tipo === "transferencia" && !esPaso ? null : quien.trim() || null, note: nota || null,
         occurred_at: `${fecha}T${horaS || "12:00"}:00`, ...(enMoneda ? { currency: tx.currency, fx_rate: fxNum } : {}), ...extra,
       } as Parameters<typeof api.patchTx>[1]);
       onSaved(t);
@@ -116,6 +120,14 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
       <div className="seg" role="radiogroup" aria-label="Tipo de movimiento" style={{ marginBottom: 12 }}>
         {([["gasto", "Gasto"], ["ingreso", "Ingreso"], ["transferencia", "Entre mis cuentas"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={tipo === k} aria-pressed={tipo === k} onClick={() => cambiarTipo(k)}>{l}</button>)}
       </div>
+      {tipo === "transferencia" && (
+        <div style={{ marginBottom: 12 }}>
+          <div className="chips" role="radiogroup" aria-label="Tipo de transferencia">
+            {([[null, "🔄 De una cuenta mía a otra"], ["entra", "🤲 Plata de paso que entró"], ["sale", "🤲 Plata de paso que salió"]] as const).map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={paso === k} aria-pressed={paso === k} onClick={() => setPaso(k)}>{l}</button>)}
+          </div>
+          {paso && <p className="hint">Plata de otra persona que pasa por tu cuenta: no cuenta como gasto ni como ingreso.</p>}
+        </div>
+      )}
 
       {tx.currency && tx.currency !== "PEN" && (
         <div className="card" style={{ padding: "8px 12px", marginBottom: 10, borderLeft: "4px solid var(--purple)" }}>
@@ -129,9 +141,9 @@ export function TxEditor({ tx, onClose, onSaved, onDeleted }: {
 
       <label className="lbl" htmlFor="e-desc">Descripción</label>
       <input id="e-desc" className="field" placeholder={tipo === "gasto" ? "¿Qué compraste?" : tipo === "ingreso" ? "¿De qué fue?" : "Opcional"} value={desc} onChange={(e) => setDesc(e.target.value)} />
-      {tipo !== "transferencia" && (
+      {(tipo !== "transferencia" || paso) && (
         <div style={{ marginTop: 12 }}>
-          <label className="lbl" htmlFor="e-quien">{tipo === "ingreso" ? "Recibido de" : "Pagado a"}</label>
+          <label className="lbl" htmlFor="e-quien">{tipo === "ingreso" || (esPaso && paso === "entra") ? "Recibido de" : "Pagado a"}</label>
           <input id="e-quien" className="field" placeholder="Tienda o persona" value={quien} onChange={(e) => setQuien(e.target.value)} />
         </div>
       )}

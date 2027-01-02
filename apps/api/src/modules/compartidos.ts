@@ -6,12 +6,13 @@ import {
   createSpace, findSpace, updateSpace, listMembers, setMemberShare, joinSpaceByCode, setSharedAccount, findAccount, findTx, findCategory,
   shareExpense, unshareExpense, addSettlement, upsertSpaceBudget, deleteSpaceBudget, createSpaceGoal, contributeSpaceGoal, updateSpaceGoal,
   createAdditionalCard, findAdditionalCard, updateAdditionalCard, payLoan, sharedPartForMonth, isSharedAccount, monthInfo,
-  createImportBatch, findImportBatch, listImportBatches, updateImportBatch, deleteImportBatch, insertImportRows, undoImportBatch,
+  createImportBatch, findImportBatch, listImportBatches, updateImportBatch, deleteImportBatch, insertImportRows, insertHistorial, ajustarAperturas, undoImportBatch,
   categoryIndex, type ImportRow, type ImportKind
 } from '@lucabot/core';
 import { badRequest, notFound, conflict } from '../errors.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { spacesOverview, spaceDetail, inviteText, ensureInvite, registerCardConsumo, currentMonth } from '../services/compartidos.js';
+import { crearCategorias } from '../importar/formato.js';
 import { startBatchJob, buildTableRows, previewCtx, toInstant, reconcileRows } from '../importar/jobs.js';
 import { summarize } from '../importar/preview.js';
 import type { Mapping, Table } from '../importar/tabla.js';
@@ -344,7 +345,7 @@ async function importarRoutes(app: FastifyInstance) {
       if (!hits(r)) return r;
       changed++;
       const n: ImportRow = { ...r };
-      if (p.set.category_id !== undefined) { n.category_id = p.set.category_id; n.category_label = p.set.category_id ? idx.label(p.set.category_id) : null; }
+      if (p.set.category_id !== undefined) { n.cat_text = null; n.category_id = p.set.category_id; n.category_label = p.set.category_id ? idx.label(p.set.category_id) : null; }
       if (p.set.account_id !== undefined) n.account_id = p.set.account_id;
       if (p.set.type !== undefined) n.type = p.set.type;
       if (p.set.description !== undefined) n.description = p.set.description;
@@ -353,17 +354,25 @@ async function importarRoutes(app: FastifyInstance) {
       if (p.set.include !== undefined) { n.include = p.set.include && n.amount_cents > 0; if (!p.set.include && n.state === 'nuevo') n.state = 'omitido'; if (p.set.include && n.state === 'omitido') n.state = 'nuevo'; }
       return n;
     });
-    if (p.set.amount_cents !== undefined || p.set.date !== undefined || p.set.type !== undefined || p.set.description !== undefined) rows = await reconcileRows(db, u, rows);
-    await updateImportBatch(db, b.id, { rows, summary: summarize(rows) });
-    return { ok: true, changed, rows, summary: summarize(rows) };
+    if (b.options.formato !== 'lucabot' && (p.set.amount_cents !== undefined || p.set.date !== undefined || p.set.type !== undefined || p.set.description !== undefined)) rows = await reconcileRows(db, u, rows);
+    await updateImportBatch(db, b.id, { rows, summary: { ...(b.options.formato === 'lucabot' ? b.summary : {}), ...summarize(rows) } });
+    return { ok: true, changed, rows, summary: { ...(b.options.formato === 'lucabot' ? b.summary : {}), ...summarize(rows) } };
   });
 
   app.post<{ Params: { id: string } }>('/api/importar/lotes/:id/importar', async (req) => {
     const u = currentUser(req);
     const b = await myBatch(u.id, req.params.id);
     if (b.status !== 'listo') throw conflict(b.status === 'procesando' ? 'Espera a que termine de leer el archivo' : 'Este lote ya se importó o se deshizo');
+    const lb = b.options.formato === 'lucabot';
+    const faltan = (b.summary.cuentas_faltan as string[] | undefined) ?? [];
+    if (lb && faltan.length) throw badRequest(`Primero agrega en Mi billetera: ${faltan.join(', ')}. Luego vuelve a subir el archivo.`);
     await updateImportBatch(db, b.id, { status: 'importando', stage: 'Guardando movimientos' });
     try {
+      if (lb) {
+        const h = await insertHistorial(db, u.id, b.id, await crearCategorias(db, u.id, b.rows), u.timezone, toInstant);
+        await updateImportBatch(db, b.id, { status: 'importado', stage: null, rows: h.rows, imported_count: h.count, imported_at: new Date(), summary: { ...b.summary, ...summarize(h.rows), importados: h.count, ajustes: h.ajustes } });
+        return { ok: true, imported: h.count };
+      }
       const r = await insertImportRows(db, u.id, b.id, b.rows, u.timezone, toInstant);
       await updateImportBatch(db, b.id, { status: 'importado', stage: null, rows: r.rows, imported_count: r.count, imported_at: new Date(), summary: { ...summarize(r.rows), importados: r.count } });
       return { ok: true, imported: r.count };
@@ -379,6 +388,7 @@ async function importarRoutes(app: FastifyInstance) {
     const b = await myBatch(u.id, req.params.id);
     if (b.status !== 'importado') throw conflict('Solo se deshace un lote ya importado');
     const n = await undoImportBatch(db, u.id, b.id);
+    if (b.summary.ajustes) await ajustarAperturas(db, u.id, b.summary.ajustes as Record<string, number>, 1);
     await updateImportBatch(db, b.id, { status: 'deshecho', undone_at: new Date(), rows: b.rows.map((r) => ({ ...r, tx_id: null })), summary: { ...b.summary, deshechos: n } });
     return { ok: true, removed: n };
   });

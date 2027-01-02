@@ -4,6 +4,8 @@ import { many, one } from './pool.js';
 import { createTx } from './transactions.js';
 import { esTienda } from '../tiendas.js';
 import type { TxType } from '../types.js';
+import { dedupeHash } from '../calc.js';
+import { listAccounts } from './accounts.js';
 import { dayStart, dayEnd, addDays } from '../dates.js';
 
 export type ImportKind = 'whatsapp' | 'tabla' | 'estado_cuenta';
@@ -31,6 +33,8 @@ export interface ImportRow {
   match_id?: string | null;        // movimiento ya existente con el que calza
   include: boolean;                // se importa o no (el usuario puede cambiarlo)
   tx_id?: string | null;           // id creado al importar
+  // formato LucaBot (lo demás no los usa)
+  key?: string; cat_text?: [string, string] | null; to_account_id?: string | null; passthrough?: boolean; payee?: string | null; orig_cents?: number; fx_rate?: number | null; installments?: number | null;
 }
 
 export interface ImportBatch {
@@ -80,10 +84,10 @@ export async function deleteImportBatch(db: Db, userId: string, id: string): Pro
 }
 
 /** Movimientos existentes del usuario en un rango (para conciliar: misma fecha ±1 día y mismo monto) */
-export interface ExistingTx { id: string; type: TxType; amount_home_cents: number; day: string; merchant: string | null; account_id: string | null; import_batch_id: string | null }
+export interface ExistingTx { id: string; type: TxType; amount_home_cents: number; day: string; merchant: string | null; account_id: string | null; import_batch_id: string | null; to_account_id?: string | null; import_key?: string | null }
 
 export async function existingForReconcile(db: Db, userId: string, from: string, to: string, tz: string): Promise<ExistingTx[]> {
-  return many(db, `select id, type, amount_home_cents, to_char(occurred_at at time zone $4, 'YYYY-MM-DD') as day, nullif(concat_ws(' ', payee, merchant), '') as merchant, account_id, import_batch_id
+  return many(db, `select id, type, amount_home_cents, to_char(occurred_at at time zone $4, 'YYYY-MM-DD') as day, nullif(concat_ws(' ', payee, merchant), '') as merchant, account_id, import_batch_id, to_account_id, import_key
     from transactions where user_id = $1 and status <> 'por_confirmar' and amount_cents > 0 and occurred_at between $2 and $3`,
     [userId, dayStart(addDays(from, -1), tz), dayEnd(addDays(to, 1), tz), tz]);
 }
@@ -109,4 +113,27 @@ export async function insertImportRows(db: Db, userId: string, batchId: string, 
 export async function undoImportBatch(db: Db, userId: string, batchId: string): Promise<number> {
   const r = await db.query(`delete from transactions where user_id = $1 and import_batch_id = $2`, [userId, batchId]);
   return r.rowCount ?? 0;
+}
+
+/** Historial en formato LucaBot: inserta por bloques y mueve la apertura de cada cuenta para que el saldo de hoy quede igual (lo que el usuario puso es lo real).
+ *  Devuelve cuánto movió cada saldo, para poder deshacerlo. */
+export async function insertHistorial(db: Db, userId: string, batchId: string, rows: ImportRow[], tz: string, toInstant: (date: string, time: string | null | undefined, tz: string) => Date): Promise<{ rows: ImportRow[]; count: number; ajustes: Record<string, number> }> {
+  const antes = new Map((await listAccounts(db, userId, true)).map((a) => [a.id, a.balance_cents]));
+  const sel = rows.filter((r) => r.include && r.amount_cents > 0 && !r.tx_id); const ids = new Map<string, string>();
+  for (let i = 0; i < sel.length; i += 500) {
+    const data = sel.slice(i, i + 500).map((r) => ({ k: r.key ?? null, type: r.type, amount: r.orig_cents ?? r.amount_cents, cur: r.currency || 'PEN', fx: r.fx_rate ?? null, home: r.amount_cents, acc: r.account_id, dest: r.to_account_id ?? null, cat: r.category_id, merchant: r.description || null, payee: r.payee ?? null, note: r.note ?? null,
+      at: toInstant(r.date, r.time, tz).toISOString(), status: r.type === 'gasto' && !r.category_id ? 'por_clasificar' : 'confirmada', hash: dedupeHash(r.amount_cents, r.account_id, r.payee ?? r.description), cuotas: r.installments ?? null, paso: !!r.passthrough }));
+    const ins = await many<{ id: string; import_key: string }>(db, `insert into transactions (user_id, type, amount_cents, currency, fx_rate, amount_home_cents, account_id, to_account_id, category_id, merchant, payee, note, occurred_at, status, source, dedupe_hash, installments_total, installment_n, passthrough, import_key, import_batch_id)
+      select $1, x.type, x.amount, x.cur, x.fx, x.home, x.acc, x.dest, x.cat, x.merchant, x.payee, x.note, x.at, x.status, 'importado', x.hash, x.cuotas, case when x.cuotas is null then null else 1 end, x.paso, x.k, $2
+      from jsonb_to_recordset($3::jsonb) as x(k text, type text, amount bigint, cur text, fx numeric, home bigint, acc uuid, dest uuid, cat uuid, merchant text, payee text, note text, at timestamptz, status text, hash text, cuotas int, paso boolean) returning id, import_key`, [userId, batchId, JSON.stringify(data)]);
+    for (const x of ins) ids.set(x.import_key, x.id);
+  }
+  const ajustes: Record<string, number> = {};
+  for (const a of await listAccounts(db, userId, true)) { const d = a.balance_cents - (antes.get(a.id) ?? a.balance_cents); if (d && !a.linked_to) ajustes[a.id] = d; }
+  await ajustarAperturas(db, userId, ajustes, -1);
+  return { rows: rows.map((r) => (r.key && ids.has(r.key) ? { ...r, tx_id: ids.get(r.key)! } : r)), count: ids.size, ajustes };
+}
+
+export async function ajustarAperturas(db: Db, userId: string, ajustes: Record<string, number>, signo: 1 | -1): Promise<void> {
+  for (const [id, d] of Object.entries(ajustes)) await db.query('update accounts set opening_balance_cents = opening_balance_cents + $3 where id = $1 and user_id = $2', [id, userId, signo * d]);
 }

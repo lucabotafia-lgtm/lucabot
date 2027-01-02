@@ -33,7 +33,7 @@ export async function sumByMonthCategory(db: Db, userId: string, tz: string, f: 
   );
 }
 
-export interface MonthTransferAgg { month: string; account_id: string | null; to_account_id: string | null; amount_cents: number; count: number }
+export interface MonthTransferAgg { month: string; account_id: string | null; to_account_id: string | null; passthrough: boolean; amount_cents: number; count: number }
 
 export async function sumTransfersByMonth(db: Db, userId: string, tz: string, f: RepFilter): Promise<MonthTransferAgg[]> {
   const vals: unknown[] = [];
@@ -41,8 +41,8 @@ export async function sumTransfersByMonth(db: Db, userId: string, tz: string, f:
   vals.push(tz);
   return many<MonthTransferAgg>(
     db,
-    `select to_char(t.occurred_at at time zone $${vals.length}, 'YYYY-MM') as month, t.account_id, ${DEST_SQL} as to_account_id, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
-     from transactions t where ${where} group by 1, 2, 3 order by 1`,
+    `select to_char(t.occurred_at at time zone $${vals.length}, 'YYYY-MM') as month, t.account_id, ${DEST_SQL} as to_account_id, t.passthrough, sum(t.amount_home_cents) as amount_cents, count(*)::int as count
+     from transactions t where ${where} group by 1, 2, 3, 4 order by 1`,
     vals
   );
 }
@@ -153,10 +153,10 @@ export async function monthTotals(db: Db, userId: string, tz: string, f: RepFilt
     `select to_char(t.occurred_at at time zone ${tzp}, 'YYYY-MM') as month,
             coalesce(sum(case when t.type = 'ingreso' and not (t.category_id = any(${non})) then t.amount_home_cents end), 0) as income_cents,
             coalesce(sum(case when t.type = 'gasto' then t.amount_home_cents end), 0) as expense_cents,
-            coalesce(sum(case when t.type = 'transferencia' then t.amount_home_cents * (
-                (case when b.kind = 'guardar' or (t.to_account_id is null and exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'aporte')) then 1 else 0 end)
-              - (case when a.kind = 'guardar' or exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') then 1 else 0 end))
-              when t.type = 'gasto' and a.kind = 'guardar' then -t.amount_home_cents end), 0)::bigint as saving_cents
+            coalesce(sum(case when t.type = 'transferencia' and not t.passthrough then t.amount_home_cents * (
+                (case when (b.kind = 'guardar' and not b.is_cts) or (t.to_account_id is null and exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'aporte')) then 1 else 0 end)
+              - (case when (a.kind = 'guardar' and not a.is_cts) or exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') then 1 else 0 end))
+              when t.type = 'gasto' and a.kind = 'guardar' and not a.is_cts then -t.amount_home_cents end), 0)::bigint as saving_cents
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id
      where ${where} group by 1 order by 1`,
     vals
@@ -174,7 +174,7 @@ export async function exportRows(db: Db, userId: string, tz: string, f: RepFilte
   return many<ExportRow>(
     db,
     `select to_char(t.occurred_at at time zone ${tzp}, 'YYYY-MM-DD HH24:MI') as fecha, t.type as tipo, t.amount_home_cents as monto,
-            a.name as cuenta, b.name as destino, coalesce(p.name, c.name) as categoria, case when p.id is null then null else c.name end as subcategoria, t.merchant as descripcion, t.payee as pagado_a, t.note as nota
+            a.name as cuenta, b.name as destino, case when t.passthrough then 'Plata de paso' else coalesce(p.name, c.name) end as categoria, case when p.id is null then null else c.name end as subcategoria, t.merchant as descripcion, t.payee as pagado_a, t.note as nota
      from transactions t left join accounts a on a.id = t.account_id left join accounts b on b.id = t.to_account_id
      left join categories c on c.id = t.category_id left join categories p on p.id = c.parent_id
      where ${where} order by t.occurred_at desc limit $${vals.length}`,

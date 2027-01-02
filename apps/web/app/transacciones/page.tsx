@@ -209,7 +209,7 @@ function Transacciones() {
                 <tr key={t.id} onClick={() => setSel(t)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSel(t)}>
                   <td className="tnum muted">{period === "hoy" ? hora(t.occurred_at) : `${fechaNum(t.occurred_at)} · ${hora(t.occurred_at)}`}</td>
                   <td className="muted" style={{ fontSize: 12 }}>{origen(t)}</td>
-                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? (t.payee ? "" : nombreTx(t))}</b></td>
+                  <td><b style={{ fontWeight: 600 }}>{t.category?.emoji ?? (t.passthrough ? "🤲" : t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")} {t.merchant ?? (t.payee ? "" : nombreTx(t))}</b></td>
                   <td className="muted">{t.payee ?? ""}</td>
                   <td>{t.type === "transferencia" ? <span className="chip c-pur">Transferencia</span> : t.status === "por_clasificar" ? <span className="chip c-warn">Por clasificar</span> : <span className="chip c-line">{t.category?.name ?? "—"}</span>}</td>
                   <td className="muted"><Medio t={t} /></td>
@@ -247,12 +247,13 @@ function origen(t: Tx) {
 function clase(t: Tx) { return t.type === "gasto" ? "neg" : t.type === "ingreso" ? "pos" : ""; }
 function montoTx(t: Tx) {
   const s = t.currency && t.currency !== "PEN" ? `${t.currency === "USD" ? "US$" : t.currency} ${(t.amount_cents / 100).toFixed(2)} ≈ ${soles(t.amount_home_cents)}` : soles(t.amount_cents);
-  const base = t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : `↔ ${s}`;
+  const base = t.type === "gasto" ? `−${s}` : t.type === "ingreso" ? `+${s}` : t.passthrough ? `${t.to_account ? "+" : "−"}${s}` : `↔ ${s}`;
   return t.installment ? `${base} · cuota ${t.installment.n}/${t.installment.total}` : base;
 }
 
 /** Medio de pago con la inicial del banco en vez de emoji (módulo cuentas) */
 function Medio({ t }: { t: Tx }) {
+  if (t.passthrough) { const a = t.to_account ?? t.account; return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{t.to_account ? "Entró a" : "Salió de"} {a ? <><BankBadge account={a} size={22} />{a.name}</> : "—"}</span>; }
   if (t.type === "transferencia") {
     const lado = (a: Tx["account"]) => (a ? <><BankBadge account={a} size={22} />{a.name}</> : <>{t.note === "Inversión" ? "📈 Inversiones" : "—"}</>);
     return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{lado(t.account)} → {lado(t.to_account)}</span>;
@@ -262,11 +263,11 @@ function Medio({ t }: { t: Tx }) {
 }
 
 function Fila({ t, onClick }: { t: Tx; onClick: () => void }) {
-  const cat = t.type === "transferencia" ? null : t.category?.name ?? (t.status === "por_clasificar" ? "Por clasificar" : null);
+  const cat = t.passthrough ? "Plata de paso" : t.type === "transferencia" ? null : t.category?.name ?? (t.status === "por_clasificar" ? "Por clasificar" : null);
   return (
     <button onClick={onClick} className="row" style={{ width: "100%", textAlign: "left", background: "none", border: 0, borderBottom: "1px solid var(--line)", minHeight: 48, padding: "8px 0" }}>
       <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
-        <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
+        <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: "center", flex: "none" }}>{t.category?.emoji ?? (t.passthrough ? "🤲" : t.type === "transferencia" ? "🔄" : t.type === "ingreso" ? "💰" : "❓")}</span>
         <span style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreTx(t)}{t.status === "por_confirmar" && <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }}>por confirmar</span>}</span>
           <small className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>{[cat, t.payee].filter((x) => x && x !== nombreTx(t)).map((x) => <span key={x}>{x} ·</span>)} <Medio t={t} /> · {hora(t.occurred_at)}{(t as Tx & { edited_from_whatsapp?: unknown }).edited_from_whatsapp ? <span className="chip c-line" style={{ fontSize: 10, padding: "1px 6px" }}>corregido por WhatsApp</span> : null}</small>

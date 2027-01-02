@@ -43,7 +43,7 @@ export function libreText(s: MonthSummary): string {
 }
 
 export function txLine(t: TxRow, tz: string, withTime = true): string {
-  const name = (t.merchant && t.payee ? `${t.merchant} (${t.payee})` : t.merchant ?? t.payee) ?? t.cat_name ?? (t.type === 'ingreso' ? 'Ingreso' : t.type === 'transferencia' ? 'Transferencia' : 'Gasto');
+  const name = (t.merchant && t.payee ? `${t.merchant} (${t.payee})` : t.merchant ?? t.payee) ?? t.cat_name ?? (t.passthrough ? 'Plata de paso' : t.type === 'ingreso' ? 'Ingreso' : t.type === 'transferencia' ? 'Transferencia' : 'Gasto');
   const sign = t.type === 'ingreso' ? '+' : t.type === 'transferencia' ? '↔' : '−';
   const time = withTime ? `${timeLabel(t.occurred_at, tz)} · ` : '';
   const cat = t.cat_name ? ` · ${t.cat_name}` : t.type === 'gasto' && t.status !== 'por_confirmar' ? ' · Por clasificar' : '';
@@ -304,10 +304,11 @@ export function nombreYQuien(t: { merchant: string | null; payee: string | null;
 
 export function registeredText(t: Tx, idxLabel: string, hoy: string, extra: string[] = []): string {
   const monto = t.currency === 'USD' ? `${formatMoney(t.amount_cents, { compact: true, currency: 'USD' })} ≈ ${S(t.amount_home_cents)}` : S(t.amount_home_cents);
-  const quien = t.payee ? `${t.type === 'ingreso' ? 'de' : t.payee_person ? 'a' : 'en'} ${t.payee}` : null;
+  const quien = t.payee ? `${t.type === 'ingreso' || (t.passthrough && t.to_account) ? 'de' : t.payee_person ? 'a' : 'en'} ${t.payee}` : null;
   // sin descripción no se inventa un nombre: "S/. 10 a Santiago Ter"
-  const parts = t.merchant ? [t.merchant, monto, ...(quien ? [quien] : [])] : quien ? [`${monto} ${quien}`] : [t.category?.name ?? (t.type === 'ingreso' ? 'Ingreso' : t.type === 'transferencia' ? 'Transferencia' : 'Gasto'), monto];
-  if (t.type === 'transferencia') parts.push(`${t.account?.name ?? '?'} → ${t.to_account?.name ?? '?'}`);
+  const parts = t.merchant ? [t.merchant, monto, ...(quien ? [quien] : [])] : quien ? [`${monto} ${quien}`] : t.passthrough ? [monto] : [t.category?.name ?? (t.type === 'ingreso' ? 'Ingreso' : t.type === 'transferencia' ? 'Transferencia' : 'Gasto'), monto];
+  if (t.passthrough) parts.push(t.to_account ? `entró a ${t.to_account.name}` : `salió de ${t.account?.name ?? 'tu cuenta'}`, 'Plata de paso');
+  else if (t.type === 'transferencia') parts.push(`${t.account?.name ?? '?'} → ${t.to_account?.name ?? '?'}`);
   else {
     if (t.account) parts.push(t.account.name);
     parts.push(t.type === 'ingreso' ? `Ingreso${t.category ? ` › ${t.category.name}` : ''}` : idxLabel);
@@ -316,7 +317,7 @@ export function registeredText(t: Tx, idxLabel: string, hoy: string, extra: stri
   const lines = [head];
   if (t.type === 'gasto' && t.status === 'confirmada') lines.push(hoy);
   if (t.status === 'por_clasificar') lines.push('¿En qué categoría va? Elígela abajo (o escríbela, ej. "antojos"). Si no era, escribe *deshacer*.');
-  lines.push(...extra);
+  lines.push(...extra.filter(Boolean));
   return lines.join('\n');
 }
 

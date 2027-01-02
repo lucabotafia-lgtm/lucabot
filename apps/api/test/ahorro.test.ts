@@ -71,4 +71,8 @@ describe('ahorro del mes', () => {
     const t = (type: 'gasto' | 'ingreso' | 'transferencia', f: string | null, to: string | null) => savingDelta(a, { type, account_id: f, to_account_id: to, amount_cents: 7 });
     expect([t('transferencia', 'g', 'a'), t('transferencia', 'a', 'g'), t('transferencia', 'a', 'a'), t('gasto', 'a', null), t('gasto', 'g', null), t('ingreso', 'a', null)]).toEqual([7, -7, 0, -7, 0, 0]);
   });
+  it('la CTS no es ahorro: pasar de la CTS a débito no cambia el ahorro', async () => {
+    const antes = await todos(); const cts = await createAccount(db, uid, { name: 'CTS', kind: 'guardar', type: 'ahorro', opening_balance_cents: 90000, sort_order: 9, is_cts: true });
+    await mover(cts, deb, 30000); expect(await todos()).toBe(antes);
+  });
 });

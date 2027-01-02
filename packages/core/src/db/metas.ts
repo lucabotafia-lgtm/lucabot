@@ -216,14 +216,14 @@ export async function postponesFor(db: Db, commitmentIds: string[]): Promise<Map
 // ---------- tarjetas: movimientos de una cuenta de crédito ----------
 export interface CardTxRow {
   id: string; type: 'gasto' | 'ingreso' | 'transferencia'; amount_home_cents: number; account_id: string | null; to_account_id: string | null;
-  category_id: string | null; merchant: string | null; note: string | null; occurred_at: Date; installments_total: number | null; installment_n: number | null; person_tag: string | null;
+  category_id: string | null; merchant: string | null; note: string | null; occurred_at: Date; installments_total: number | null; installment_n: number | null; person_tag: string | null; historial?: boolean;
 }
 
 /** Todo lo que pasó por una tarjeta (consumos, pagos recibidos y ajustes), confirmados o por clasificar, más antiguo primero */
 export async function cardTransactions(db: Db, userId: string, accountId: string): Promise<CardTxRow[]> {
   return many<CardTxRow>(
     db,
-    `select id, type, amount_home_cents, account_id, to_account_id, category_id, coalesce(merchant, payee) as merchant, note, occurred_at, installments_total, installment_n, person_tag
+    `select id, type, amount_home_cents, account_id, to_account_id, category_id, coalesce(merchant, payee) as merchant, note, occurred_at, installments_total, installment_n, person_tag, import_key is not null as historial
      from transactions where user_id = $1 and status in ('confirmada','por_clasificar') and (account_id = $2 or to_account_id = $2) order by occurred_at`,
     [userId, accountId]
   );

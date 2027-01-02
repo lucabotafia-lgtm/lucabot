@@ -2,6 +2,11 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.19.0 · 1 ene 2027* · Plata de paso e historial',
+  '· *Plata de paso*: cuando alguien te manda plata para pagar algo suyo. Mueve tu saldo, pero no cuenta como gasto ni ingreso.',
+  '· Escríbeme "Ana me pasó 200 para pagar su universidad, es plata de paso" o, si ya lo anoté, "era plata de paso".',
+  '· *Importar historial*: si subes el mismo archivo otra vez, no se repite nada, y tus saldos de hoy no cambian.',
+  '',
   '*v0.18.0 · 29 dic 2026* · Tu ahorro, con sus retiros',
   '· *Ahorro del mes*: ahora lleva su signo (+ o −) y baja si retiras plata de tus ahorros o pagas directo desde esa cuenta.',
   '· Escríbeme "saqué 200 de mi ahorro" o "¿cuánto ahorré este mes?".',

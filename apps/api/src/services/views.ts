@@ -254,7 +254,7 @@ export async function flowView(db: Db, user: UserRow, period: FlowPeriod, ref?: 
   const transfers = {
     total_cents: transferRows.reduce((s, r) => s + r.amount_home_cents, 0),
     count: transferRows.length,
-    items: transferRows.slice(0, 20).map((r) => ({ id: r.id, from: r.acc_name ?? (r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to: r.to_name ?? (r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to_saving: accounts.find((x) => x.id === r.to_account_id)?.kind === 'guardar' || (r.note === 'Inversión' && !r.to_account_id), label: r.merchant ?? r.note ?? 'Transferencia', when: fmtWhen.format(r.occurred_at), amount_cents: r.amount_home_cents }))
+    items: transferRows.slice(0, 20).map((r) => ({ id: r.id, from: r.acc_name ?? (r.passthrough ? 'Otra persona' : r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to: r.to_name ?? (r.passthrough ? 'Otra persona' : r.note === 'Inversión' ? 'Inversiones' : 'Cuenta'), to_saving: !r.passthrough && accounts.find((x) => x.id === r.to_account_id)?.kind === 'guardar' || (r.note === 'Inversión' && !r.to_account_id), label: r.merchant ?? (r.passthrough ? 'Plata de paso' : r.note ?? 'Transferencia'), when: fmtWhen.format(r.occurred_at), amount_cents: r.amount_home_cents }))
   };
 
   const daysElapsed = period === 'anio' ? Math.max(1, Number((ref ?? today).slice(5, 7))) : Math.max(1, p.days.filter((d) => d <= today).length);

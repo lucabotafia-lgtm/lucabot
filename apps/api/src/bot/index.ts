@@ -26,6 +26,7 @@ import { parseByRules, norm, isConfigPhrase, NO_GASTO_RE } from './rules-parser.
 import { sugerirPorPersona } from './sugerir.js';
 import { categorize, pickAccount, pickToAccount, looksLikePerson, quienYQue, tituloDicho, withCaption, transferenciaPorTexto } from './categorize.js';
 import { stripSymbols } from './rules-parser.js';
+import { PASO_RE } from './paso.js';
 import { type Item, type Understanding, type QueryKind } from './understanding.js';
 import { upcomingCommitments } from '../services/views.js';
 import * as F from './format.js';
@@ -54,6 +55,7 @@ interface Prepared {
   label: string;       // "Comida › Cafés"
   account_name: string | null;
   rule_id?: string;
+  passthrough?: boolean;
 }
 
 interface Ctx { user: UserRow; accounts: Account[]; idx: CategoryIndex; rules: Rule[]; msg: IncomingMessage; tz: string; today: string; discreet?: boolean; cardAsk?: { label: string; options: Account[] } | null; fromAudio?: boolean; last4Ask?: string | null }
@@ -482,6 +484,11 @@ export class Bot {
     for (const it of items) prepared.push(await this.prepare(ctx, it, source));
 
     if (prepared.length === 1) {
+      // foto con el texto "plata de paso": entra o sale de la cuenta, pero no es gasto ni ingreso
+      if (PASO_RE.test(norm(ctx.msg.text ?? '')) && ctx.accounts.find((a) => a.id === prepared[0].account_id)?.type !== 'credito') {
+        const q = prepared[0]; const entra = q.type === 'ingreso' || (q.type === 'transferencia' && !!q.to_account_id);
+        prepared[0] = { ...q, type: 'transferencia', passthrough: true, account_id: entra ? null : q.account_id, to_account_id: entra ? q.to_account_id ?? q.account_id : null, category_id: null, status: 'confirmada', merchant: q.merchant && PASO_RE.test(norm(q.merchant)) ? null : q.merchant, rule_id: undefined };
+      }
       const p = prepared[0];
       const item = items[0];
       // cantidad × precio: "2 polos a 30" → ¿30 en total o cada uno?
@@ -499,7 +506,7 @@ export class Bot {
           buttons: [{ id: 'notif:web:/billetera', title: 'Ir a Mi billetera' }, { id: 'q:saldo', title: 'Ver mi plata' }]
         });
       }
-      if (p.type === 'transferencia' && !p.to_account_id) {
+      if (p.type === 'transferencia' && !p.to_account_id && !p.passthrough) {
         if (looksLikePerson(item, ctx.accounts)) {
           // "yapeé 20 a mi mamá": un pago a una persona es un gasto, salvo que diga lo contrario
           const regalo = /regalo|cumple|detalle/.test(norm(`${item.merchant ?? ''} ${item.note ?? ''} ${ctx.msg.text ?? ''}`));
@@ -582,7 +589,7 @@ export class Bot {
       type: p.type, amount_cents: p.amount_cents, currency: p.currency, fx_rate: p.fx_rate, amount_home_cents: p.amount_home_cents,
       account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id,
       merchant: p.merchant, payee: p.payee, payee_person: p.payee_person, payee_phone: p.payee_phone, operation: p.operation, note: p.note, occurred_at: p.occurred_at, status, source: p.source, wa_message_id: ctx.msg.id,
-      installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
+      installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null, passthrough: p.passthrough
     });
     if (p.rule_id) await bumpRule(this.d.db, p.rule_id);
     void onExpenseRegistered(this.d.db, ctx.user, row, this.now()).catch(() => undefined);
@@ -607,7 +614,7 @@ export class Bot {
     if (tx.type === 'gasto' && tx.status === 'confirmada' && p.category_id) extra.push(...this.impactLines(s, p.category_id, p.amount_cents, ctx.user.income_variable));
     if (tx.type === 'ingreso') extra.push(`Libre para gastar: ${F.S(s.libre_cents)} (${F.S(s.libre_per_day_cents)} por día)`);
     if (tx.type === 'transferencia') extra.push(`Disponible ${F.S(s.money.disponible_cents)} · Ahorrado ${F.S(s.money.ahorrado_cents)}`);
-    const ah = savingDelta(ctx.accounts, { type: tx.type, account_id: row.account_id, to_account_id: row.to_account_id, amount_cents: row.amount_home_cents });
+    const ah = savingDelta(ctx.accounts, { type: tx.type, account_id: row.account_id, to_account_id: row.to_account_id, amount_cents: row.amount_home_cents, passthrough: row.passthrough });
     if (ah !== 0 && tx.status !== 'por_confirmar') extra.push(s.saving_cents >= 0 ? `💜 Tu ahorro de ${monthLabel(s.info.month).split(' ')[0]} queda en ${F.S(s.saving_cents)}` : `💜 Este mes retiraste ${F.S(-s.saving_cents)} más de lo que guardaste`);
     if (this.lastPaidCommitment) { extra.push(`✅ ${this.lastPaidCommitment} marcado como pagado`); this.lastPaidCommitment = null; }
     // R7.2 lado chat: pago (parcial o total) a una tarjeta de crédito → saldo que queda, fecha e interés estimado

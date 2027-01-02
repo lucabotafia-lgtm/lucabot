@@ -90,6 +90,7 @@ export interface Tx {
   status: TxStatus;
   source: TxSource;
   person_tag: string | null;
+  passthrough?: boolean;              // plata de paso
   installment?: { n: number; total: number };
 }
 

@@ -80,12 +80,18 @@ export async function apiRoutes(app: FastifyInstance) {
     occurred_at: z.string().datetime({ offset: true, local: true }).optional(), // sin zona = hora local del usuario
     status: z.enum(['confirmada', 'por_confirmar', 'por_clasificar']).optional(),
     person_tag: z.string().max(60).nullable().optional(),
+    passthrough: z.boolean().optional(), // plata de paso: entra (to_account_id) o sale (account_id)
     installments_total: z.number().int().min(2).max(48).nullable().optional() // compra en cuotas desde la web (A.5 #10): el monto es el precio total; la tarjeta reparte las cuotas por mes
   });
+  async function checkPaso(userId: string, type: string, from: string | null, to: string | null) {
+    if (type !== 'transferencia' || !!from === !!to) throw badRequest('La plata de paso entra a una cuenta tuya o sale de una: elige una sola.');
+    if ((await findAccount(app.db, userId, (from ?? to)!))?.type === 'credito') throw badRequest('La plata de paso va en una cuenta con saldo, no en una tarjeta de crédito.');
+  }
   app.post('/api/transactions', async (req, reply) => {
     const u = currentUser(req);
     const b = localizeOccurredAt(parse(txBody, req.body), u.timezone);
-    if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
+    if (b.passthrough) await checkPaso(u.id, b.type, b.account_id ?? null, b.to_account_id ?? null);
+    else if (b.type === 'transferencia' && !b.to_account_id) throw badRequest('Una transferencia necesita cuenta de destino (to_account_id)');
     await checkRefs(u.id, b);
     if (b.installments_total && (b.type !== 'gasto' || (await listAccounts(app.db, u.id)).find((a) => a.id === b.account_id)?.type !== 'credito')) throw badRequest('Las cuotas son solo para compras con tarjeta de crédito.');
     const row = await createTx(app.db, u.id, { ...b, source: 'web', installment_n: b.installments_total ? 1 : null });
@@ -100,8 +106,10 @@ export async function apiRoutes(app: FastifyInstance) {
     const cur = await findTx(app.db, u.id, req.params.id);
     if (!cur) throw notFound('Movimiento no encontrado');
     // los aportes a inversiones son transferencias sin cuenta de destino: al editar su monto no se les exige una
-    const aFuera = cur.type === 'transferencia' && !cur.to_account_id && !b.to_account_id;
-    if ((b.type ?? cur.type) === 'transferencia' && !aFuera) {
+    const paso = b.passthrough ?? (cur.passthrough && (b.type ?? cur.type) === 'transferencia');
+    if (paso) await checkPaso(u.id, b.type ?? cur.type, b.account_id === undefined ? cur.account_id : b.account_id, b.to_account_id === undefined ? cur.to_account_id : b.to_account_id);
+    const aFuera = !cur.passthrough && cur.type === 'transferencia' && !cur.to_account_id && !b.to_account_id;
+    if (!paso && (b.type ?? cur.type) === 'transferencia' && !aFuera) {
       const from = b.account_id === undefined ? cur.account_id : b.account_id; const to = b.to_account_id === undefined ? cur.to_account_id : b.to_account_id;
       if (!from || !to || from === to) throw badRequest('Elige de qué cuenta salió y a cuál llegó (distintas).');
     }

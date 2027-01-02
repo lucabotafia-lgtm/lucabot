@@ -39,6 +39,7 @@ import { module as notificaciones } from './notificaciones.js';
 import { module as compartidos } from './compartidos.js';
 import { module as onboarding } from './onboarding.js';
 import { module as frases } from './frases.js';
+import { module as paso } from './paso.js';
 import { module as consultas } from './consultas.js';
 
-export const BOT_MODULES: BotModule[] = [onboarding, consultas, grupos, billetera, cuentas, metas, inversiones, reportes, notificaciones, compartidos, frases];
+export const BOT_MODULES: BotModule[] = [onboarding, paso, consultas, grupos, billetera, cuentas, metas, inversiones, reportes, notificaciones, compartidos, frases];

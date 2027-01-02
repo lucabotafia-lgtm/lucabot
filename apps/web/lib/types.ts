@@ -93,6 +93,8 @@ export type Tx = {
   amount_home_cents: number;
   account: AccountRef | null;
   to_account: AccountRef | null;
+  /** plata de paso: entra (to_account) o sale (account); no es gasto ni ingreso */
+  passthrough?: boolean;
   category: CategoryRef | null;
   /** qué compró; null si no lo dijo */
   merchant: string | null;
@@ -130,6 +132,7 @@ export type TxInput = {
   currency?: string;
   account_id?: string | null;
   to_account_id?: string | null;
+  passthrough?: boolean;
   category_id?: string | null;
   merchant?: string | null;
   payee?: string | null;

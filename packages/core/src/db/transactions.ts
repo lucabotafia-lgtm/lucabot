@@ -27,6 +27,7 @@ export interface TxRow {
   installments_total: number | null;
   installment_n: number | null;
   parent_id: string | null;
+  passthrough: boolean;             // plata de paso: entra (to_account_id) o sale (account_id), nunca es gasto ni ingreso
   created_at: Date;
   updated_at: Date;
   // joins
@@ -60,7 +61,8 @@ export function toTx(r: TxRow): Tx {
     occurred_at: r.occurred_at.toISOString(),
     status: r.status,
     source: r.source,
-    person_tag: r.person_tag
+    person_tag: r.person_tag,
+    ...(r.passthrough ? { passthrough: true } : {})
   };
   if (r.installments_total && r.installment_n) tx.installment = { n: r.installment_n, total: r.installments_total };
   const ed = (r as unknown as { edited_from_whatsapp?: unknown }).edited_from_whatsapp;
@@ -88,6 +90,7 @@ export interface NewTx {
   installments_total?: number | null;
   installment_n?: number | null;
   parent_id?: string | null;
+  passthrough?: boolean;
 }
 
 export async function createTx(db: Db, userId: string, t: NewTx): Promise<TxRow> {
@@ -97,11 +100,11 @@ export async function createTx(db: Db, userId: string, t: NewTx): Promise<TxRow>
   const r = await one<{ id: string }>(
     db,
     `insert into transactions (user_id, type, amount_cents, currency, fx_rate, amount_home_cents, account_id, to_account_id, category_id, merchant, note,
-       occurred_at, status, source, wa_message_id, dedupe_hash, person_tag, installments_total, installment_n, parent_id, payee, payee_person, payee_phone, operation)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12::timestamptz, now()),$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) returning id`,
+       occurred_at, status, source, wa_message_id, dedupe_hash, person_tag, installments_total, installment_n, parent_id, payee, payee_person, payee_phone, operation, passthrough)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12::timestamptz, now()),$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) returning id`,
     [userId, t.type, t.amount_cents, currency, t.fx_rate ?? null, home, t.account_id ?? null, t.to_account_id ?? null, t.category_id ?? null, t.merchant ?? null, t.note ?? null,
       t.occurred_at ? new Date(t.occurred_at) : null, status, t.source ?? 'web', t.wa_message_id ?? null, dedupeHash(home, t.account_id, t.payee ?? t.merchant), t.person_tag ?? null,
-      t.installments_total ?? null, t.installment_n ?? null, t.parent_id ?? null, t.payee || null, !!t.payee && !!t.payee_person, t.payee ? t.payee_phone ?? null : null, t.operation ?? null]
+      t.installments_total ?? null, t.installment_n ?? null, t.parent_id ?? null, t.payee || null, !!t.payee && !!t.payee_person, t.payee ? t.payee_phone ?? null : null, t.operation ?? null, t.type === 'transferencia' && !!t.passthrough]
   );
   return (await findTx(db, userId, r!.id))!;
 }
@@ -118,7 +121,7 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   const fields: string[] = [];
   const vals: unknown[] = [];
   const set = (k: string, v: unknown) => { vals.push(v); fields.push(`${k} = $${vals.length}`); };
-  const keys: (keyof TxPatch)[] = ['type', 'amount_cents', 'currency', 'fx_rate', 'account_id', 'to_account_id', 'category_id', 'merchant', 'payee', 'payee_person', 'payee_phone', 'operation', 'note', 'status', 'person_tag', 'installments_total', 'installment_n', 'parent_id'];
+  const keys: (keyof TxPatch)[] = ['type', 'amount_cents', 'currency', 'fx_rate', 'account_id', 'to_account_id', 'category_id', 'merchant', 'payee', 'payee_person', 'payee_phone', 'operation', 'note', 'status', 'person_tag', 'installments_total', 'installment_n', 'parent_id', 'passthrough'];
   for (const k of keys) if (p[k] !== undefined) set(k, p[k]);
   if (p.occurred_at !== undefined) set('occurred_at', new Date(p.occurred_at));
   const amount = p.amount_cents ?? cur.amount_cents;
@@ -142,6 +145,7 @@ export async function updateTx(db: Db, userId: string, id: string, p: TxPatch): 
   if (p.type && p.type !== cur.type) {
     if (p.type === 'transferencia') { if (p.payee === undefined && cur.payee) { set('payee', null); set('payee_person', false); set('payee_phone', null); } if (p.category_id === undefined) set('category_id', null); if (p.status === undefined) set('status', 'confirmada'); }
     else { if (p.to_account_id === undefined) set('to_account_id', null); if (p.status === undefined && p.type === 'gasto' && !p.category_id) set('status', 'por_clasificar'); if (p.type === 'ingreso' && p.status === undefined && cur.status === 'por_clasificar' && !p.category_id) set('status', 'confirmada'); if (p.category_id === undefined) set('category_id', null); }
+    if (p.type !== 'transferencia' && cur.passthrough && p.passthrough === undefined) set('passthrough', false);
     if (p.type !== 'gasto' && cur.installments_total && p.installments_total === undefined && accountId === cur.account_id) { set('installments_total', null); set('installment_n', null); }
   }
   set('updated_at', new Date());
@@ -283,7 +287,7 @@ export async function countByStatus(db: Db, userId: string): Promise<{ por_confi
   return r!;
 }
 
-export interface DayAgg { day: Ymd; type: TxType; category_id: string | null; account_id: string | null; to_account_id: string | null; amount_cents: number; count: number; min_cents: number; from_investment?: boolean }
+export interface DayAgg { day: Ymd; type: TxType; category_id: string | null; account_id: string | null; to_account_id: string | null; amount_cents: number; count: number; min_cents: number; from_investment?: boolean; passthrough?: boolean }
 
 /** Agregado por día local, tipo, categoría y cuenta entre [from, to). Entran las confirmadas y las "por clasificar"
  *  (ya son gasto, solo les falta categoría); las "por confirmar" no cuentan hasta que el usuario las confirme. */
@@ -297,8 +301,9 @@ export function isSavingDest(accounts: { id: string; kind: string }[], destId: s
 
 /** Cuánto cambia el ahorro con ese movimiento: + si la plata entra a sus ahorros, − si sale (retiro o pago directo desde la cuenta), 0 si solo cambia de una cuenta de ahorro a otra.
  *  La misma regla está en SQL en `monthTotals` (db/reportes.ts). */
-export function savingDelta(accounts: { id: string; kind: string }[], t: { type: TxType; account_id: string | null; to_account_id: string | null; amount_cents: number; from_investment?: boolean }): number {
-  if (t.type === 'ingreso') return 0;
+export function savingDelta(all: { id: string; kind: string; is_cts?: boolean }[], t: { type: TxType; account_id: string | null; to_account_id: string | null; amount_cents: number; from_investment?: boolean; passthrough?: boolean }): number {
+  if (t.type === 'ingreso' || t.passthrough) return 0;
+  const accounts = all.filter((a) => !a.is_cts); // la CTS no está en Ahorrado: pasar plata de la CTS a otra cuenta no es ahorrar ni gastar lo ahorrado
   const sale = !!t.from_investment || accounts.find((a) => a.id === t.account_id)?.kind === 'guardar';
   if (t.type === 'gasto') return sale ? -t.amount_cents : 0;
   const entra = isSavingDest(accounts, t.to_account_id);
@@ -310,9 +315,9 @@ export async function aggregateByDay(db: Db, userId: string, tz: string, from: D
     db,
     `select to_char(t.occurred_at at time zone $4, 'YYYY-MM-DD') as day, t.type, t.category_id, t.account_id, ${DEST_SQL} as to_account_id,
             sum(t.amount_home_cents) as amount_cents, count(*)::int as count, min(t.amount_home_cents) as min_cents,
-            exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') as from_investment
+            exists (select 1 from investment_moves im where im.tx_id = t.id and im.type = 'retiro') as from_investment, t.passthrough
      from transactions t where t.user_id = $1 and t.status in ('confirmada', 'por_clasificar') and t.occurred_at >= $2 and t.occurred_at < $3
-     group by 1,2,3,4,5,9 order by 1`,
+     group by 1,2,3,4,5,9,10 order by 1`,
     [userId, from, to, tz]
   );
 }
@@ -325,4 +330,11 @@ export async function listConfirmedRows(db: Db, userId: string, from: Date, to: 
 export async function wasWaMessageProcessed(db: Db, waMessageId: string): Promise<boolean> {
   const r = await one<{ n: number }>(db, `select count(*)::int as n from wa_messages where wa_id = $1 and direction = 'in'`, [waMessageId]);
   return (r?.n ?? 0) > 0;
+}
+
+/** Plata de paso que todavía tiene en sus cuentas (lo que entró menos lo que salió en los últimos `days` días); nunca negativa */
+export async function passthroughHeld(db: Db, userId: string, now: Date, days = 60): Promise<number> {
+  const r = await one<{ n: number }>(db, `select coalesce(sum(case when to_account_id is not null then amount_home_cents else -amount_home_cents end), 0) as n from transactions
+    where user_id = $1 and passthrough and status <> 'por_confirmar' and occurred_at > $2::timestamptz - ($3 || ' days')::interval`, [userId, now, String(days)]);
+  return Math.max(0, Number(r?.n ?? 0));
 }

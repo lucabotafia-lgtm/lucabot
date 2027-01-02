@@ -60,6 +60,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   const [catTouched, setCatTouched] = useState(false);
   const [accId, setAccId] = useState<string | null>(null);
   const [toId, setToId] = useState<string | null>(null);
+  const [paso, setPaso] = useState<null | "entra" | "sale">(null); // plata de paso: una sola cuenta, no es gasto ni ingreso
   const [nota, setNota] = useState("");
   const [otro, setOtro] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -140,26 +141,27 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
   async function guardar() {
     setErr(null);
     if (!cents) { setErr("Pon el monto primero."); return; }
-    if (tab === "transferencia" && (!accId || !toId || accId === toId)) { setErr("Elige la cuenta de origen y una de destino distinta."); return; }
+    if (tab === "transferencia" && !paso && (!accId || !toId || accId === toId)) { setErr("Elige la cuenta de origen y una de destino distinta."); return; }
     if (tab === "gasto" && esCredito && cuotasOtro && (cuotas < 2 || cuotas > 48)) { setErr("Las cuotas van de 2 a 48."); return; }
-    if (tab !== "transferencia" && !accId) { setErr("Elige el medio de pago."); return; }
+    if ((tab !== "transferencia" || paso) && !accId) { setErr("Elige el medio de pago."); return; }
     setSaving(true);
     try {
       const tx = await api.createTx({
         type: tab,
         amount_cents: cents,
         currency: cur,
-        account_id: accId,
-        to_account_id: tab === "transferencia" ? toId : null,
+        ...(tab === "transferencia" && paso
+          ? { passthrough: true, account_id: paso === "sale" ? accId : null, to_account_id: paso === "entra" ? accId : null }
+          : { account_id: accId, to_account_id: tab === "transferencia" ? toId : null }),
         category_id: tab === "transferencia" ? null : catEfectiva,
         merchant: desc.trim() || null,
-        payee: tab === "transferencia" ? null : quien.trim() || null,
+        payee: tab === "transferencia" && !paso ? null : quien.trim() || null,
         note: nota || null,
         occurred_at: `${fecha}T${isoLocal(new Date()).slice(11, 19)}`,
         ...(cur !== "PEN" ? { fx_rate: fxNum } : {}),
         ...(cuotasOk ? { installments_total: cuotas } : {}),
       } as Parameters<typeof api.createTx>[0]);
-      setOk(`Listo: ${desc || quien || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? "transferencia" : "gasto")} ${soles(centsHome)} guardado.`);
+      setOk(`Listo: ${desc || quien || (tab === "ingreso" ? "ingreso" : tab === "transferencia" ? (paso ? "plata de paso" : "transferencia") : "gasto")} ${soles(centsHome)} guardado.`);
       setMonto(""); setDesc(""); setQuien(""); setNota(""); setCatTouched(false); setCatId(null); setCuotas(0); setCuotasOtro(false);
       if (!otro) onSaved?.(tx);
     } catch (e) {
@@ -169,7 +171,7 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
     }
   }
 
-  const title = tab === "gasto" ? "gasto" : tab === "ingreso" ? "ingreso" : "transferencia";
+  const title = tab === "gasto" ? "gasto" : tab === "ingreso" ? "ingreso" : paso ? "plata de paso" : "transferencia";
 
   return (
     <div>
@@ -214,11 +216,20 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         </div>
       )}
 
+      {tab === "transferencia" && (
+        <div className="card" style={{ marginTop: 8 }}>
+          <div className="chips" role="radiogroup" aria-label="Tipo de transferencia">
+            {([[null, "🔄 Entre mis cuentas"], ["entra", "🤲 Plata de paso que entró"], ["sale", "🤲 Plata de paso que salió"]] as const).map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={paso === k} aria-pressed={paso === k} onClick={() => setPaso(k)}>{l}</button>)}
+          </div>
+          {paso && <p className="hint">Es plata de otra persona que pasa por tu cuenta. Mueve tu saldo, pero no cuenta como gasto ni como ingreso.</p>}
+        </div>
+      )}
+
       <div className="card" style={{ marginTop: 8 }}>
         <label className="lbl" htmlFor="desc">Descripción</label>
-        <input id="desc" className="field" placeholder={tab === "ingreso" ? "Sueldo, venta, reintegro…" : tab === "transferencia" ? "Pasé a ahorro, pago de tarjeta…" : "Café, taxi, almuerzo…"} value={desc} onChange={(e) => setDesc(e.target.value)} />
-        {tab !== "transferencia" && <>
-          <label className="lbl" htmlFor="quien" style={{ marginTop: 10, display: "block" }}>{tab === "ingreso" ? "Recibido de" : "Pagado a"} <small className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>(opcional)</small></label>
+        <input id="desc" className="field" placeholder={tab === "ingreso" ? "Sueldo, venta, reintegro…" : tab === "transferencia" ? (paso ? "Pago de su universidad…" : "Pasé a ahorro, pago de tarjeta…") : "Café, taxi, almuerzo…"} value={desc} onChange={(e) => setDesc(e.target.value)} />
+        {(tab !== "transferencia" || paso) && <>
+          <label className="lbl" htmlFor="quien" style={{ marginTop: 10, display: "block" }}>{tab === "ingreso" || paso === "entra" ? "Recibido de" : "Pagado a"} <small className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>(opcional)</small></label>
           <input id="quien" className="field" placeholder={tab === "ingreso" ? "Persona o empresa" : "Tienda o persona"} value={quien} onChange={(e) => setQuien(e.target.value)} />
         </>}
 
@@ -238,17 +249,17 @@ export function NuevoGastoForm({ onSaved, compact = false, initialType = "gasto"
         )}
 
         <div style={{ marginTop: 12 }}>
-          <div className="lbl" style={{ marginBottom: 6 }}>{tab === "transferencia" ? "Desde" : tab === "ingreso" ? "Entra a" : "Medio de pago"}</div>
+          <div className="lbl" style={{ marginBottom: 6 }}>{paso && tab === "transferencia" ? (paso === "entra" ? "Entró a" : "Salió de") : tab === "transferencia" ? "Desde" : tab === "ingreso" ? "Entra a" : "Medio de pago"}</div>
           {accounts ? (
             <div className="chips">
-              {accounts.filter((a) => tab !== "ingreso" || a.type !== "credito").map((a) => (
+              {accounts.filter((a) => (tab !== "ingreso" && !(tab === "transferencia" && paso)) || a.type !== "credito").map((a) => (
                 <button key={a.id} aria-pressed={accId === a.id} onClick={() => setAccId(a.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BankBadge account={a} size={24} /> {a.name}</button>
               ))}
             </div>
           ) : <Sk h={32} />}
         </div>
 
-        {tab === "transferencia" && (
+        {tab === "transferencia" && !paso && (
           <div style={{ marginTop: 12 }}>
             <div className="lbl" style={{ marginBottom: 6 }}>Hacia</div>
             {accounts ? (

@@ -44,7 +44,7 @@ export async function goalContributions(db: Db, userId: string, from: Date, to: 
   const rows = await many<{ account_id: string; amount: number }>(
     db,
     `select to_account_id as account_id, sum(amount_home_cents) as amount from transactions
-     where user_id = $1 and type = 'transferencia' and status in ('confirmada', 'por_clasificar') and to_account_id is not null and occurred_at >= $2 and occurred_at < $3 group by 1`,
+     where user_id = $1 and type = 'transferencia' and not passthrough and status in ('confirmada', 'por_clasificar') and to_account_id is not null and occurred_at >= $2 and occurred_at < $3 group by 1`,
     [userId, from, to]
   );
   return new Map(rows.map((r) => [r.account_id, r.amount]));

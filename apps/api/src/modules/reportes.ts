@@ -118,9 +118,9 @@ export async function register(app: FastifyInstance): Promise<void> {
       } while (cursor && items.length < MAX);
       const rows: PdfTxRow[] = items.slice(0, MAX).map((t) => {
         const d = new Date(t.occurred_at);
-        const medio = t.type === 'transferencia' ? `${t.account?.name ?? '—'} → ${t.to_account?.name ?? '—'}` : t.account?.name ?? '—';
+        const medio = t.passthrough ? (t.to_account ? `Entró a ${t.to_account.name}` : `Salió de ${t.account?.name ?? '—'}`) : t.type === 'transferencia' ? `${t.account?.name ?? '—'} → ${t.to_account?.name ?? '—'}` : t.account?.name ?? '—';
         const cat = t.category ? (t.category.parent_name ? `${t.category.parent_name} › ${t.category.name}` : t.category.name) : (t.status === 'por_clasificar' ? 'Por clasificar' : '—');
-        return { fecha: dayLabel(todayYmd(d, u.timezone)), hora: timeLabel(d, u.timezone), tipo: t.type, descripcion: [t.merchant ?? t.category?.name ?? t.payee ?? 'Movimiento', t.payee ? `${t.type === 'ingreso' ? 'de' : 'a'} ${t.payee}` : null, t.note].filter(Boolean).join(' · '), categoria: cat, medio, monto_cents: t.amount_home_cents, estado: t.status };
+        return { fecha: dayLabel(todayYmd(d, u.timezone)), hora: timeLabel(d, u.timezone), tipo: t.type, descripcion: [t.merchant ?? (t.passthrough ? 'Plata de paso' : t.category?.name ?? t.payee ?? 'Movimiento'), t.payee ? `${t.type === 'ingreso' ? 'de' : 'a'} ${t.payee}` : null, t.note].filter(Boolean).join(' · '), categoria: t.passthrough ? 'Plata de paso' : cat, medio, monto_cents: t.amount_home_cents, estado: t.status };
       });
       const sum = (tp: Tx['type']) => items.filter((t) => t.type === tp).reduce((s, t) => s + t.amount_home_cents, 0);
       const { from, to } = periodRange({ ...f, now: new Date() }, u.timezone);

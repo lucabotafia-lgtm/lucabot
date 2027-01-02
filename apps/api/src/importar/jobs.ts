@@ -9,6 +9,7 @@ import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import { listZip, readZipEntry, isZip } from './zip.js';
 import { parseWhatsAppChat, attachmentKey, type WaChatMessage } from './whatsapp.js';
 import { parseTable, detectColumns, applyMapping, type Mapping, type Table } from './tabla.js';
+import { esFormatoLucaBot, rowsFromFormato, conciliarFormato } from './formato.js';
 import { rowsFromChat, rowsFromTable, applyImageItem, reconcile, summarize, type PreviewCtx } from './preview.js';
 
 const MAX_TABLE_ROWS = 5000;
@@ -86,7 +87,15 @@ export async function processBatch(app: FastifyInstance, user: UserRow, batchId:
     if (!text) throw new Error('Por ahora no leo PDF en este servidor. Descarga el estado de cuenta en Excel o CSV desde la web de tu banco y súbelo aquí.');
     throw new Error('El PDF se leyó como texto pero no tiene una tabla clara. Descárgalo en Excel o CSV desde la web de tu banco.');
   }
-  const table = parseTable(file, filename).slice(0, MAX_TABLE_ROWS);
+  const completa = parseTable(file, filename);
+  if (esFormatoLucaBot(completa)) {
+    const f = rowsFromFormato(completa, ctx.idx, ctx.accounts);
+    const ds = f.rows.map((r) => r.date).sort();
+    const rows = ds.length ? conciliarFormato(f.rows, await existingForReconcile(db, user.id, ds[0], ds[ds.length - 1], user.timezone), ctx.accounts) : f.rows;
+    await updateImportBatch(db, batchId, { rows, options: { ...opts, formato: 'lucabot' }, summary: { ...summarize(rows), cuentas_faltan: f.faltan, categorias_faltan: f.sinCategoria, errores: f.errores }, status: 'listo', stage: null });
+    return;
+  }
+  const table = completa.slice(0, MAX_TABLE_ROWS);
   if (table.length < 2) throw new Error('La tabla está vacía o no se pudo leer.');
   const det = detectColumns(table);
   const mapping: Mapping = { ...det.mapping, ...((batch.mapping ?? {}) as Partial<Mapping>) };

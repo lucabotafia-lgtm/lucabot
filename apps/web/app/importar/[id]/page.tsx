@@ -103,11 +103,15 @@ export default function LotePage() {
           <p className="hint">{s.desde && s.hasta ? `Del ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)}. ` : ""}{editable ? `Gastos a importar: ${soles(s.monto_a_importar_cents ?? 0)}. ` : ""}{(s.sin_categoria ?? 0) > 0 && editable ? `${s.sin_categoria} sin categoría quedarán “por clasificar”. ` : ""}{s.sin_gemini ? "Hay fotos en el zip pero este servidor no tiene lector de imágenes: quedan sin monto. " : ""}
             Duplicado = ya existe (misma fecha ±1 día, mismo monto y comercio parecido). Dudoso = mismo monto y fecha, otro nombre: revísalo.</p>
           {s.autores && s.autores.length > 1 && editable && <div className="chips" style={{ marginTop: 6 }}>{s.autores.map((a) => <button key={a.name} onClick={() => { setMasa({ author: a.name }); setSheet("masa"); }}>{a.name} · {a.n} ✏️</button>)}</div>}
+          {b.options.formato === "lucabot" && editable && <p className="hint">Este archivo ya trae cuentas, categorías y un código por movimiento: entra tal cual. <b>Tus saldos de hoy no cambian</b>, y si lo vuelves a subir solo entra lo nuevo.</p>}
+          {(s.cuentas_faltan?.length ?? 0) > 0 && editable && <div className="cp-note">Primero agrega en <Link href="/billetera">Mi billetera</Link>: <b>{s.cuentas_faltan!.join(", ")}</b>. Luego vuelve a subir el archivo.</div>}
+          {(s.categorias_faltan?.length ?? 0) > 0 && editable && <p className="hint">Se crearán estas categorías que aún no tienes: {s.categorias_faltan!.join(", ")}.</p>}
+          {(s.errores?.length ?? 0) > 0 && <p className="hint" style={{ color: "var(--bad)" }}>No pude leer: {s.errores!.join(" · ")}</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            {b.status === "listo" && <button className="btn" disabled={busy || !(s.a_importar ?? 0)} onClick={() => setSheet("importar")}>Importar {s.a_importar ?? 0} movimientos</button>}
+            {b.status === "listo" && <button className="btn" disabled={busy || !(s.a_importar ?? 0) || (s.cuentas_faltan?.length ?? 0) > 0} onClick={() => setSheet("importar")}>Importar {s.a_importar ?? 0} movimientos</button>}
             {b.status === "importado" && <button className="btn danger" disabled={busy} onClick={deshacer}>Deshacer lote completo</button>}
             {b.status === "importado" && <Link href="/transacciones" className="btn ghost">Ver en Transacciones</Link>}
-            {b.kind !== "whatsapp" && b.status === "listo" && <button className="btn ghost" onClick={() => setSheet("mapeo")}>Mapeo de columnas</button>}
+            {b.kind !== "whatsapp" && b.options.formato !== "lucabot" && b.status === "listo" && <button className="btn ghost" onClick={() => setSheet("mapeo")}>Mapeo de columnas</button>}
             {editable && <button className="btn ghost" onClick={() => { setMasa({}); setSheet("masa"); }}>Corregir en masa</button>}
             {b.status !== "importado" && <button className="btn ghost sm" style={{ color: "var(--bad)" }} onClick={async () => { await I.borrar(id); router.push("/importar"); }}>Quitar lote</button>}
           </div>
@@ -132,8 +136,8 @@ export default function LotePage() {
                       <td className="tnum" style={{ whiteSpace: "nowrap" }}>{fechaCorta(r.date)}{r.time ? <small className="muted"> {r.time}</small> : ""}</td>
                       <td><span>{r.image ? "📷 " : ""}{r.description || <i className="muted">sin descripción</i>}</span>{r.author ? <small className="muted"> · {r.author}</small> : ""}{r.note ? <><br /><small className="muted">{r.note}</small></> : ""}</td>
                       <td className="tnum" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.type === "ingreso" ? "var(--ok)" : undefined }}>{r.amount_cents > 0 ? `${r.type === "ingreso" ? "+" : r.type === "gasto" ? "−" : ""}${soles(r.amount_cents)}` : "—"}</td>
-                      <td>{r.category_id ? catName.get(r.category_id) ?? r.category_label : r.type === "gasto" ? <span className="muted">por clasificar</span> : <span className="muted">{r.type}</span>}</td>
-                      <td>{r.account_id ? accName.get(r.account_id) ?? "" : <span className="muted">—</span>}</td>
+                      <td>{r.category_id ? catName.get(r.category_id) ?? r.category_label : r.type === "gasto" ? <span className="muted">por clasificar</span> : <span className="muted">{r.passthrough ? "plata de paso" : r.type}</span>}</td>
+                      <td>{r.to_account_id ? `${r.account_id ? accName.get(r.account_id) ?? "" : ""} → ${accName.get(r.to_account_id) ?? ""}` : r.account_id ? accName.get(r.account_id) ?? "" : <span className="muted">—</span>}</td>
                       <td><span className={`chip ${cls}`}>{txt}</span></td>
                     </tr>
                   );

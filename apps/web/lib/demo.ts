@@ -306,6 +306,7 @@ export function demoCreateTx(b: TxInput): Tx {
     amount_home_cents: b.currency === "USD" ? Math.round(b.amount_cents * 3.78) : b.amount_cents,
     account: account ? ref(account) : null,
     to_account: to ? ref(to) : null,
+    ...(b.passthrough ? { passthrough: true } : {}),
     category: c ? cref(c) : null,
     merchant: b.merchant ?? null,
     payee: b.payee ?? null,
@@ -316,7 +317,8 @@ export function demoCreateTx(b: TxInput): Tx {
     person_tag: null,
   };
   demoTxs = [tx, ...demoTxs].sort((a, b2) => (a.occurred_at < b2.occurred_at ? 1 : -1));
-  if (account) {
+  if (b.passthrough) { if (account) account.balance_cents -= tx.amount_home_cents; if (to) to.balance_cents += tx.amount_home_cents; }
+  else if (account) {
     if (b.type === "gasto") account.balance_cents -= tx.amount_home_cents;
     if (b.type === "ingreso") account.balance_cents += tx.amount_home_cents;
     if (b.type === "transferencia" && to) { account.balance_cents -= tx.amount_home_cents; to.balance_cents += tx.amount_home_cents; }

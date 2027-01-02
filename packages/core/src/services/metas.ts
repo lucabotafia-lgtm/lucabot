@@ -647,6 +647,8 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
     return s;
   };
   const installments: CardInstallment[] = [];
+  let despues = 0, sinFacturar = 0; // cargos después del último corte · cuotas de compras anteriores que aún no llegan a un corte
+  const historial = rows.some((r) => r.historial);
   const cycle: CardCycleTx[] = [];
   const persons = new Map<string, number>();
   for (const r of rows) {
@@ -658,6 +660,7 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
       const n = r.installments_total && r.installments_total > 1 ? r.installments_total : 1;
       const first = statementOf(d, cutDay);
       const who = r.person_tag?.trim() || PERSON_ME;
+      if (d > lastCut) despues += r.amount_home_cents;
       if (n > 1) {
         const cuota = Math.round(r.amount_home_cents / n);
         let paidN = 0;
@@ -665,7 +668,7 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
           const cut = cutDate(addMonths(monthOf(first), k), cutDay);
           const amt = k === n - 1 ? r.amount_home_cents - cuota * (n - 1) : cuota;
           st(cut).installments_cents += amt;
-          if (cut <= lastCut) paidN++;
+          if (cut <= lastCut) paidN++; else if (d <= lastCut) sinFacturar += amt;
         }
         installments.push({ transaction_id: r.id, merchant: r.merchant ?? 'Compra en cuotas', total_cents: r.amount_home_cents, installments: n, cuota_cents: cuota, paid_n: paidN, first_cut: first, last_cut: cutDate(addMonths(monthOf(first), n - 1), cutDay), occurred_at: r.occurred_at.toISOString() });
       } else {
@@ -688,8 +691,17 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
   // lo pagado de más en un corte (adelantar el pago, o pagar el mismo día del corte) baja el siguiente; antes cubre la deuda con la que se
   // creó la tarjeta, que no está en ningún corte
   let deudaInicial = Math.max(0, -(account.opening_balance_cents ?? 0));
+  // con historial importado no se recalcula el arrastre de años (esos intereses ya están en el historial): el último corte sale de la deuda de hoy
+  const totalCorte = historial ? Math.max(0, Math.max(0, -account.balance_cents) - despues - sinFacturar + (map.get(lastCut)?.payments_cents ?? 0)) : 0;
   for (let i = 0; i < ordered.length; i++) {
     const s = ordered[i]!;
+    if (historial && s.cut <= lastCut) {
+      const propio = s.purchases_cents + s.installments_cents; const ultimo = s.cut === lastCut;
+      if (ultimo) s.carried_cents = Math.max(0, totalCorte - propio);
+      s.total_cents = ultimo ? totalCorte : propio; s.pending_cents = ultimo ? Math.max(0, s.total_cents - s.payments_cents) : 0; s.closed = true;
+      s.minimum_cents = ultimo ? minimumPayment(s, rates) : 0;
+      continue;
+    }
     s.total_cents = s.purchases_cents + s.installments_cents + s.carried_cents + s.interest_cents;
     let sobra = s.payments_cents - s.total_cents;
     if (sobra > 0) { const x = Math.min(sobra, deudaInicial); deudaInicial -= x; sobra -= x; }

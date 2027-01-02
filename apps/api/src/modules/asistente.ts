@@ -24,6 +24,7 @@ import { badRequest, notFound } from '../errors.js';
 import { usdRate } from '../env.js';
 import { currentUser, requireAuth } from '../plugins/auth.js';
 import { parseByRules, norm, stripSymbols } from '../bot/rules-parser.js';
+import { parsePaso } from '../bot/paso.js';
 import { categorize, quienYQue, pickAccount, pickToAccount, looksLikePerson } from '../bot/categorize.js';
 import { createGeminiClient, type GeminiClient } from '../bot/gemini.js';
 import type { Item, Understanding, QueryKind } from '../bot/understanding.js';
@@ -56,7 +57,7 @@ export type Respuesta =
 interface Preparado {
   type: TxType; amount_cents: number; currency: string; fx_rate: number | null; amount_home_cents: number;
   account_id: string | null; to_account_id: string | null; category_id: string | null; merchant: string | null; payee: string | null; payee_person?: boolean; payee_phone?: string | null; operation?: string | null; note: string | null;
-  occurred_at: string; status: TxStatus; installments_total: number | null; cuotas_fuera?: number; label: string; account_name: string | null; rule_id?: string;
+  occurred_at: string; status: TxStatus; installments_total: number | null; cuotas_fuera?: number; label: string; account_name: string | null; passthrough?: boolean; rule_id?: string;
   accion: AccionKey; commitment?: { id: string; period: string } | null;
 }
 
@@ -354,7 +355,7 @@ export class Asistente {
   private vista(ctx: Ctx, p: Preparado, n: number, aviso: string | null, requiere_ok: boolean): PropuestaItem {
     const destino = p.to_account_id ? ctx.accounts.find((a) => a.id === p.to_account_id)?.name ?? null : null;
     const descripcion = p.type === 'transferencia' ? `${p.merchant ?? p.payee ?? 'Transferencia'}${destino ? ` → ${destino}` : ''}` : p.merchant ?? p.payee ?? p.label;
-    return { n, accion: p.accion, tipo: p.type, descripcion, monto_cents: p.amount_home_cents, cuenta: p.account_name, categoria: p.type === 'gasto' ? p.label : p.type === 'ingreso' ? 'Ingreso' : 'Transferencia', fecha: todayYmd(new Date(p.occurred_at), ctx.tz), mueve_plata: accionDef(p.accion).mueve_plata, requiere_ok, aviso };
+    return { n, accion: p.accion, tipo: p.type, descripcion, monto_cents: p.amount_home_cents, cuenta: p.account_name, categoria: p.type === 'gasto' ? p.label : p.type === 'ingreso' ? 'Ingreso' : p.passthrough ? 'Plata de paso' : 'Transferencia', fecha: todayYmd(new Date(p.occurred_at), ctx.tz), mueve_plata: accionDef(p.accion).mueve_plata, requiere_ok, aviso };
   }
 
   private async duplicadoDe(ctx: Ctx, p: Preparado): Promise<TxRow | null> {
@@ -402,6 +403,7 @@ export class Asistente {
       const prefijo = [it.merchant ?? it.payee ?? 'gasto', it.account_hint ? `con ${it.account_hint}` : '', it.date_hint ?? ''].filter(Boolean).join(' ');
       return { tipo: 'texto', texto: `¿Cuánto fue ${que}? Escríbeme solo el monto, por ejemplo "12".`, acciones: [], esperando: { monto_para: it.merchant ?? it.payee ?? 'Gasto', prefijo } };
     }
+    const dePaso = conMonto.length === 1 ? parsePaso(textoOriginal) : null;
     const preparados: Preparado[] = [];
     const avisos: (string | null)[] = [];
     let forzarOk = false;
@@ -413,7 +415,11 @@ export class Asistente {
         const m = (p.merchant ?? p.payee)?.toLowerCase() ?? 'unidades';
         return this.texto(`¿Fueron ${F.S(p.amount_cents)} en total por ${it.quantity} ${m}?`, [{ tipo: 'enviar', label: `Sí, ${F.S(p.amount_cents)} total`, texto: `${m} ${p.amount_cents / 100}` }, { tipo: 'enviar', label: `No, ${F.S(p.amount_cents)} c/u`, texto: `${m} ${(p.amount_cents * it.quantity) / 100}` }]);
       }
-      if (p.type === 'transferencia' && !p.to_account_id) {
+      if (dePaso?.kind === 'registrar' && ctx.accounts.find((a) => a.id === p.account_id)?.type !== 'credito') {
+        const entra = dePaso.dir === 'entra'; const cuenta = p.account_id ?? p.to_account_id;
+        p = { ...p, type: 'transferencia', passthrough: true, account_id: entra ? null : cuenta, to_account_id: entra ? cuenta : null, category_id: null, status: 'confirmada', merchant: dePaso.desc ?? 'Plata de paso', payee: dePaso.person, payee_person: !!dePaso.person, rule_id: undefined, accion: 'mover' };
+      }
+      if (p.type === 'transferencia' && !p.to_account_id && !p.passthrough) {
         if (looksLikePerson(it, ctx.accounts)) {
           // pago a una persona: se anota como gasto (Regalos si lo parece, si no Otros) y siempre se confirma
           const regalo = /regalo|cumple|detalle/.test(norm(`${it.merchant ?? it.payee ?? ''} ${it.note ?? ''} ${textoOriginal}`));
@@ -460,7 +466,7 @@ export class Asistente {
   private async insertar(ctx: Ctx, p: Preparado): Promise<TxRow> {
     const row = await createTx(this.db, ctx.user.id, {
       type: p.type, amount_cents: p.amount_cents, currency: p.currency, fx_rate: p.fx_rate, amount_home_cents: p.amount_home_cents, account_id: p.account_id, to_account_id: p.to_account_id,
-      category_id: p.category_id, merchant: p.merchant, payee: p.payee, payee_person: p.payee_person, payee_phone: p.payee_phone, operation: p.operation, note: p.note, occurred_at: p.occurred_at, status: p.status, source: 'web', installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null
+      category_id: p.category_id, merchant: p.merchant, payee: p.payee, payee_person: p.payee_person, payee_phone: p.payee_phone, operation: p.operation, note: p.note, occurred_at: p.occurred_at, status: p.status, source: 'web', installments_total: p.installments_total, installment_n: p.installments_total ? 1 : null, passthrough: p.passthrough
     });
     if (p.rule_id) await bumpRule(this.db, p.rule_id);
     void onExpenseRegistered(this.db, ctx.user, row, ctx.now).catch(() => undefined);
