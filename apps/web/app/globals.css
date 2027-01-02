@@ -522,3 +522,15 @@ button.bl-card:hover { transform: translateY(-3px); }
 .opt > b:first-child > svg { color: var(--marca); }
 .askbtn { align-items: center; justify-content: center; line-height: 1; }
 .tabbar .hm-bdg { transform: translate(5px, -2px); }
+/* Metas: plazos para comparar y resultado */
+.mt-seg { display: grid; grid-template-columns: 2fr 3fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.mt-seg button { border: 0; background: none; color: var(--muted); font: 600 13px var(--body); min-height: 38px; border-radius: 6px; }
+.mt-seg button[aria-selected="true"] { background: var(--teal-s); color: var(--fg); }
+.mt-plazos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mt-plazos button { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); padding: 10px 12px; text-align: left; display: grid; gap: 2px; font: inherit; }
+.mt-plazos button span, .mt-plazos button small { color: var(--muted); font-size: 12px; } .mt-plazos button b { font-size: 16px; }
+.mt-plazos button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-s); }
+.mt-plazos .mt-otra { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; min-height: 42px; font-size: 13px; }
+.mt-res { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); display: grid; gap: 3px; font-size: 13px; }
+.mt-res > b { font: 700 20px var(--display); color: var(--marca); } .mt-res small { color: var(--muted); font-size: 12.5px; }
+.mt-res .mt-ojo { color: var(--fg); margin-top: 4px; } .mt-ojo svg { color: var(--warn); }

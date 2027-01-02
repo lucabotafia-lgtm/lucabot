@@ -68,6 +68,18 @@ export function suggestGoalAmounts(targetCents: number, savedCents: number, dead
   };
 }
 
+/** Plazos para comparar al crear una meta: cuánto toca apartar si se quiere llegar en 6 meses, 1, 2 o 3 años. */
+export const PLAZOS_META = [6, 12, 24, 36] as const;
+export interface GoalPlazo { months: number; deadline: Ymd; mensual: number; semanal: number; diario: number }
+export function plazosMeta(targetCents: number, savedCents: number, today: Ymd): GoalPlazo[] {
+  return PLAZOS_META.map((months) => {
+    const m = addMonths(monthOf(today), months);
+    const deadline = `${m}-${String(Math.min(Number(today.slice(8, 10)), daysInMonth(m))).padStart(2, '0')}`;
+    const { mensual, semanal, diario } = suggestGoalAmounts(targetCents, savedCents, deadline, today);
+    return { months, deadline, mensual, semanal, diario };
+  });
+}
+
 export interface GoalCommitmentItem {
   goal: GoalExt;
   due: Ymd;
@@ -150,7 +162,8 @@ export function goalViewExt(g: GoalExt, today: Ymd, pendingThisPeriod = 0): Goal
     const periods = Math.ceil(left / g.period_cents);
     eta = g.rhythm === 'diario' ? addDays(today, periods) : g.rhythm === 'semanal' ? addDays(weekMonday(today), periods * 7) : `${addMonths(monthOf(today), periods)}-0${GOAL_MONTHLY_DAY}`;
   }
-  const on_track = eta && g.deadline ? eta <= g.deadline : null;
+  // semanal: el último aporte cae lunes, así que puede pasar hasta 6 días de la fecha sin estar atrasado
+  const on_track = eta && g.deadline ? eta <= (g.rhythm === 'semanal' ? addDays(g.deadline, 6) : g.deadline) : null;
   return { ...g, pct, left_cents: left, days_left, next_due: next, pending_period_cents: pendingThisPeriod, suggestion: suggestGoalAmounts(g.target_cents, g.saved_cents, g.deadline, today), on_track, eta };
 }
 
@@ -196,7 +209,8 @@ export interface GoalRhythmView {
   slower: GoalScenario;                 // si bajas el aporte
 }
 
-function etaFor(g: Pick<GoalExt, 'rhythm' | 'target_cents' | 'saved_cents'>, periodCents: number, today: Ymd): Ymd | null {
+/** Cuándo se llega a la meta aportando `periodCents` cada periodo */
+export function etaFor(g: Pick<GoalExt, 'rhythm' | 'target_cents' | 'saved_cents'>, periodCents: number, today: Ymd): Ymd | null {
   const left = Math.max(0, g.target_cents - g.saved_cents);
   if (left <= 0 || periodCents <= 0) return null;
   const periods = Math.ceil(left / periodCents);

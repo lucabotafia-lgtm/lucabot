@@ -13,6 +13,12 @@ import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, PageTitle, SkCard, Toast, useToast } from "@/components/ui";
 
 const RITMO: Record<Rhythm, { label: string; cada: string }> = { mensual: { label: "Mensual", cada: "al mes" }, semanal: { label: "Semanal", cada: "a la semana" }, diario: { label: "Diario", cada: "al día" } };
+const CORTO: Record<Rhythm, string> = { mensual: "al mes", semanal: "por semana", diario: "al día" };
+const plazoTxt = (m: number) => m < 12 ? `${m} meses` : m === 12 ? "1 año" : `${m / 12} años`;
+const cuanto = (iso: string) => { const dias = Math.round((Date.parse(iso) - Date.parse(hoy().toISOString().slice(0, 10))) / 86400000); const m = Math.round(dias / 30.4); return dias < 45 ? `${dias} días` : m < 12 ? `${m} meses` : m === 12 ? "1 año" : m < 24 ? `1 año y ${m - 12} ${m === 13 ? "mes" : "meses"}` : `${Math.floor(m / 12)} años${m % 12 ? ` y ${m % 12} ${m % 12 === 1 ? "mes" : "meses"}` : ""}`; };
+/** Fecha corta; lleva el año cuando no es el actual ("2 feb 2029") */
+const fechaMeta = (iso: string) => iso.slice(0, 4) === String(hoy().getFullYear()) ? fechaCorta(iso) : `${fechaCorta(iso)} ${iso.slice(0, 4)}`;
+const conAnio = (iso: string) => `${fechaCorta(iso)} ${iso.slice(0, 4)}`;
 const EMOJIS = ["🎯", "✈️", "💎", "🏠", "🚗", "🏍️", "💻", "🎓", "👶", "💍", "🏖️", "🛡️"];
 const PRIORIDAD = ["", "Muy importante", "Importante", "Cuando se pueda"];
 
@@ -75,7 +81,7 @@ export default function Metas() {
                 <span className="chip c-pur" title={PRIORIDAD[g.priority] ?? ""}>prioridad {g.priority}</span>
               </span>
             </div>
-            <p className="mt-sub">{PRIORIDAD[g.priority] ?? ""}{g.deadline ? ` · para el ${fechaCorta(g.deadline)}` : ""}</p>
+            <p className="mt-sub">{PRIORIDAD[g.priority] ?? ""}{g.deadline ? ` · para el ${fechaMeta(g.deadline)}` : ""}</p>
             <div className="bar"><i style={{ width: `${g.pct}%`, background: g.status === "pausada" ? "var(--muted)" : undefined }} /></div>
             <div className="row" style={{ border: 0, padding: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>
               <span>{soles(g.saved_cents)} / {soles(g.target_cents)}</span>
@@ -89,14 +95,14 @@ export default function Metas() {
             )}
             {g.period_cents <= 0 && g.status === "activa" && <p className="hint" style={{ margin: "6px 0 0" }}>Sin ritmo todavía: toca Editar y elige cuánto apartar al mes, a la semana o al día.</p>}
             {g.eta && g.status === "activa" && (
-              <p className="hint" style={{ margin: "6px 0 0" }}>A este ritmo llegas el {fechaCorta(g.eta)}{g.on_track === false ? " · después de tu fecha: sube el aporte" : g.on_track ? " · antes de tu fecha ✓" : ""}</p>
+              <p className="hint" style={{ margin: "6px 0 0" }}>A este ritmo llegas el {fechaMeta(g.eta)}{g.on_track === false ? " · después de tu fecha: sube el aporte" : g.on_track ? " · antes de tu fecha ✓" : ""}</p>
             )}
             <div className="mt-actions">
               <button className="btn sm" onClick={() => setAporte(g)} disabled={g.status !== "activa"}>Aportar</button>
               <button className="btn sm ghost" onClick={() => setEdit(g)}>Editar</button>
               {g.status === "activa" ? <button className="btn sm ghost" onClick={() => accion(g, "pausar")}>Pausar</button> : <button className="btn sm ghost" onClick={() => accion(g, "reanudar")}>Reanudar</button>}
               <button className="btn sm ghost" onClick={() => accion(g, "completar")}>Completar</button>
-              <Link href={`/asesor?simular=${encodeURIComponent(`¿Me alcanza para adelantar ${g.name} (${soles(g.left_cents)} que faltan)${g.deadline ? ` antes del ${fechaCorta(g.deadline)}` : ""}?`)}`} className="btn sm ghost" style={{ gridColumn: "1 / -1" }}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />Simular adelanto</Link>
+              <Link href={`/asesor?simular=${encodeURIComponent(`¿Me alcanza para adelantar ${g.name} (${soles(g.left_cents)} que faltan)${g.deadline ? ` antes del ${fechaMeta(g.deadline)}` : ""}?`)}`} className="btn sm ghost" style={{ gridColumn: "1 / -1" }}><Icono n="calcular" size={16} style={{ marginRight: 6 }} />Simular adelanto</Link>
             </div>
           </div>
         ))}
@@ -155,6 +161,9 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
   const [account, setAccount] = useState("");
   const [priority, setPriority] = useState(1);
   const [sug, setSug] = useState<Suggestion | null>(null);
+  const [modo, setModo] = useState<"plazo" | "monto">("plazo");
+  const [otra, setOtra] = useState(false);
+  const [libre, setLibre] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const guardar = accounts.filter((a) => a.purpose === "guardar");
@@ -165,6 +174,8 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
     setName(goal?.name ?? ""); setEmoji(goal?.emoji ?? "🎯"); setTarget(goal ? String(goal.target_cents / 100) : ""); setSaved(goal ? String(goal.saved_cents / 100) : "0");
     setDeadline(goal?.deadline ?? ""); setRhythm(goal?.rhythm ?? "mensual"); setPeriod(goal && goal.period_cents ? String(goal.period_cents / 100) : "");
     setAccount(goal?.account_id ?? guardar[0]?.id ?? ""); setPriority(goal?.priority ?? 1); setSug(goal?.suggestion ?? null);
+    setModo("plazo"); setOtra(!!goal?.deadline);
+    if (!goal) api.home().then((h) => setLibre(h.month.libre_cents)).catch(() => setLibre(null)); else setLibre(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, goal]);
 
@@ -172,16 +183,25 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
   useEffect(() => {
     const t = aCentavos(target); const s = aCentavos(saved) ?? 0;
     if (!open || !t || t <= 0) { setSug(null); return; }
-    const id = setTimeout(() => { apiMetas.suggest(t, s, deadline || undefined).then(setSug).catch(() => setSug(null)); }, 250);
+    const id = setTimeout(() => { apiMetas.suggest(t, s, (modo === "plazo" && deadline) || undefined, modo === "monto" ? aCentavos(period) || undefined : undefined, rhythm).then(setSug).catch(() => setSug(null)); }, 250);
     return () => clearTimeout(id);
-  }, [open, target, saved, deadline]);
+  }, [open, target, saved, deadline, modo, period, rhythm]);
+
+  const plazos = sug?.plazos ?? [];
+  const elegido = plazos.find((p) => p.deadline === deadline)?.months ?? null;
+  // una meta nueva arranca con "1 año" marcado a la vista, no escondido
+  useEffect(() => { if (open && !goal && modo === "plazo" && !otra && !deadline && plazos.length) setDeadline(plazos.find((p) => p.months === 12)!.deadline); }, [open, goal, modo, otra, deadline, plazos]);
+  const aporteFinal = aCentavos(period) || (modo === "plazo" && sug ? sug[rhythm] : 0) || 0;
+  const alMes = rhythm === "mensual" ? aporteFinal : rhythm === "semanal" ? Math.round(aporteFinal * 52 / 12) : aporteFinal * 30;
+  const llegada = modo === "monto" ? sug?.llegada ?? null : deadline || null;
 
   async function save() {
     const t = aCentavos(target);
     if (!name.trim()) { setErr("Ponle un nombre a la meta."); return; }
     if (!t || t <= 0) { setErr("El monto debe ser mayor a 0."); return; }
-    const p = aCentavos(period) ?? (sug ? sug[rhythm] : 0);
-    const b: GoalInput = { name: name.trim(), emoji, target_cents: t, saved_cents: aCentavos(saved) ?? 0, deadline: deadline || null, rhythm, period_cents: p ?? 0, account_id: account || null, priority };
+    const p = aporteFinal;
+    if (modo === "monto" && !p) { setErr("Pon cuánto puedes aportar."); return; }
+    const b: GoalInput = { name: name.trim(), emoji, target_cents: t, saved_cents: aCentavos(saved) ?? 0, deadline: llegada, rhythm, period_cents: p, account_id: account || null, priority };
     setBusy(true); setErr(null);
     try {
       if (goal) await apiMetas.patchGoal(goal.id, b); else await apiMetas.createGoal(b);
@@ -200,26 +220,41 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
         <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="2000" /></div>
         <div><label className="lbl">Ya tengo ({sym()})</label><input className="field" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></div>
       </div>
+      <label className="lbl" style={{ marginTop: 14 }}>¿Cómo la quieres calcular?</label>
+      <div className="mt-seg" role="tablist">
+        <button type="button" role="tab" aria-selected={modo === "plazo"} onClick={() => { setModo("plazo"); setPeriod(""); }}>Por tiempo</button>
+        <button type="button" role="tab" aria-selected={modo === "monto"} onClick={() => { setModo("monto"); setPeriod(""); }}>Por lo que puedo aportar</button>
+      </div>
+      <div className="chips" style={{ margin: "10px 0" }}>
+        {(["mensual", "semanal", "diario"] as Rhythm[]).map((r) => <button key={r} type="button" aria-pressed={rhythm === r} onClick={() => { setRhythm(r); setPeriod(""); }}>{RITMO[r].label}</button>)}
+      </div>
+      {modo === "plazo" ? <>
+        <div className="mt-plazos">
+          {(plazos.length ? plazos : [6, 12, 24, 36].map((months) => ({ months, deadline: "", mensual: 0, semanal: 0, diario: 0 }))).map((p) => (
+            <button key={p.months} type="button" disabled={!p.deadline} aria-pressed={!otra && elegido === p.months} onClick={() => { setOtra(false); setDeadline(p.deadline); setPeriod(""); }}>
+              <span>{plazoTxt(p.months)}</span><b>{p.deadline ? soles(p[rhythm]) : "—"}</b><small>{CORTO[rhythm]}</small>
+            </button>
+          ))}
+          <button type="button" className="mt-otra" aria-pressed={otra} onClick={() => setOtra(true)}><Icono n="calendario" size={16} style={{ marginRight: 6 }} />Otra fecha</button>
+        </div>
+        {otra && <input className="field" style={{ marginTop: 8 }} type="date" aria-label="Fecha objetivo" value={deadline} onChange={(e) => { setDeadline(e.target.value); setPeriod(""); }} />}
+      </> : <>
+        <label className="lbl">Puedo aportar {RITMO[rhythm].cada} ({sym()})</label>
+        <input className="field" inputMode="decimal" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="500" />
+      </>}
+      <div className="mt-res" aria-live="polite">
+        {!aCentavos(target) ? <span className="muted">Pon el monto y te digo cuánto te toca.</span>
+          : !aporteFinal || !llegada ? <span className="muted">{modo === "monto" ? "Pon cuánto puedes y te digo cuándo llegas." : "Elige una fecha."}</span>
+          : <><b>{modo === "monto" ? `Llegas el ${conAnio(llegada)}` : `${soles(aporteFinal)} ${RITMO[rhythm].cada}`}</b>
+            <small>{modo === "monto" ? `En ${cuanto(llegada)}, con ${soles(aporteFinal)} ${RITMO[rhythm].cada}` : `Hasta el ${conAnio(llegada)}, en ${cuanto(llegada)}`}</small>
+            {libre !== null && alMes > libre && <small className="mt-ojo"><Icono n="aviso" size={14} style={{ marginRight: 5 }} />Tu Libre de este mes es {libre < 0 ? "−" : ""}{soles(Math.abs(libre))}. Este aporte es más de lo que te sobra.</small>}</>}
+      </div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
-        <div><label className="lbl">Fecha objetivo</label><input className="field" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></div>
         <div><label className="lbl">Prioridad</label>
           <select className="field" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
             <option value={1}>1 · Muy importante</option><option value={2}>2 · Importante</option><option value={3}>3 · Cuando se pueda</option>
           </select>
         </div>
-      </div>
-      <label className="lbl" style={{ marginTop: 10 }}>Ritmo del aporte</label>
-      {(["mensual", "semanal", "diario"] as Rhythm[]).map((r) => (
-        <button key={r} type="button" className={`mt-opt ${rhythm === r ? "on" : ""}`} onClick={() => { setRhythm(r); setPeriod(""); }}>
-          <div className="row" style={{ border: 0, padding: 0 }}>
-            <b>{rhythm === r ? "◉" : "○"} {RITMO[r].label}</b>
-            <b>{sug ? soles(sug[r]) : "—"}</b>
-          </div>
-          <small className="muted">{sug ? `${sug.periods[r]} ${r === "mensual" ? (sug.periods[r] === 1 ? "mes" : "meses") : r === "semanal" ? "semanas" : "días"} hasta la fecha` : "Pon monto y fecha para calcular"}</small>
-        </button>
-      ))}
-      <div className="mt-grid2">
-        <div><label className="lbl">Aporte {RITMO[rhythm].cada} ({sym()})</label><input className="field" inputMode="decimal" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder={sug ? String(sug[rhythm] / 100) : "200"} /></div>
         <div><label className="lbl">Cuenta de ahorro</label>
           <select className="field" value={account} onChange={(e) => setAccount(e.target.value)}>
             <option value="">Sin cuenta fija</option>
@@ -227,7 +262,7 @@ function GoalEditor({ open, goal, accounts, onClose, onSaved }: { open: boolean;
           </select>
         </div>
       </div>
-      <p className="hint">El aporte del periodo se descuenta de tu Libre para gastar antes que nada (P9). Si un periodo no alcanza, puedes aportar menos o saltarlo.</p>
+      <p className="hint">El aporte del periodo se descuenta de tu Libre para gastar antes que nada. Si un periodo no alcanza, puedes aportar menos o saltarlo.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : goal ? "Guardar cambios" : "Crear meta"}</button>
     </Sheet>
@@ -311,7 +346,7 @@ function Ficha({ goal, onSubir, onAportar }: { goal: GoalView; onSubir: (g: Goal
         <div className="card">
           <div className="lbl" style={{ marginBottom: 4 }}>Ritmo · {goal.name}</div>
           <div className="row"><span>A este ritmo llegas el</span><b style={{ color: rv.days_vs_deadline !== null && rv.days_vs_deadline > 0 ? "var(--bad)" : "var(--ok)" }}>{rv.eta ? fechaCorta(rv.eta) : "sin ritmo"}{rv.days_vs_deadline !== null && rv.eta ? ` · ${rv.days_vs_deadline <= 0 ? `${-rv.days_vs_deadline} días antes` : `${rv.days_vs_deadline} días después`}` : ""}</b></div>
-          {goal.deadline && rv.needed_cents !== null && <div className="row"><span>Para llegar justo el {fechaCorta(goal.deadline)} te basta</span><b>{soles(rv.needed_cents)} {cada}</b></div>}
+          {goal.deadline && rv.needed_cents !== null && <div className="row"><span>Para llegar justo el {fechaMeta(goal.deadline)} te basta</span><b>{soles(rv.needed_cents)} {cada}</b></div>}
           <div className="row"><span>Si apartas {soles(rv.faster.period_cents)} llegas en</span><b>{rv.faster.eta ? mesDe(rv.faster.eta) : "—"}</b></div>
           <div className="row" style={{ border: 0 }}><span>Si bajas a {soles(rv.slower.period_cents)} llegas en</span><b style={{ color: "var(--bad)" }}>{rv.slower.eta ? mesDe(rv.slower.eta) : "—"}</b></div>
           <div className="mt-actions"><button className="btn sm" onClick={() => onSubir(goal)}>Subir aporte</button><button className="btn sm ghost" onClick={() => onSubir(goal)}>Cambiar fecha</button></div>
@@ -382,7 +417,7 @@ function Gantt({ goals, today }: { goals: GoalView[]; today: string }) {
         const estado = g.pct / 100 >= elapsed ? "adelantado" : "atrasado";
         return (
           <div key={g.id} style={{ fontSize: 11, marginTop: 4 }}>
-            <div className="row" style={{ border: 0, padding: 0 }}><span>{g.emoji} {g.name}</span><small style={{ color: "var(--muted)" }}>{g.pct} % · {estado}{end > `${year}-12-31` ? ` · termina ${fechaCorta(end)}` : ""}</small></div>
+            <div className="row" style={{ border: 0, padding: 0 }}><span>{g.emoji} {g.name}</span><small style={{ color: "var(--muted)" }}>{g.pct} % · {estado}{end > `${year}-12-31` ? ` · termina ${fechaMeta(end)}` : ""}</small></div>
             <div style={{ position: "relative", height: 9, background: "var(--line)", borderRadius: 5, marginTop: 2 }}>
               <div style={{ position: "absolute", left: `${l}%`, width: `${Math.max(1, r - l)}%`, height: "100%", background: COLORS[i % COLORS.length], opacity: 0.25, borderRadius: 5 }} />
               <div style={{ position: "absolute", left: `${l}%`, width: `${Math.max(0, (r - l) * g.pct / 100)}%`, height: "100%", background: COLORS[i % COLORS.length], borderRadius: 5 }} />
