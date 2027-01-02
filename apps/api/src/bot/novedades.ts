@@ -2,6 +2,9 @@
 export const NOVEDADES = [
   '🆕 *Novedades de LucaBot*',
   '',
+  '*v0.20.1 · 1 ene 2027* · El ajuste de tu tarjeta ya no cambia el pago del mes',
+  '· Si ajustas lo que debes después del corte, la diferencia va al ciclo actual y no al pago que ya te facturó el banco.',
+  '',
   '*v0.20.0 · 1 ene 2027* · Cuando tu saldo no cuadra',
   '· Escríbeme "en bcp tengo 1200" o mándame la captura: te digo la diferencia con lo que tengo anotado.',
   '· Eliges: anotar lo que olvidaste o dejarlo como *ajuste*. El ajuste se ve en tus movimientos, pero no es gasto ni ingreso.',

@@ -1,7 +1,7 @@
 // Plata de paso (1 ene 2027): mueve el saldo, pero no es gasto, ingreso ni ahorro. Y el historial en formato LucaBot: no repite ni cambia los saldos de hoy.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { getPool, closePool, createUser, deleteUserByPhone, createAccount, listAccounts, listTx, monthSummary, findUserById, passthroughHeld, createTx, reporteTransferencias, repRange, buildCardView, cardTransactions, type Account } from '@lucabot/core';
+import { getPool, closePool, createUser, deleteUserByPhone, createAccount, listAccounts, listTx, monthSummary, findUserById, passthroughHeld, createTx, reporteTransferencias, repRange, buildCardView, cardTransactions, ajustarSaldo, todayYmd, type Account } from '@lucabot/core';
 import { parsePaso } from '../src/bot/paso.js';
 import { makeApp, say, settle, MemoryTransport, login, auth } from './helpers.js';
 
@@ -87,7 +87,11 @@ describe('historial en formato LucaBot', () => {
     const filas = Array.from({ length: 12 }, (_, k) => `T${k},2026-${String(k + 1).padStart(2, '0')}-05,10:00,gasto,1000,PEN,,Black,,Ropa,,Compra,,,`);
     const b = await subir(filas); await post(b.id, 'importar');
     const a = (await listAccounts(db, uid)).find((x) => x.id === card.id)!; const v = buildCardView(a, await cardTransactions(db, uid, card.id), '2027-01-10', 'America/Lima');
-    expect(a.balance_cents).toBe(-50000); expect(v.closed!.pending_cents).toBe(50000); expect(v.statements.every((x) => x.interest_cents === 0)).toBe(true); await post(b.id, 'deshacer');
+    expect(a.balance_cents).toBe(-50000); expect(v.closed!.pending_cents).toBe(50000); expect(v.statements.every((x) => x.interest_cents === 0)).toBe(true);
+    // ajustar lo que debes después del corte no toca el pago ya facturado: va al ciclo en curso
+    await ajustarSaldo(db, uid, card.id, a.balance_cents - 21592); const a2 = (await listAccounts(db, uid)).find((x) => x.id === card.id)!; const hoy = todayYmd(new Date(), 'America/Lima');
+    const tx0 = (await cardTransactions(db, uid, card.id)); const v1 = buildCardView(a, tx0.filter((r) => (r.type as string) !== 'ajuste'), hoy, 'America/Lima'); const v2 = buildCardView(a2, tx0, hoy, 'America/Lima');
+    expect(v2.closed!.total_cents).toBe(v1.closed!.total_cents); expect(v2.current!.purchases_cents).toBe(v1.current!.purchases_cents + 21592); expect(v2.debt_cents).toBe(v1.debt_cents + 21592); await post(b.id, 'deshacer');
   });
   it('avisa si falta una cuenta y no importa', async () => {
     const b = await subir(['Z1,2026-03-01,,gasto,1,PEN,,Interbank 3270,,Otros,,x,,,']); expect(b.summary.cuentas_faltan).toEqual(['Interbank 3270']); expect((await post(b.id, 'importar')).statusCode).toBe(400);

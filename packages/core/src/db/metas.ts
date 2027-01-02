@@ -224,7 +224,9 @@ export async function cardTransactions(db: Db, userId: string, accountId: string
   return many<CardTxRow>(
     db,
     `select id, type, amount_home_cents, account_id, to_account_id, category_id, coalesce(merchant, payee) as merchant, note, occurred_at, installments_total, installment_n, person_tag, import_key is not null as historial
-     from transactions where user_id = $1 and status in ('confirmada','por_clasificar') and (account_id = $2 or to_account_id = $2) order by occurred_at`,
+     from transactions where user_id = $1 and status in ('confirmada','por_clasificar') and (account_id = $2 or to_account_id = $2)
+     union all select id, 'ajuste', -(diff_cents - explained_cents), account_id, null, null, 'Ajuste de saldo', null, created_at, null, null, null, false
+     from balance_adjustments where user_id = $1 and account_id = $2 and removed_at is null and diff_cents <> explained_cents order by occurred_at`,
     [userId, accountId]
   );
 }

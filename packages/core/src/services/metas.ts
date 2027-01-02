@@ -653,6 +653,11 @@ export function buildCardView(account: Account, rows: CardTxRow[], today: Ymd, t
   const persons = new Map<string, number>();
   for (const r of rows) {
     const d = todayYmd(r.occurred_at, tz);
+    // ajuste de saldo hecho después del corte: es plata de este ciclo, no del pago que ya facturó el banco
+    if ((r.type as string) === 'ajuste') {
+      if (historial && d > lastCut) { despues += r.amount_home_cents; if (r.amount_home_cents > 0) { st(nextCut).purchases_cents += r.amount_home_cents; cycle.push({ id: r.id, merchant: 'Ajuste de saldo', amount_cents: r.amount_home_cents, occurred_at: r.occurred_at.toISOString(), installments: null, person_tag: null, is_adjustment: true }); } }
+      continue;
+    }
     const isCharge = r.account_id === account.id && r.type === 'gasto';
     const isPayment = (r.to_account_id === account.id && r.type === 'transferencia') || (r.account_id === account.id && r.type === 'ingreso');
     const isOutTransfer = r.account_id === account.id && r.type === 'transferencia'; // raro: plata que sale de la tarjeta (disposición de efectivo)
