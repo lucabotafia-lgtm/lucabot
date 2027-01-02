@@ -1,7 +1,7 @@
 import type { Db } from './pool.js';
 import { many, one } from './pool.js';
 import type { AccountType, Commitment, CommitmentView, Frequency } from '../types.js';
-import { addDays, daysInMonth, monthFirstDay, monthOf, weekMonday, weekdayOf, type Ymd } from '../dates.js';
+import { monthLabel, addDays, daysInMonth, monthFirstDay, monthOf, weekMonday, weekdayOf, type Ymd } from '../dates.js';
 
 const COLS = `c.id, c.user_id, c.name, c.emoji, c.amount_cents, c.currency, c.category_id, c.account_id, c.frequency, c.due_day, c.due_weekday,
   c.due_date::text as due_date, c.remaining, c.is_active, c.paused_at::text as paused_at, c.created_at::date::text as created_on`;
@@ -64,7 +64,7 @@ export function monthlyDue(month: string, dueDay: number): Ymd {
   return `${month.slice(0, 7)}-${String(d).padStart(2, '0')}`;
 }
 
-/** Periodo que cubre una ocurrencia: mes (mensual), lunes (semanal) o la fecha (único) */
+/** Periodo que cubre una ocurrencia: mes (mensual), lunes (semanal) o la fecha (único y anual) */
 export function periodOf(c: Pick<Commitment, 'frequency'>, due: Ymd): Ymd {
   if (c.frequency === 'mensual') return monthFirstDay(monthOf(due));
   if (c.frequency === 'semanal') return weekMonday(due);
@@ -76,6 +76,14 @@ export function occurrences(c: Commitment, from: Ymd, to: Ymd): Ymd[] {
   const out: Ymd[] = [];
   if (c.frequency === 'unico') {
     if (c.due_date && c.due_date >= from && c.due_date <= to) out.push(c.due_date);
+    return out;
+  }
+  if (c.frequency === 'anual') {
+    if (!c.due_date) return out;
+    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
+      const d = monthlyDue(`${y}-${c.due_date.slice(5, 7)}`, Number(c.due_date.slice(8, 10))); // 29 feb cae 28 en años normales
+      if (d >= from && d <= to && d >= c.due_date) out.push(d);
+    }
     return out;
   }
   if (c.frequency === 'mensual') {
@@ -266,8 +274,8 @@ export async function recurringCommitments(db: Db, userId: string, today: Ymd): 
     const { cat_name, cat_emoji, cat_parent, acc_name, acc_bank, acc_type, ...c } = r;
     const est = recurringEstimate(c);
     const paused = !!c.paused_at;
-    const next = paused ? null : occurrences(c, today, addDays(today, 40))[0] ?? null;
-    const schedule = c.frequency === 'mensual' ? `cada ${c.due_day ?? 1}` : `cada ${WEEKDAYS[c.due_weekday ?? 1]}`;
+    const next = paused ? null : occurrences(c, today, addDays(today, c.frequency === 'anual' ? 366 : 40))[0] ?? null;
+    const schedule = c.frequency === 'mensual' ? `cada ${c.due_day ?? 1}` : c.frequency === 'anual' ? `cada año, el ${Number(c.due_date?.slice(8, 10) ?? 1)} de ${monthLabel(c.due_date?.slice(0, 7) ?? today.slice(0, 7)).split(' ')[0]!.toLowerCase()}` : `cada ${WEEKDAYS[c.due_weekday ?? 1]}`;
     const isSub = /suscrip/i.test(cat_name ?? '') || /suscrip/i.test(cat_parent ?? '');
     return {
       ...c, paused, ...est, next_due: next, schedule, is_subscription: isSub,

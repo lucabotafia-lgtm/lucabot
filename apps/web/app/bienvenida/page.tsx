@@ -443,7 +443,7 @@ function Bienvenida() {
               </div>
               <div className="row"><span>Disponible</span><b>{soles(resumen.disponible_cents)}</b></div>
               {resumen.ahorrado_cents > 0 && <div className="row"><span>Ahorrado</span><b>{soles(resumen.ahorrado_cents)}</b></div>}
-              {resumen.commitments_pending_cents > 0 && <div className="row"><span>Compromisos pendientes</span><b>−{soles(resumen.commitments_pending_cents)}</b></div>}
+              {resumen.commitments_pending_cents > 0 && <div className="row"><span>Pagos fijos pendientes</span><b>−{soles(resumen.commitments_pending_cents)}</b></div>}
               {resumen.budget_total_cents > 0 && <div className="row"><span>Presupuesto del mes</span><b>{soles(resumen.budget_total_cents)}</b></div>}
               {resumen.goal && <div className="row" style={{ border: 0 }}><span>{resumen.goal.emoji} Meta {resumen.goal.name}</span><b>{soles(resumen.goal.target_cents)} · {soles(resumen.goal.monthly_cents)}/mes</b></div>}
             </div>

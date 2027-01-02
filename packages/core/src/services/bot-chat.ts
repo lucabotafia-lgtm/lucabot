@@ -76,8 +76,8 @@ export function subscriptionsView(commitments: SubscriptionIn[], isSubscriptionC
   for (const c of commitments) {
     if (!c.is_active || c.paused_at || c.frequency === 'unico' || c.amount_cents <= 0) continue;
     if (!(isSubscriptionCategory(c.category_id) || SUBSCRIPTION_WORDS.test(c.name))) continue;
-    const monthly = c.frequency === 'semanal' ? Math.round((c.amount_cents * 52) / 12) : c.amount_cents;
-    items.push({ id: c.id, name: c.name, emoji: c.emoji, monthly_cents: monthly, annual_cents: monthly * 12, due_day: c.due_day, frequency: c.frequency });
+    const monthly = c.frequency === 'semanal' ? Math.round((c.amount_cents * 52) / 12) : c.frequency === 'anual' ? Math.round(c.amount_cents / 12) : c.amount_cents;
+    items.push({ id: c.id, name: c.name, emoji: c.emoji, monthly_cents: monthly, annual_cents: c.frequency === 'anual' ? c.amount_cents : monthly * 12, due_day: c.due_day, frequency: c.frequency });
   }
   items.sort((a, b) => b.monthly_cents - a.monthly_cents);
   const monthly_cents = items.reduce((s, i) => s + i.monthly_cents, 0);

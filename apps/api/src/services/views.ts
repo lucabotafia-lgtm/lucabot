@@ -117,10 +117,19 @@ export async function budgetsFullView(db: Db, user: UserRow, month: string, now 
   // ahorro del mes: transferencias a cuentas "para guardar" + aportes de metas registrados
   const saving_cents = s.goal_commitments.reduce((t, g) => t + g.covered_cents, 0);
   const income = s.income_cents > 0 ? s.income_cents : (user.monthly_income_cents ?? 0);
+  // el plan se mide contra el ingreso del mes completo aunque todavía no haya llegado todo
+  const plan_income = Math.max(income, user.monthly_income_cents ?? 0);
   const groups = agruparPresupuesto(
     items.map((i): GroupInput => ({ id: i.category.id, name: i.category.name, emoji: i.category.emoji, limit_cents: i.limit_cents, used_cents: i.used_cents, pct: i.pct, color: i.color, message: i.message, is_fixed: i.category.is_fixed, nature: s.idx.nature(i.category.id), origin: i.origin, base_cents: i.base_cents })),
     income,
-    { saving_cents, goals: s.goal_commitments.map((g) => ({ id: g.goal.id, name: g.goal.name, emoji: g.goal.emoji, monthly_cents: g.amount_cents, contributed_cents: g.covered_cents })) }
+    { saving_cents, goals: s.goal_commitments.map((g) => ({ id: g.goal.id, name: g.goal.name, emoji: g.goal.emoji, monthly_cents: g.amount_cents, contributed_cents: g.covered_cents })) },
+    // el pago de la tarjeta no entra: lo comprado con ella ya cuenta en su categoría
+    s.commitments.filter((o) => o.amount_cents > 0 && !(o.account?.type === 'credito' && !o.category)).map((o) => {
+      const cat = o.category?.id ?? null;
+      const root = cat ? (s.idx.get(cat)?.parent_id ?? cat) : null;
+      return { id: `${o.id}-${o.due_date}`, name: o.name, emoji: o.emoji, amount_cents: o.amount_cents, paid: o.paid, day: Number((o.due_date ?? o.next_due).slice(8, 10)), with_card: !!o.on_card || o.account?.type === 'credito', account: o.account?.name ?? null, root_id: root, nature: s.idx.nature(cat) };
+    }),
+    plan_income
   );
   // 50/30/20 del mes sobre el gasto real por naturaleza (igual que Flujo)
   const byNature: Record<Nature, number> = { necesidad: 0, gusto: 0, ahorro: saving_cents };
@@ -130,7 +139,7 @@ export async function budgetsFullView(db: Db, user: UserRow, month: string, now 
   const without_budget = s.idx.roots('gasto').filter((c) => !s.budgets.has(c.id) && !s.idx.isNonExpense(c.id)).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, nature: c.nature, is_fixed: c.is_fixed, used_cents: s.spent_by_category.get(c.id) ?? 0 }));
   return {
     month: s.info.month, ...b, items,
-    income_cents: income, groups, rule_503020: rule, repaso, history, exceptions, exception_proposals: proposals, without_budget,
+    income_cents: income, plan_income_cents: plan_income, groups, rule_503020: rule, repaso, history, exceptions, exception_proposals: proposals, without_budget,
     day: s.info.day, days_in_month: s.info.days_in_month
   };
 }

@@ -73,7 +73,7 @@ export default function Calendario() {
               <button className="btn ghost sm" aria-label="Mes siguiente" onClick={() => setOffset(offset + 1)} disabled={offset >= 1} style={{ minWidth: 40 }}>›</button>
             </div>
           )}
-          <button className="btn sm" onClick={() => setEditar("nuevo")}>+ Compromiso</button>
+          <button className="btn sm" onClick={() => setEditar("nuevo")}>+ Pago fijo</button>
         </div>
       }>Calendario</PageTitle>
       {q.error && <ErrorCard msg={q.error} retry={q.refetch} />}
@@ -113,7 +113,7 @@ export default function Calendario() {
             )}
             <div className="card">
               <div className="lbl" style={{ marginBottom: 4 }}>Próximos pagos · 14 días</div>
-              {data.upcoming.length === 0 ? <p className="hint" style={{ margin: 0 }}>Nada por pagar en las próximas dos semanas. Tus compromisos (alquiler, suscripciones, cuotas) aparecen aquí cuando los registras con “+ Compromiso” o le dices a LucaBot “compromiso alquiler 1400 el 21”.</p>
+              {data.upcoming.length === 0 ? <p className="hint" style={{ margin: 0 }}>Nada por pagar en las próximas dos semanas. Tus pagos fijos (alquiler, suscripciones, cuotas) aparecen aquí cuando los registras con “+ Compromiso” o le dices a LucaBot “compromiso alquiler 1400 el 21”.</p>
                 : data.upcoming.map((p) => <PagoRow key={`${p.kind}-${p.id}-${p.period}-${p.due}`} p={p} {...acciones} />)}
             </div>
             <Recurrentes rec={rec.data ?? null} loading={rec.loading} error={rec.error} retry={rec.refetch} onEditar={(r) => setEditar({ t: r })} onPausar={(r) => setPausa({ t: r })} onNuevo={() => setEditar("nuevo")} />
@@ -201,7 +201,7 @@ function Proximos30(acciones: Acciones) {
           <div className="row"><span>Tienes hoy en tus cuentas</span><b>{soles(c.disponible_cents)}</b></div>
           <div className="row"><span>{c.pay_day ? `Sueldo del ${c.pay_day}${c.pay_date ? ` (${fechaCorta(c.pay_date)})` : ""}` : "Sueldo"}</span><b>{c.income_in_window ? `+${soles(c.income_cents)}` : c.pay_day ? "cae después de los 30 días" : "sin día de pago configurado"}</b></div>
           <div className="row" style={{ border: 0 }}><b>{c.enough ? <><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Te alcanza</> : <><Icono n="aviso" size={16} style={{ marginRight: 6 }} />No te alcanza</>}</b><b style={{ color: c.enough ? "var(--ok)" : "var(--bad)" }}>{c.enough ? `sobran ${soles(c.disponible_cents + (c.income_in_window ? c.income_cents : 0) - d.total_cents)}` : `faltan ${soles(c.gap_cents)}`}</b></div>
-          <p className="hint">Cuenta tus compromisos, aportes a metas y el pago de tarjeta que vence en estos 30 días. {!c.pay_day ? "Pon tu día de pago en Configuración para que LucaBot sume el sueldo." : ""}</p>
+          <p className="hint">Cuenta tus pagos fijos, aportes a metas y el pago de tarjeta que vence en estos 30 días. {!c.pay_day ? "Pon tu día de pago en Configuración para que LucaBot sume el sueldo." : ""}</p>
         </div>
         {d.top.length > 0 && (
           <div className="card">
@@ -306,7 +306,7 @@ function PagarSheet({ p, onClose, onDone }: { p: CalPayment | null; onClose: () 
       <div className="card" style={{ textAlign: "center" }}>
         <div style={{ fontSize: 30 }}>{p.emoji}</div><b>{p.name}</b>
         <div className="kpi" style={{ fontSize: 28, marginTop: 4 }}>{soles(p.amount_cents)}</div>
-        <small className="muted">{p.overdue ? `venció el ${fechaCorta(p.due)}` : `vence el ${fechaCorta(p.due)}`} · se registra el gasto con la cuenta y categoría del compromiso</small>
+        <small className="muted">{p.overdue ? `venció el ${fechaCorta(p.due)}` : `vence el ${fechaCorta(p.due)}`} · se registra el gasto con la cuenta y categoría de ese pago</small>
       </div>
       <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy}>{busy ? "Registrando…" : <><Icono n="hecho" size={16} style={{ marginRight: 6 }} />Sí, ya lo pagué</>}</button>
       <button className="btn block ghost" style={{ marginTop: 8 }} onClick={onClose}>Todavía no</button>
@@ -333,7 +333,7 @@ function PosponerSheet({ p, today, onClose, onDone }: { p: CalPayment | null; to
       </div>
       <label className="lbl">Nueva fecha</label>
       <input className="field" type="date" value={hasta} min={addDays(today, 1)} onChange={(e) => setHasta(e.target.value)} />
-      <p className="hint">Solo mueve esta ocurrencia; el compromiso sigue igual. Si pasa la nueva fecha sin pago vuelve a salir como atrasado.</p>
+      <p className="hint">Solo mueve esta ocurrencia; el pago fijo sigue igual. Si pasa la nueva fecha sin pago vuelve a salir como atrasado.</p>
       <button className="btn block" style={{ marginTop: 12 }} onClick={go} disabled={busy}>{busy ? "Guardando…" : "Posponer"}</button>
     </Sheet>
   );

@@ -102,7 +102,7 @@ export interface Budget {
   limit_cents: number;
 }
 
-export type Frequency = 'mensual' | 'semanal' | 'unico';
+export type Frequency = 'mensual' | 'semanal' | 'unico' | 'anual';
 
 export interface Commitment {
   id: string;

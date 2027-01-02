@@ -369,7 +369,7 @@ function BorrarSec({ phone }: { phone: string }) {
   return (
     <div className="card" style={{ borderColor: "var(--bad)" }}>
       <div className="lbl" style={{ marginBottom: 8, color: "var(--bad)" }}><Icono n="borrar" size={16} style={{ marginRight: 6 }} />Borrar mi cuenta</div>
-      <p style={{ fontSize: 13, margin: 0 }}>Se borra todo: cuentas, movimientos, presupuestos, compromisos, metas, avisos, puntos y la conversación con LucaBot. No hay vuelta atrás.</p>
+      <p style={{ fontSize: 13, margin: 0 }}>Se borra todo: cuentas, movimientos, presupuestos, pagos fijos, metas, avisos, puntos y la conversación con LucaBot. No hay vuelta atrás.</p>
       {paso === 0 && <button className="btn block ghost" style={{ marginTop: 12, color: "var(--bad)", borderColor: "var(--bad)" }} onClick={() => setPaso(1)}>Quiero borrar mi cuenta</button>}
       {paso === 1 && (
         <div style={{ marginTop: 12 }}>

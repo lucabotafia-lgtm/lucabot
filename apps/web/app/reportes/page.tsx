@@ -1,5 +1,6 @@
 "use client";
 
+import { ReglaBarra } from "@/components/ReglaBarra";
 import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -161,7 +162,7 @@ function FragmentRow({ l, open, Row }: { l: RepLine; open: boolean; Row: (p: { l
   );
 }
 
-/* ---------- Tipos y categorías (Obligatorios / Necesarios / Discrecionales / Ahorro · % del ingreso · Ingreso real · Tasa de ahorro) ---------- */
+/* ---------- Tipos y categorías (Obligatorios / Necesarios / Membresías / Discrecionales / Ahorro · % del ingreso · Ingreso real · Tasa de ahorro) ---------- */
 
 function Tipos({ r, pc }: { r: Resumen; pc: boolean }) {
   const t = r.tipos; const g = r.gastos;
@@ -196,6 +197,15 @@ function Tipos({ r, pc }: { r: Resumen; pc: boolean }) {
         ) : <small className="muted">Sin gastos en este periodo.</small>}
         {g.other_total_cents > 0 && <small className="muted">Además salieron {soles(g.other_total_cents)} que no son gasto (préstamo otorgado, deuda devuelta).</small>}
       </div>
+      {hasIncome && g.total_cents > 0 && (
+        <div className="card">
+          <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Tu 50 / 30 / 20 real</span><small className="muted">sobre {soles(t.income_total_cents)}</small></div>
+          {([["Necesidades", 50, ["obligatorios", "necesarios"]], ["Gustos", 30, ["membresias", "discrecionales"]], ["Ahorro", 20, ["ahorro"]]] as const).map(([n, m, ks]) => (
+            <ReglaBarra key={n} titulo={n} meta={m} base={t.income_total_cents} minimo={n === "Ahorro"} partes={ks.map((k) => ({ key: k, cents: Math.max(0, t.groups.find((x) => x.key === k)?.total_cents ?? 0) }))} />
+          ))}
+          <p className="hint" style={{ marginBottom: 0 }}>Oscuro: lo fijo. Claro: lo variable. La raya es la meta.</p>
+        </div>
+      )}
       {anual && g.total_cents > 0 && <div className="card"><div className="lbl" style={{ marginBottom: 4 }}>Mes a mes</div><Bars bars={bars} h={150} legend={[{ color: "var(--teal)", text: "gasto del mes" }]} /></div>}
       {!g.lines.length ? <Empty icono="reportes" title={`Tu primer reporte llega el 1 de ${mesNombre((hoy().getMonth() + 1) % 12)}`} example="Los reportes comparan meses; con pocos días de datos todavía no hay patrón. Mientras tanto, Flujo de caja te dice cómo vas." /> : (
         <div className="card" style={{ padding: "8px 0 4px" }}>

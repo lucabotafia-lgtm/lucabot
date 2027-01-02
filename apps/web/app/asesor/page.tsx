@@ -282,7 +282,7 @@ function Chat({ pc, initial, hasLlm, quota, prefill = "" }: { pc: boolean; initi
         <input className="field" placeholder="Escribe tu pregunta…" value={text} onChange={(e) => setText(e.target.value)} disabled={busy} />
         <button className="btn" type="submit" disabled={busy || !text.trim()}>Enviar</button>
       </form>
-      <p className="hint">Responde solo con tus datos: resumen del mes, presupuestos, metas, compromisos y tus últimos movimientos. Nunca ve los de otra persona.</p>
+      <p className="hint">Responde solo con tus datos: resumen del mes, presupuestos, metas, pagos fijos y tus últimos movimientos. Nunca ve los de otra persona.</p>
       {quota && <p className="hint">{quota.beta || quota.limit === null ? `${usadas} ${usadas === 1 ? "consulta" : "consultas"} este mes · ${quota.beta ? "beta: sin límite" : "Ultra: ilimitado"}` : `Pro: te quedan ${Math.max(0, quota.limit - usadas)} de ${quota.limit} consultas este mes`}</p>}
     </div>
   );

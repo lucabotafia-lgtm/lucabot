@@ -1,3 +1,4 @@
+import { occurrences, addDays } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -184,7 +185,7 @@ export async function apiRoutes(app: FastifyInstance) {
   const comBody = z.object({
     name: z.string().min(1).max(60), emoji: z.string().max(8).optional(), amount_cents: cents.min(0), currency: z.string().length(3).optional(),
     category_id: uuid.nullable().optional(), account_id: uuid.nullable().optional(),
-    frequency: z.enum(['mensual', 'semanal', 'unico']), due_day: z.number().int().min(1).max(31).nullable().optional(),
+    frequency: z.enum(['mensual', 'semanal', 'unico', 'anual']), due_day: z.number().int().min(1).max(31).nullable().optional(),
     due_weekday: z.number().int().min(0).max(6).nullable().optional(), due_date: ymd.nullable().optional(), remaining: z.number().int().min(0).nullable().optional()
   });
   app.get('/api/commitments', async (req) => {
@@ -196,7 +197,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const b = parse(comBody, req.body);
     if (b.frequency === 'mensual' && !b.due_day) throw badRequest('Un compromiso mensual necesita due_day');
     if (b.frequency === 'semanal' && b.due_weekday == null) throw badRequest('Un compromiso semanal necesita due_weekday');
-    if (b.frequency === 'unico' && !b.due_date) throw badRequest('Un compromiso único necesita due_date');
+    if ((b.frequency === 'unico' || b.frequency === 'anual') && !b.due_date) throw badRequest('Un compromiso único necesita due_date');
     await checkRefs(currentUser(req).id, b);
     reply.code(201);
     return createCommitment(app.db, currentUser(req).id, b);
@@ -214,7 +215,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const c = await findCommitment(app.db, u.id, req.params.id);
     if (!c) throw notFound('Compromiso no encontrado');
     const today = todayYmd(new Date(), u.timezone);
-    const due = c.frequency === 'mensual' ? monthlyDue(monthInfo(new Date(), u.timezone).month, c.due_day ?? 1) : c.frequency === 'unico' ? (c.due_date ?? today) : today;
+    const due = c.frequency === 'mensual' ? monthlyDue(monthInfo(new Date(), u.timezone).month, c.due_day ?? 1) : c.frequency === 'unico' ? (c.due_date ?? today) : c.frequency === 'anual' ? (occurrences(c, today, addDays(today, 366))[0] ?? today) : today;
     // `period` puede venir como la fecha de la ocurrencia (next_due); se normaliza al periodo del compromiso
     const period = periodOf(c, b.period ?? due);
     let txId = b.transaction_id ?? null;

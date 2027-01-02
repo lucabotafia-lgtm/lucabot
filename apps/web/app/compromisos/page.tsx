@@ -4,7 +4,7 @@ import { PageTitle } from "@/components/ui";
 export default function Page() {
   return (
     <div className="fade-up">
-      <PageTitle>Compromisos</PageTitle>
+      <PageTitle>Pagos fijos</PageTitle>
       <Compromisos />
     </div>
   );

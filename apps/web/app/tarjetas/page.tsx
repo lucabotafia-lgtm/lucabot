@@ -91,10 +91,10 @@ function Todas({ data, onPick }: { data: CardsResponse; onPick: (id: string) => 
   );
 }
 
-/** Lo que se va a cobrar solo en esta tarjeta (suscripciones y otros compromisos): se ve, se edita y se pausa aquí, no en Compromisos */
+/** Lo que se va a cobrar solo en esta tarjeta (suscripciones y otros compromisos): se ve, se edita y se pausa aquí, y también en Pagos fijos */
 function CargosCard({ c, onDone }: { c: CardView; onDone: (m: string) => void }) {
   const todos = useQuery(() => apiMetas.compromisos(), []);
-  const [editar, setEditar] = useState<{ t: EditTarget; period: string } | null>(null);
+  const [editar, setEditar] = useState<{ t: EditTarget | null; period?: string } | null>(null);
   const [pausa, setPausa] = useState<EditTarget | null>(null);
   const [busy, setBusy] = useState("");
   const xs = c.charges ?? [];
@@ -120,9 +120,11 @@ function CargosCard({ c, onDone }: { c: CardView; onDone: (m: string) => void })
           </span>
         </div>
       ))}
+      {xs.length === 0 && <p className="hint" style={{ margin: 0 }}>Aquí van tus membresías y suscripciones con esta tarjeta: el gimnasio, Netflix, Google One.</p>}
+      <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setEditar({ t: null })}>+ Pago fijo con esta tarjeta</button>
       {c.line_alert && <p style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, borderLeft: "3px solid var(--bad)", background: "var(--panel-2)", fontSize: 13 }}><Icono n="aviso" size={16} style={{ marginRight: 6 }} />Te quedan {soles(c.line_alert.available_cents)} de línea. El {fechaCorta(c.line_alert.due_date)} entra {c.line_alert.name} por {soles(c.line_alert.amount_cents)} y podría rechazarse.</p>}
-      <p className="hint">{pagos.length === 1 && pagos[0] ? `Entran en tu pago del ${fechaCorta(pagos[0])}. ` : ""}No se restan de tu Libre: los pagas con la tarjeta. ✓ cuando ya te lo cobraron.</p>
-      <CompromisoEditor open={editar !== null} target={editar?.t ?? null} period={editar?.period} onClose={() => setEditar(null)} onDone={listo} />
+      {xs.length > 0 && <p className="hint">{pagos.length === 1 && pagos[0] ? `Entran en tu pago del ${fechaCorta(pagos[0])}. ` : ""}No se restan de tu Libre: los pagas con la tarjeta. ✓ cuando ya te lo cobraron.</p>}
+      <CompromisoEditor open={editar !== null} target={editar?.t ?? null} period={editar?.period} cuenta={c.account.id} onClose={() => setEditar(null)} onDone={listo} />
       <PausaSheet target={pausa} onClose={() => setPausa(null)} onDone={listo} />
     </div>
   );
@@ -184,14 +186,14 @@ function Detalle({ c, month, onPagar, onAjustar, onAjustes, onCambio }: { onCamb
           {c.last_reconciliation && <p className="hint">Último sincerado {fechaCorta(c.last_reconciliation.created_at)}: banco {soles(c.last_reconciliation.statement_cents)} · LucaBot {soles(c.last_reconciliation.computed_cents)} · ajuste {c.last_reconciliation.diff_cents >= 0 ? "+" : "−"}{soles(Math.abs(c.last_reconciliation.diff_cents))}.</p>}
         </div>
 
-        {(c.charges?.length ?? 0) > 0 && <CargosCard c={c} onDone={onCambio} />}
+        <CargosCard c={c} onDone={onCambio} />
         {c.next_cycle && (c.next_cycle.partial || c.next_cycle.overdue) && (
           <div className="card" style={{ borderLeft: "4px solid var(--bad)" }}>
             <div className="lbl" style={{ marginBottom: 4 }}>Lo que pasa al siguiente ciclo</div>
             <div className="row"><span>Saldo que no pagaste{c.next_cycle.overdue ? " (venció)" : ""}</span><b>{soles(c.next_cycle.carried_cents)}</b></div>
             <div className="row"><span>Interés de un mes · {c.next_cycle.monthly_rate_pct} % (TEA {c.rates.tea_pct} %)</span><b style={{ color: "var(--bad)" }}>+{soles(c.next_cycle.interest_cents)}</b></div>
             <div className="row" style={{ border: 0 }}><b>Será el {fechaCorta(c.next_cycle.pay_date)}</b><b className="tnum">{soles(c.next_cycle.total_cents)}</b></div>
-            <p className="hint">Entra a tus Compromisos del mes como “Pago {c.account.name}” y el interés estimado se suma a tus Pasivos. Si pagas el resto antes del {fechaCorta(c.closed!.pay_date)}, no hay interés.</p>
+            <p className="hint">Entra a tus Pagos fijos del mes como “Pago {c.account.name}” y el interés estimado se suma a tus Pasivos. Si pagas el resto antes del {fechaCorta(c.closed!.pay_date)}, no hay interés.</p>
             <button className="btn sm" onClick={onPagar}>Pagar el resto</button>
           </div>
         )}
@@ -339,7 +341,7 @@ function PagarSheet({ c, from, onClose, onDone }: { c: CardView | null; from: Ca
       <select className="field" value={cuenta} onChange={(e) => setCuenta(e.target.value)}>
         {from.map((a) => <option key={a.id} value={a.id}>{a.name} · {soles(a.balance_cents)}</option>)}
       </select>
-      <p className="hint">Se registra como transferencia a la tarjeta. Si pagas menos del total, LucaBot te muestra el interés antes de confirmar, lo suma a tus Pasivos y deja el saldo como compromiso del mes. Interés estimado con TEA {c.rates.tea_pct} %; el real lo ajustas con “Ajustar lo que debes”.</p>
+      <p className="hint">Se registra como transferencia a la tarjeta. Si pagas menos del total, LucaBot te muestra el interés antes de confirmar, lo suma a tus Pasivos y deja el saldo como pago pendiente del mes. Interés estimado con TEA {c.rates.tea_pct} %; el real lo ajustas con “Ajustar lo que debes”.</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={pagar} disabled={busy || !from.length}>{busy ? "Registrando…" : `Registrar pago${cents > 0 ? ` · ${soles(cents)}` : ""}`}</button>
     </Sheet>

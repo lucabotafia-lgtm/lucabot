@@ -153,7 +153,10 @@ export async function comoVienes(db: Db, user: UserRow, month: string, n = 6, id
 
 // ---------- grupos por naturaleza (Necesidades · Gustos · Ahorro) ----------
 export interface GrupoCat { id: string; name: string; emoji: string; limit_cents: number; used_cents: number; pct: number; color: Color; message: string; is_fixed: boolean; origin?: EffectiveBudget['origin']; base_cents?: number | null }
-export interface Subgrupo { key: 'obligatorios' | 'necesarios' | 'discrecionales' | 'ahorro'; title: string; items: GrupoCat[] }
+/** Un pago fijo del mes dentro del presupuesto: no lleva tope, su tope es el pago */
+export interface FijoItem { id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null }
+export interface FijoInput extends FijoItem { root_id: string | null; nature: Nature | null }
+export interface Subgrupo { key: 'obligatorios' | 'necesarios' | 'membresias' | 'discrecionales' | 'ahorro'; title: string; items: GrupoCat[]; fijos?: FijoItem[]; plan_cents?: number }
 export interface Grupo {
   key: Nature;
   title: string;
@@ -163,13 +166,17 @@ export interface Grupo {
   pct: number;
   amount_cents: number;
   limit_cents: number;
+  /** pagos fijos + topes del mes (o aporte de metas): lo que armaste para este grupo, y su % del ingreso */
+  plan_cents: number;
+  plan_pct: number;
   subgroups: Subgrupo[];
 }
 
 export interface GroupInput { id: string; name: string; emoji: string; limit_cents: number; used_cents: number; pct: number; color: Color; message: string; is_fixed: boolean; nature: Nature | null; origin?: EffectiveBudget['origin']; base_cents?: number | null }
 
 /** Arma los tres grupos del Preview a partir de los topes del mes. `saving_cents` = ahorro apartado del mes; `goals` = metas con su aporte mensual. */
-export function agruparPresupuesto(items: GroupInput[], incomeCents: number, saving: { saving_cents: number; goals: { id: string; name: string; emoji: string; monthly_cents: number; contributed_cents: number }[] }): Grupo[] {
+export function agruparPresupuesto(items: GroupInput[], incomeCents: number, saving: { saving_cents: number; goals: { id: string; name: string; emoji: string; monthly_cents: number; contributed_cents: number }[] }, fijos: FijoInput[] = [], planIncomeCents = incomeCents): Grupo[] {
+  const planPct = (c: number) => (planIncomeCents > 0 ? Math.round((c / planIncomeCents) * 100) : 0);
   const pctOf = (c: number) => (incomeCents > 0 ? Math.round((c / incomeCents) * 100) : 0);
   const nec = items.filter((i) => i.nature === 'necesidad' || (!i.nature && i.is_fixed));
   const gus = items.filter((i) => i.nature === 'gusto' || (!i.nature && !i.is_fixed));
@@ -179,13 +186,28 @@ export function agruparPresupuesto(items: GroupInput[], incomeCents: number, sav
     const pct = g.monthly_cents > 0 ? Math.round((g.contributed_cents / g.monthly_cents) * 100) : 100;
     return { id: g.id, name: g.name, emoji: g.emoji, limit_cents: g.monthly_cents, used_cents: g.contributed_cents, pct, color: pct >= 100 ? 'verde' : 'rojo', message: g.monthly_cents <= 0 ? 'Sin mínimo, todo suma' : pct >= 100 ? 'Mínimo cumplido' : `Te falta ${formatMoney(g.monthly_cents - g.contributed_cents, { compact: true })}`, is_fixed: false };
   });
+ // sin categoría o sin naturaleza cuenta como necesidad: es algo que pagas sí o sí
+  const fNec = fijos.filter((f) => f.nature !== 'gusto' && f.nature !== 'ahorro'), fGus = fijos.filter((f) => f.nature === 'gusto');
+  const sinRaiz = (f: FijoInput): FijoItem => { const { root_id: _r, nature: _n, ...rest } = f; return rest; };
+  // un tope sobre una categoría que ya tiene pagos fijos no se suma dos veces: manda el mayor
+  const plan = (fs: FijoInput[], xs: GroupInput[]): number => {
+    const porRaiz = new Map<string, number>();
+    for (const f of fs) if (f.root_id) porRaiz.set(f.root_id, (porRaiz.get(f.root_id) ?? 0) + f.amount_cents);
+    return fs.reduce((s, f) => s + f.amount_cents, 0) + xs.reduce((s, i) => s + Math.max(0, i.limit_cents - (porRaiz.get(i.id) ?? 0)), 0);
+  };
+  const obl = plan(fNec, nec.filter((i) => i.is_fixed)), necVar = plan(fNec, nec) - obl;
+  const mem = fGus.reduce((s, f) => s + f.amount_cents, 0), disc = plan(fGus, gus) - mem;
+  const aho = saving.goals.reduce((s, g) => s + g.monthly_cents, 0);
   return [
-    { key: 'necesidad', title: 'Necesidades', meta_pct: 50, pct: pctOf(sum(nec, 'used_cents')), amount_cents: sum(nec, 'used_cents'), limit_cents: sum(nec, 'limit_cents'), subgroups: ([
-      { key: 'obligatorios', title: 'Obligatorios · fijo', items: nec.filter((i) => i.is_fixed).map(strip) },
-      { key: 'necesarios', title: 'Necesarios · variable', items: nec.filter((i) => !i.is_fixed).map(strip) }
-    ] as Subgrupo[]).filter((s) => s.items.length) },
-    { key: 'gusto', title: 'Gustos', meta_pct: 30, pct: pctOf(sum(gus, 'used_cents')), amount_cents: sum(gus, 'used_cents'), limit_cents: sum(gus, 'limit_cents'), subgroups: gus.length ? [{ key: 'discrecionales', title: 'Discrecionales · variable', items: gus.map(strip) }] : [] },
-    { key: 'ahorro', title: 'Ahorro', meta_pct: 20, pct: pctOf(saving.saving_cents), amount_cents: saving.saving_cents, limit_cents: saving.goals.reduce((s, g) => s + g.monthly_cents, 0), subgroups: ahorroItems.length ? [{ key: 'ahorro', title: 'Ahorro · mínimo, no tope', items: ahorroItems }] : [] }
+    { key: 'necesidad', title: 'Necesidades', meta_pct: 50, pct: pctOf(sum(nec, 'used_cents')), amount_cents: sum(nec, 'used_cents'), limit_cents: sum(nec, 'limit_cents'), plan_cents: obl + necVar, plan_pct: planPct(obl + necVar), subgroups: ([
+      { key: 'obligatorios', title: 'Obligatorios · fijo', items: nec.filter((i) => i.is_fixed).map(strip), fijos: fNec.map(sinRaiz), plan_cents: obl },
+      { key: 'necesarios', title: 'Necesarios · variable', items: nec.filter((i) => !i.is_fixed).map(strip), plan_cents: necVar }
+    ] as Subgrupo[]).filter((s) => s.items.length || s.fijos?.length) },
+    { key: 'gusto', title: 'Gustos', meta_pct: 30, pct: pctOf(sum(gus, 'used_cents')), amount_cents: sum(gus, 'used_cents'), limit_cents: sum(gus, 'limit_cents'), plan_cents: mem + disc, plan_pct: planPct(mem + disc), subgroups: ([
+      { key: 'membresias', title: 'Membresías · fijo', items: [], fijos: fGus.map(sinRaiz), plan_cents: mem },
+      { key: 'discrecionales', title: 'Discrecionales · variable', items: gus.map(strip), plan_cents: disc }
+    ] as Subgrupo[]).filter((s) => s.items.length || s.fijos?.length) },
+    { key: 'ahorro', title: 'Ahorro', meta_pct: 20, pct: pctOf(saving.saving_cents), amount_cents: saving.saving_cents, limit_cents: aho, plan_cents: aho, plan_pct: planPct(aho), subgroups: ahorroItems.length ? [{ key: 'ahorro', title: 'Ahorro · mínimo, no tope', items: ahorroItems, plan_cents: aho }] : [] }
   ];
 }
 

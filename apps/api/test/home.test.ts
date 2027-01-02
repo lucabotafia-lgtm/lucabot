@@ -181,7 +181,7 @@ describe('Presupuestos · topes por mes, grupos, repaso, cómo vienes', () => {
     expect(nec.meta_pct).toBe(50);
     expect(nec.subgroups.some((s: { key: string }) => s.key === 'obligatorios')).toBe(true); // Vivienda es fija
     expect(nec.subgroups.some((s: { key: string }) => s.key === 'necesarios')).toBe(true); // Comida y Transporte
-    expect(v.groups[1].subgroups[0].key).toBe('discrecionales');
+    expect(v.groups[1].subgroups.map((s: { key: string }) => s.key)).toContain('discrecionales');
     expect(v.groups[2].subgroups[0].items[0].name).toBe('Viaje a Cusco');
     expect(v.rule_503020).toHaveProperty('necesidad_pct');
     expect(v.repaso.has_data).toBe(true);

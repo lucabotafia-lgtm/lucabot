@@ -1,5 +1,7 @@
 "use client";
 
+import { ReglaBarra, TONO } from "@/components/ReglaBarra";
+import { PagosFijosLinea } from "@/components/PagosFijosDe";
 import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import Link from "next/link";
@@ -48,6 +50,7 @@ export default function Presupuestos() {
     <div className="fade-up">
       <PageTitle extra={data && data.items.length > 0 ? <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Link href="/bienvenida?paso=presupuesto" className="btn sm ghost">Proponer topes</Link>{data.without_budget.length > 0 && <button className="btn sm" onClick={() => setNuevo(true)}>+ Poner tope</button>}</span> : undefined}>Presupuestos · {mes}</PageTitle>
       {error && <ErrorCard msg={error} retry={refetch} />}
+      <PagosFijosLinea />
       {loading && !data && <div style={{ display: "grid", gap: 10 }}><SkCard lines={1} /><div className="hm-cards">{Array.from({ length: 6 }).map((_, i) => <SkCard key={i} lines={1} />)}</div></div>}
 
       {sinDatos && (
@@ -137,19 +140,18 @@ function RepasoCard({ v, onAplicar, onAjustar, busy }: { v: BudgetsFull; onAplic
 }
 
 function ReglaCard({ v }: { v: BudgetsFull }) {
-  const r = v.rule_503020;
-  const filas: [string, number, number, string, boolean][] = [["Necesidades", 50, r.necesidad_pct, "var(--purple)", r.necesidad_pct > 50], ["Gustos", 30, r.gusto_pct, "var(--warn)", r.gusto_pct > 30], ["Ahorro", 20, r.ahorro_pct, "var(--teal)", r.ahorro_pct < 20]];
-  const mal = filas.filter(([, , , , m]) => m).map(([n]) => n);
+  const r = v.rule_503020, ing = v.plan_income_cents;
+  const llevas = { necesidad: r.necesidad_pct, gusto: r.gusto_pct, ahorro: r.ahorro_pct };
+  const malo = (g: Grupo) => (g.key === "ahorro" ? g.plan_pct < g.meta_pct : g.plan_pct > g.meta_pct);
+  const pasados = v.groups.filter((g) => g.key !== "ahorro" && malo(g)).map((g) => g.title);
+  const aho = v.groups.find((g) => g.key === "ahorro");
   return (
     <div className="card" style={{ margin: 0 }}>
-      <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Regla 50 / 30 / 20 · {v.month.slice(5)}</span><small className="muted">sobre {soles(v.income_cents)}</small></div>
-      {v.income_cents === 0 ? <small className="muted">Sin ingreso este mes todavía. Cuando registres el sueldo, aquí ves cuánto va a necesidades, gustos y ahorro.</small> : filas.map(([n, m, val, c, malo]) => (
-        <div key={n}>
-          <div className="row" style={{ border: 0, padding: "3px 0 2px", fontSize: 12 }}><span>{n} <small className="muted">meta {m} %</small></span><b style={{ color: malo ? "var(--bad)" : "var(--ok)" }}>{val} %</b></div>
-          <div className="bar" style={{ height: 6 }}><i style={{ width: `${Math.max(0, Math.min(100, val))}%`, background: c }} /></div>
-        </div>
+      <div className="row" style={{ border: 0, padding: "0 0 6px" }}><span className="lbl">Tu plan 50 / 30 / 20</span>{ing > 0 && <small className="muted">sobre {soles(ing)}</small>}</div>
+      {ing === 0 ? <small className="muted">Pon tu ingreso mensual en Configuración y aquí ves cuánto va a necesidades, gustos y ahorro.</small> : v.groups.map((g) => (
+        <ReglaBarra key={g.key} titulo={g.title} meta={g.meta_pct} base={ing} minimo={g.key === "ahorro"} partes={g.subgroups.map((x) => ({ key: x.key, cents: x.plan_cents ?? 0 }))} nota={`${g.key === "ahorro" ? "ahorraste" : "gastaste"} ${llevas[g.key]} %`} />
       ))}
-      {v.income_cents > 0 && <p className="hint" style={{ marginBottom: 0 }}>{mal.length === 0 ? "Vas dentro de la regla este mes." : mal.includes("Ahorro") && mal.length === 1 ? `Ahorro ${20 - r.ahorro_pct} puntos abajo: si bajas un poco de gustos, llegas al 20 %.` : `${mal.join(" y ")} por encima de la meta: ahí está la plata que no llega al ahorro.`}</p>}
+      {ing > 0 && <p className="hint" style={{ marginBottom: 0 }}>{pasados.length ? `${pasados.join(" y ")} por encima de la meta. ` : ""}{aho && malo(aho) ? (aho.plan_cents === 0 ? "Todavía no tienes metas de ahorro con aporte mensual." : `A tu ahorro le faltan ${20 - aho.plan_pct} puntos para el 20 %.`) : pasados.length ? "" : "Tu plan cumple la regla."}</p>}
     </div>
   );
 }
@@ -188,18 +190,18 @@ function ExcepcionesCard({ v, moyActual, onEditar, onRecargar }: { v: BudgetsFul
   );
 }
 
-/** Grupos del Preview: Necesidades (Obligatorios · Necesarios) · Gustos (Discrecionales) · Ahorro (mínimo, no tope). */
+/** Grupos del Preview: Necesidades (Obligatorios, salen de Pagos fijos · Necesarios, con tope) · Gustos (Membresías · Discrecionales) · Ahorro (mínimo, no tope). */
 function GrupoBlock({ g, onAbrir }: { g: Grupo; onAbrir: (i: GrupoCat) => void }) {
   const inv = g.key === "ahorro";
   const col = g.key === "necesidad" ? "var(--purple)" : g.key === "gusto" ? "var(--warn)" : "var(--teal)";
-  const mal = inv ? g.pct < g.meta_pct : g.pct > g.meta_pct;
-  const chip = inv ? (g.pct >= g.meta_pct ? "c-ok" : "c-warn") : mal ? "c-warn" : "c-ok";
+  const mal = inv ? g.plan_pct < g.meta_pct : g.plan_pct > g.meta_pct;
+  const chip = mal ? "c-warn" : "c-ok";
   const vacio = g.subgroups.length === 0;
   return (
     <div style={{ marginBottom: 12 }}>
       <div className="row hm-grupo-head" style={{ borderBottomColor: col }}>
         <b style={{ fontSize: 13 }}>{g.title} <small className="muted">{inv ? "mínimo" : "meta"} {g.meta_pct} %</small></b>
-        <span className={`chip ${chip}`}>{g.pct} %{inv ? (g.pct >= g.meta_pct ? " ✓" : "") : mal ? ` · ${g.pct - g.meta_pct} arriba` : ""}</span>
+        <span className={`chip ${chip}`}>{g.plan_pct} %{inv ? (mal ? "" : " ✓") : mal ? ` · ${g.plan_pct - g.meta_pct} arriba` : ""}</span>
       </div>
       {vacio && (
         <small className="muted" style={{ display: "block", padding: "8px 2px" }}>
@@ -208,7 +210,13 @@ function GrupoBlock({ g, onAbrir }: { g: Grupo; onAbrir: (i: GrupoCat) => void }
       )}
       {g.subgroups.map((s) => (
         <div key={s.key}>
-          <div className="lbl" style={{ margin: "8px 0 6px", paddingLeft: 6, borderLeft: `3px solid ${col}` }}>{s.title}</div>
+          <div className="row" style={{ border: 0, padding: "0 0 0 6px", margin: "10px 0 6px", borderLeft: `3px solid ${TONO[s.key] ?? col}` }}><span className="lbl" style={{ margin: 0 }}>{s.title}</span>{(s.plan_cents ?? 0) > 0 && <small className="tnum muted">{soles(s.plan_cents!)}</small>}</div>
+          {(s.fijos?.length ?? 0) > 0 && (
+            <div className="card" style={{ margin: "0 0 8px", padding: "4px 14px 8px" }}>
+              {s.fijos!.map((f) => <div className="row" key={f.id}><span>{f.emoji} {f.name}<br /><small className="muted"><Icono n={f.with_card ? "tarjetas" : "billetera"} size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />{f.paid ? "✓ pagado" : `el ${f.day}`}{f.account ? ` · con ${f.account}` : ""}</small></span><span className={`amt ${f.paid ? "muted" : ""}`}>{soles(f.amount_cents)}</span></div>)}
+              <Link href="/compromisos" className="link" style={{ display: "inline-block", paddingTop: 8 }}>Cambiar en Pagos fijos ›</Link>
+            </div>
+          )}
           <div className="hm-cards">
             {s.items.map((i) => <CatCard key={i.id} i={i} inv={inv} onClick={inv ? undefined : () => onAbrir(i)} />)}
           </div>

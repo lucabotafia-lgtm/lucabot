@@ -49,7 +49,7 @@ export type Calendar = {
 };
 // ---- frente calendario: compromisos con alcance, recurrentes, próximos 30 días ----
 export type Scope = "solo_este" | "siguientes" | "todos";
-export type Frequency = "mensual" | "semanal" | "unico";
+export type Frequency = "mensual" | "semanal" | "unico" | "anual";
 export type Compromiso = {
   id: string; name: string; emoji: string; amount_cents: number; currency: string; category_id: string | null; account_id: string | null;
   frequency: Frequency; due_day: number | null; due_weekday: number | null; due_date: string | null; remaining: number | null; is_active: boolean; paused_at: string | null;

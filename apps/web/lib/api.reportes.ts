@@ -27,7 +27,7 @@ export type Resumen = {
   donde_va: DondeVa;
   accounts: { id: string; name: string; type: string }[];
 };
-export type TipoLine = Omit<RepLine, "children"> & { key: "obligatorios" | "necesarios" | "discrecionales" | "ahorro"; color: string; pct_income: number; children?: TipoLine[] };
+export type TipoLine = Omit<RepLine, "children"> & { key: "obligatorios" | "necesarios" | "membresias" | "discrecionales" | "ahorro"; color: string; pct_income: number; children?: TipoLine[] };
 export type Tipos = {
   range: RepRange; groups: TipoLine[];
   expense_by_month: number[]; expense_total_cents: number; expense_pct_income: number;

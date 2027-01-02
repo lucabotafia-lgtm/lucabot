@@ -13,7 +13,7 @@ import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
 import { Empty, ErrorCard, SkCard, Toast, useToast } from "@/components/ui";
 
-/** Lista de compromisos: la usan /compromisos (menú de la web) y Más (celular) */
+/** Pagos fijos (en el código y la base se llaman compromisos): lo que sale de tus cuentas y lo que va a tus tarjetas */
 export function Compromisos() {
   const { data, loading, error, refetch, setData } = useQuery(() => api.commitments(), []);
   const todos = useQuery(() => apiMetas.compromisos(), []);
@@ -42,19 +42,17 @@ export function Compromisos() {
   const pend = data.items.filter((k) => !k.paid && !k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
   const pagados = data.items.filter((k) => k.paid && !k.on_card);
   const total = pend.reduce((s, k) => s + k.amount_cents, 0);
-  // lo que se cobra en una tarjeta va en su propio bloque y se edita en Tarjetas › Cargos que vienen
-  const deTarjeta = new Set(data.items.filter((k) => k.on_card).map((k) => k.id));
-  const conPago = new Set((todos.data?.items ?? []).filter((c) => c.amount_cents === 0 && c.account_id).map((c) => c.account_id));
-  const mios = (todos.data?.items ?? []).filter((c) => !deTarjeta.has(c.id) && !(c.amount_cents > 0 && c.account_id && conPago.has(c.account_id)));
+  // lo que se cobra en una tarjeta va en su propio bloque
+  const mios = todos.data?.items ?? [];
   const tarjeta = data.items.filter((k) => !k.paid && k.on_card).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
   const esTarjeta = (k: Commitment) => k.account?.type === "credito" && !k.category && (byId(k.id)?.amount_cents ?? 1) === 0;
   const activos = mios.filter((c) => !c.paused);
   const pausados = mios.filter((c) => c.paused);
-  const FREQ = { mensual: "mensual", semanal: "semanal", unico: "una vez" } as const;
+  const FREQ = { mensual: "mensual", semanal: "semanal", unico: "una vez", anual: "una vez al año" } as const;
   const clave = (k: Commitment) => `${k.id}-${k.due_date}`;
-  const acciones = (k: Commitment, largo: boolean) => (
+  const acciones = (k: Commitment, largo: boolean, enTarjeta = false) => (
     <>
-      {esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
+      {enTarjeta ? null : esTarjeta(k) ? <Link href="/tarjetas" className={`btn sm${largo ? "" : " ghost"}`}>Pagar</Link> : <button className={`btn sm${largo ? "" : " ghost"}`} onClick={() => setSel(k)}>Pagar</button>}
       <button className="btn sm ghost" aria-label={`Editar ${k.name}`} title="Editar (solo este · siguientes · todos)" onClick={() => setEditar({ t: byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", due_date: k.due_date, account_id: k.account?.id ?? null, category_id: k.category?.id ?? null }, period: k.due_date })}>{largo ? "Editar" : <Icono n="editar" size={15} />}</button>
       <button className="btn sm ghost" aria-label={`Pausar ${k.name}`} title="Pausar o terminar" onClick={() => setPausa(byId(k.id) ?? { id: k.id, name: k.name, emoji: k.emoji, amount_cents: k.amount_cents, frequency: "unico", paused: false, current_period: k.due_date })}>{largo ? "Pausar" : <Icono n="pausar" size={15} />}</button>
     </>
@@ -62,11 +60,11 @@ export function Compromisos() {
   return (
     <div id="compromisos">
       <div className="row" style={{ border: 0, padding: "0 0 8px" }}>
-        <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, servicios, el pago de tu tarjeta. Se descuenta de tu Libre antes de gastar.</span>
-        <button className="btn sm" onClick={() => setEditar("nuevo")} style={{ whiteSpace: "nowrap" }}>+ Agregar</button>
+        <span className="hint" style={{ margin: 0 }}>Lo que pagas sí o sí: alquiler, servicios, el pago de tu tarjeta, membresías.</span>
+        <button className="btn sm" onClick={() => setEditar("nuevo")} style={{ whiteSpace: "nowrap" }}>+ Pago fijo</button>
       </div>
       {pend.length === 0 ? (
-        <Empty icono="compromisos" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Agregar” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
+        <Empty icono="compromisos" title="Nada pendiente de pagar" example={`Ej.: Alquiler ${sym()} 1,400 cada 21. Tócalo en “+ Pago fijo” o dile a LucaBot “compromiso alquiler 1400 el 21” y se descuenta de tu Libre.`} />
       ) : (
         <div className="card">
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Sale de tus cuentas · {pend.length}</span><b className="tnum">{soles(total)}</b></div>
@@ -91,12 +89,19 @@ export function Compromisos() {
         <div className="card" style={{ marginTop: 10 }}>
           <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl">Va a tus tarjetas · {tarjeta.length}</span><b className="tnum muted">{soles(tarjeta.reduce((s, k) => s + k.amount_cents, 0))}</b></div>
           {tarjeta.map((k) => (
-            <div className="row muted" key={`${k.id}-${k.due_date}`}>
-              <span>{k.emoji} {k.name}<br /><small>se cobra el {fechaCorta(k.due_date)} · {k.account?.name ?? "tarjeta"}</small></span>
-              <span className="tnum">{soles(k.amount_cents)}</span>
+            <Fragment key={clave(k)}>
+            <div className="row cmp-fila" onClick={() => setAbierto(abierto === clave(k) ? null : clave(k))}>
+              <span>{k.emoji} {k.name}<br /><small className="muted">se cobra el {fechaCorta(k.due_date)} · {k.account?.name ?? "tarjeta"}</small></span>
+              <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <span className="amt">{soles(k.amount_cents)}</span>
+                <button type="button" className="cmp-toca" aria-expanded={abierto === clave(k)} aria-label={`Opciones de ${k.name}`} style={{ background: "none", border: 0, minWidth: 28, minHeight: 36, fontSize: 16 }}>{abierto === clave(k) ? "⌄" : "›"}</button>
+                <span className="cmp-pc" style={{ display: "flex", gap: 6 }} onClick={(e) => e.stopPropagation()}>{acciones(k, false, true)}</span>
+              </span>
             </div>
+            {abierto === clave(k) && <div className="cmp-acc">{acciones(k, true, true)}</div>}
+            </Fragment>
           ))}
-          <p className="hint">No se resta de tu Libre: lo pagas junto con tu tarjeta. Para cambiarlos o pausarlos, entra a <Link href="/tarjetas" className="link">Tarjetas</Link>.</p>
+          <p className="hint">No se resta de tu Libre: lo pagas junto con tu tarjeta.</p>
         </div>
       )}
       {pagados.length > 0 && (
@@ -107,11 +112,11 @@ export function Compromisos() {
       )}
       {todos.data && (activos.length > 0 || pausados.length > 0) && (
         <div className="card" style={{ marginTop: 10 }}>
-          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Todos tus compromisos · {mios.length}</span><Link href="/calendario" className="link">Calendario ›</Link></div>
+          <div className="row" style={{ border: 0, padding: "0 0 4px" }}><span className="lbl" style={{ margin: 0 }}>Todos tus pagos fijos · {mios.length}</span><Link href="/calendario" className="link">Calendario ›</Link></div>
           {[...activos, ...pausados].map((c) => (
             <div className="row" key={c.id} style={{ opacity: c.paused ? 0.6 : 1 }}>
               <span>{c.emoji} {c.name}{c.paused ? <span className="chip c-warn" style={{ marginLeft: 6, fontSize: 10 }}>en pausa</span> : null}<br />
-                <small className="muted">{c.frequency === "mensual" ? `cada ${c.due_day}` : c.frequency === "semanal" ? "semanal" : c.due_date ? `el ${fechaCorta(c.due_date)}` : "una vez"} · {c.amount_cents === 0 ? "lo que te toque pagar ese mes" : soles(c.amount_cents)}{c.frequency !== "unico" && c.amount_cents > 0 ? ` · ${soles(c.yearly_cents)} al año` : ""}{c.remaining ? ` · quedan ${c.remaining}` : ""}</small></span>
+                <small className="muted">{c.frequency === "mensual" ? `cada ${c.due_day}` : c.frequency === "semanal" ? "semanal" : c.frequency === "anual" && c.due_date ? `cada año, el ${fechaCorta(c.due_date)}` : c.due_date ? `el ${fechaCorta(c.due_date)}` : "una vez"} · {c.amount_cents === 0 ? "lo que te toque pagar ese mes" : soles(c.amount_cents)}{c.frequency !== "unico" && c.frequency !== "anual" && c.amount_cents > 0 ? ` · ${soles(c.yearly_cents)} al año` : ""}{c.remaining ? ` · quedan ${c.remaining}` : ""}</small></span>
               <span style={{ display: "flex", gap: 6 }}>
                 <button className="btn sm ghost" aria-label="Editar" onClick={() => setEditar({ t: c })}><Icono n="editar" size={15} /></button>
                 <button className="btn sm ghost" aria-label={c.paused ? "Reanudar" : "Pausar"} onClick={() => setPausa(c)}><Icono n={c.paused ? "reanudar" : "pausar"} size={15} /></button>

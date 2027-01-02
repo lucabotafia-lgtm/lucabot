@@ -18,7 +18,7 @@ const PRONTO: [string, string, string][] = [
 ];
 
 /** Orden de la cuadrícula: de lo que más se usa a lo que menos. Lo que ya está en la barra de abajo no se repite. */
-const ORDEN = ["flujo", "compromisos", "calendario", "presupuestos", "tarjetas", "metas", "prestamos", "patrimonio", "inversiones", "reportes", "asesor", "diagnostico", "gamificacion", "compartidos", "notificaciones"];
+const ORDEN = ["flujo", "calendario", "reportes", "compromisos", "presupuestos", "metas", "tarjetas", "prestamos", "patrimonio", "inversiones", "asesor", "diagnostico", "gamificacion", "compartidos", "notificaciones"];
 const CORTO: Record<string, string> = { notificaciones: "Avisos", diagnostico: "Salud financiera" };
 
 export default function Mas() {
@@ -33,7 +33,7 @@ export default function Mas() {
     const a = ({ "#compromisos": "/compromisos", "#config": "/configuracion", "#cuentas": "/billetera", "#metas": "/metas" } as Record<string, string>)[window.location.hash];
     if (a) window.location.replace(a);
   }, []);
-  const fijos = [{ key: "flujo", href: "/flujo", icon: "", label: "Flujo de caja" }, { key: "compromisos", href: "/compromisos", icon: "🧾", label: "Compromisos" }, { key: "presupuestos", href: "/presupuestos", icon: "🎯", label: "Presupuestos" }];
+  const fijos = [{ key: "flujo", href: "/flujo", icon: "", label: "Flujo de caja" }, { key: "compromisos", href: "/compromisos", icon: "🧾", label: "Pagos fijos" }, { key: "presupuestos", href: "/presupuestos", icon: "🎯", label: "Presupuestos" }];
   const todos = [...fijos, ...MODULES.filter((m) => isModuleOn(modulesOff, m.key))];
   const tiles = ORDEN.map((k) => todos.find((m) => m.key === k)).filter((m): m is (typeof todos)[number] => !!m);
   const hay = (k: string) => todos.some((m) => m.key === k);

@@ -176,7 +176,7 @@ function LibreCard({ h }: { h: Home }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="kpi libre-n" style={{ fontSize: Math.abs(m.libre_cents) >= 1000000 ? 25 : 32, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><CountUp value={m.libre_cents} format={(v) => soles(v)} /></div>
           <div style={{ fontSize: 13, ...(m.libre_cents < 0 ? { color: "var(--bad)" } : {}) }}><b>{soles(m.libre_per_day_cents)} al día · {m.days_left} días</b></div>
-          <small className="muted">{!p || p.expected_income_cents === 0 ? (m.libre_cents < 0 ? "Te falta para cubrir lo que vence este mes" : "Lo que te queda sin tocar compromisos ni ahorro") : p.expected_income_late ? "Cuenta tu sueldo, que se atrasó" : "Ya cuenta tu sueldo, que aún no entra"}</small>
+          <small className="muted">{!p || p.expected_income_cents === 0 ? (m.libre_cents < 0 ? "Te falta para cubrir lo que vence este mes" : "Lo que te queda sin tocar pagos fijos ni ahorro") : p.expected_income_late ? "Cuenta tu sueldo, que se atrasó" : "Ya cuenta tu sueldo, que aún no entra"}</small>
         </div>
         <div style={{ textAlign: "center", flex: "none" }}>
           <Ring pct={m.libre_used_pct} size={76} color={ringColor} label={`${m.libre_used_pct} % del Libre del mes ya usado`} />
@@ -187,7 +187,7 @@ function LibreCard({ h }: { h: Home }) {
         <div style={{ borderTop: "1px solid var(--line)", marginTop: 10, paddingTop: 6, fontSize: 13 }}>
           <LibreFila a="Tienes hoy" b={soles(p.disponible_cents)} />
           {p.expected_income_cents > 0 && <LibreFila a={`Sueldo que ${p.expected_income_late ? "se atrasó" : "esperas"}${p.expected_income_day ? ` · día ${p.expected_income_day}` : ""}`} b={`+${soles(p.expected_income_cents)}`} color={p.expected_income_late ? "var(--warn)" : "var(--ok)"} />}
-          {p.commitments_cents > 0 && <LibreFila a={<Link href="/compromisos">Compromisos que faltan</Link>} b={`−${soles(p.commitments_cents)}`} />}
+          {p.commitments_cents > 0 && <LibreFila a={<Link href="/compromisos">Pagos fijos que faltan</Link>} b={`−${soles(p.commitments_cents)}`} />}
           {p.goals_cents > 0 && <LibreFila a="Aportes a metas" b={`−${soles(p.goals_cents)}`} />}
         </div>
       )}
@@ -310,11 +310,11 @@ function CompromisosCard({ h }: { h: Home }) {
   return (
     <div className="card">
       <div className="row" style={{ border: 0, padding: "0 0 4px" }}>
-        <span className="lbl">Compromisos pendientes · {h.month.label}</span>
+        <span className="lbl">Pagos fijos pendientes · {h.month.label}</span>
         <Link href="/compromisos" className="link">ver todos ›</Link>
       </div>
       {h.commitments.length === 0 ? (
-        <Empty icono="compromisos" title="Sin compromisos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Calendario y se descuentan de tu Libre.`} action={<Link href="/calendario" className="btn sm ghost">Agregar compromiso</Link>} />
+        <Empty icono="compromisos" title="Sin pagos fijos este mes" example={`Ej.: Alquiler ${sym()} 1,400 el 21. Agrégalos en Pagos fijos y se descuentan de tu Libre.`} action={<Link href="/compromisos" className="btn sm ghost">Agregar compromiso</Link>} />
       ) : h.commitments.map((k) => (
         <div className="row" key={`${k.id}-${k.due_date}`}>
           <span>{k.paid ? "✅ " : ""}{k.emoji} {k.name} · {fechaCorta(k.due_date)}{!k.paid ? <small className="muted"> · {enDias(k.due_date)}</small> : null}{k.paid ? <small className="muted"> · pagado</small> : null}</span>
@@ -322,7 +322,7 @@ function CompromisosCard({ h }: { h: Home }) {
         </div>
       ))}
       {(h.card_charges?.count ?? 0) > 0 && <Link href="/compromisos" className="row muted"><span>Va a tus tarjetas · {h.card_charges!.count} {h.card_charges!.count === 1 ? "cargo" : "cargos"} ›</span><span className="tnum">{soles(h.card_charges!.amount_cents)}</span></Link>}
-      {h.commitments_total > h.commitments.length && <small className="muted" style={{ display: "block", paddingTop: 6 }}>y {h.commitments_total - h.commitments.length} más en Compromisos</small>}
+      {h.commitments_total > h.commitments.length && <small className="muted" style={{ display: "block", paddingTop: 6 }}>y {h.commitments_total - h.commitments.length} más en Pagos fijos</small>}
     </div>
   );
 }

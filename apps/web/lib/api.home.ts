@@ -63,7 +63,8 @@ export type FlowExtra = Omit<Flow, "by_account" | "by_category" | "income_by_typ
 
 export type Nature = "necesidad" | "gusto" | "ahorro";
 export type GrupoCat = { id: string; name: string; emoji: string; limit_cents: number; used_cents: number; pct: number; color: Color; message: string; is_fixed: boolean; origin?: "mes" | "regla" | "base"; base_cents?: number | null };
-export type Grupo = { key: Nature; title: string; meta_pct: number; pct: number; amount_cents: number; limit_cents: number; subgroups: { key: "obligatorios" | "necesarios" | "discrecionales" | "ahorro"; title: string; items: GrupoCat[] }[] };
+export type FijoItem = { id: string; name: string; emoji: string; amount_cents: number; paid: boolean; day: number; with_card: boolean; account: string | null };
+export type Grupo = { key: Nature; title: string; meta_pct: number; pct: number; amount_cents: number; limit_cents: number; plan_cents: number; plan_pct: number; subgroups: { key: "obligatorios" | "necesarios" | "membresias" | "discrecionales" | "ahorro"; title: string; items: GrupoCat[]; fijos?: FijoItem[]; plan_cents?: number }[] };
 export type RepasoItem = { category: { id: string; name: string; emoji: string; nature: Nature | null; is_fixed: boolean }; used_cents: number; limit_cents: number; pct: number; estado: "cumplida" | "excedida" | "holgada"; suggested_cents: number | null; reason: string };
 export type Repaso = { prev_month: string; prev_label: string; month: string; label: string; items: RepasoItem[]; cumplidas: RepasoItem[]; excedidas: RepasoItem[]; sugerencias: { category_id: string; name: string; emoji: string; from_cents: number; to_cents: number; reason: string }[]; has_data: boolean };
 export type Cumplimiento = { months: { month: string; label: string }[]; rows: { category: { id: string; name: string; emoji: string }; cells: { month: string; pct: number | null; color: Color | null }[]; alerta: string | null }[]; months_with_data: number };
@@ -73,6 +74,7 @@ export type BudgetItemFull = BudgetItem & { origin?: "mes" | "regla" | "base"; b
 export type BudgetsFull = Budgets & {
   items: BudgetItemFull[];
   income_cents: number;
+  plan_income_cents: number;
   groups: Grupo[];
   rule_503020: { necesidad_pct: number; gusto_pct: number; ahorro_pct: number };
   repaso: Repaso;
@@ -84,7 +86,7 @@ export type BudgetsFull = Budgets & {
 };
 
 const vacioFull = (b: Budgets): BudgetsFull => ({
-  ...b, income_cents: 0, groups: [], rule_503020: { necesidad_pct: 0, gusto_pct: 0, ahorro_pct: 0 },
+  ...b, income_cents: 0, plan_income_cents: 0, groups: [], rule_503020: { necesidad_pct: 0, gusto_pct: 0, ahorro_pct: 0 },
   repaso: { prev_month: "", prev_label: "", month: b.month, label: "", items: [], cumplidas: [], excedidas: [], sugerencias: [], has_data: false },
   history: { months: [], rows: [], months_with_data: 0 }, exceptions: [], exception_proposals: [], without_budget: [], day: 15, days_in_month: 30,
 });

@@ -266,11 +266,12 @@ export async function reporteSemana(db: Db, user: UserRow, range: RepRange, acco
 
 // ---------- Tipos y categorías (tabla del Preview: Obligatorios / Necesarios / Discrecionales / Ahorro, % del ingreso, Ingreso real, Tasa de ahorro) ----------
 
-export type TipoKey = 'obligatorios' | 'necesarios' | 'discrecionales' | 'ahorro';
+export type TipoKey = 'obligatorios' | 'necesarios' | 'membresias' | 'discrecionales' | 'ahorro';
 export const TIPO_DEFS: { key: TipoKey; name: string; color: string; hint: string }[] = [
   { key: 'obligatorios', name: 'Obligatorios', color: '#5B4B9E', hint: 'Necesidades fijas: vivienda, cuotas, servicios' },
-  { key: 'necesarios', name: 'Necesarios', color: '#7E6FC2', hint: 'Necesidades variables: comida, transporte' },
-  { key: 'discrecionales', name: 'Discrecionales', color: '#D9A520', hint: 'Gustos: delivery, ropa, entretenimiento' },
+  { key: 'necesarios', name: 'Necesarios', color: '#9A8BE0', hint: 'Necesidades variables: comida, transporte' },
+  { key: 'membresias', name: 'Membresías', color: '#B9831A', hint: 'Gustos fijos: suscripciones, gimnasio' },
+  { key: 'discrecionales', name: 'Discrecionales', color: '#E6B450', hint: 'Gustos: delivery, ropa, entretenimiento' },
   { key: 'ahorro', name: 'Ahorro', color: '#1AAB8A', hint: 'Transferencias a cuentas para guardar y metas' }
 ];
 
@@ -286,7 +287,7 @@ export interface TiposReport {
 }
 
 /**
- * Agrupa el gasto por tipo con la naturaleza y la fijeza de la categoría RAÍZ (necesidad+fija = Obligatorios, necesidad variable = Necesarios, gusto = Discrecionales).
+ * Agrupa el gasto por tipo con la naturaleza y la fijeza de la categoría RAÍZ (necesidad+fija = Obligatorios, necesidad variable = Necesarios, gusto fijo = Membresías, gusto variable = Discrecionales).
  * Ahorro = transferencias a cuentas "para guardar" (la misma regla del 50/30/20). "% ing." = promedio mensual de la fila ÷ promedio mensual del ingreso real.
  */
 export async function reporteTipos(db: Db, user: UserRow, range: RepRange, account?: string | null, idx?: CategoryIndex, gastos?: GastosReport): Promise<TiposReport> {
@@ -309,7 +310,7 @@ export async function reporteTipos(db: Db, user: UserRow, range: RepRange, accou
   for (const l of g.lines) {
     const cat = ix.get(l.id);
     const nat = cat ? ix.nature(cat.id) : null;
-    let key: TipoKey | null = nat === 'necesidad' ? (cat?.is_fixed ? 'obligatorios' : 'necesarios') : nat === 'gusto' ? 'discrecionales' : nat === 'ahorro' ? 'ahorro' : null;
+    let key: TipoKey | null = nat === 'necesidad' ? (cat?.is_fixed ? 'obligatorios' : 'necesarios') : nat === 'gusto' ? (cat?.is_fixed ? 'membresias' : 'discrecionales') : nat === 'ahorro' ? 'ahorro' : null;
     if (!key) { sinTipo += l.total_cents; key = cat?.is_fixed ? 'obligatorios' : 'necesarios'; }
     const grp = groups.get(key)!;
     const child: TipoLine = { ...l, children: undefined, key, color: grp.color, pct_income: 0 };
@@ -326,7 +327,7 @@ export async function reporteTipos(db: Db, user: UserRow, range: RepRange, accou
     for (let i = 0; i < n; i++) ah.by_month[i] += saving[i];
     ah.total_cents += savingTotal;
   }
-  const out = [...groups.values()].filter((grp) => grp.total_cents !== 0 || grp.children!.length > 0 || grp.key !== 'ahorro');
+  const out = [...groups.values()].filter((grp) => grp.total_cents !== 0 || grp.children!.length > 0 || (grp.key !== 'ahorro' && grp.key !== 'membresias'));
   const grand = g.total_cents;
   for (const grp of out) {
     finish([grp], range.months, grand);

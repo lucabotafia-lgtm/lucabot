@@ -1,5 +1,6 @@
 "use client";
 // Mi billetera (W1): tus tarjetas una debajo de otra; adentro, sus cuentas. En PC la tarjeta se abre a la derecha.
+import { PagosFijosDe } from "@/components/PagosFijosDe";
 import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -104,7 +105,7 @@ export default function MiBilletera() {
   if (error) return <div className="fade-up"><PageTitle>Mi billetera</PageTitle><ErrorCard msg={error} retry={refetch} /></div>;
   if (loading && !data) return <div className="fade-up"><PageTitle>Mi billetera</PageTitle><SkCard lines={5} /></div>;
 
-  const detalle = card && <Detalle c={card} onCuenta={setSel} onAgregar={() => setAgregar({ que: "debito", bank: card.bank })} />;
+  const detalle = card && <Detalle c={card} onCuenta={setSel} onMsg={show} onAgregar={() => setAgregar({ que: "debito", bank: card.bank })} />;
   const lista = (
     <div>
       {data && cards.length > 0 && (
@@ -189,7 +190,7 @@ function Fila({ a, nota, onClick }: { a: Cuenta; nota?: string; onClick: () => v
   );
 }
 
-function Detalle({ c, onCuenta, onAgregar }: { c: Tarjeta; onCuenta: (a: Cuenta) => void; onAgregar: () => void }) {
+function Detalle({ c, onCuenta, onAgregar, onMsg }: { c: Tarjeta; onCuenta: (a: Cuenta) => void; onAgregar: () => void; onMsg: (m: string) => void }) {
   const [verCts, setVerCts] = useState(false);
   if (c.credit) {
     const k = c.credit;
@@ -214,6 +215,7 @@ function Detalle({ c, onCuenta, onAgregar }: { c: Tarjeta; onCuenta: (a: Cuenta)
             {k.people.map((p) => <div className="row" key={p.name}><span>{p.name}{!p.me && <><br /><small className="muted">adicional, usa tu misma línea</small></>}</span><b className="amt">{soles(p.amount_cents)}</b></div>)}
           </div>
         )}
+        <PagosFijosDe ids={c.accounts.map((a) => a.id)} cuenta={c.accounts[0]?.id} onDone={onMsg} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}><Link href="/tarjetas" className="btn">Pagar</Link><Link href="/tarjetas" className="btn ghost">Cuotas y meses ›</Link></div>
         <button className="btn sm ghost" onClick={() => onCuenta(c.accounts[0]!)}>Editar u ocultar</button>
       </div>
@@ -231,6 +233,7 @@ function Detalle({ c, onCuenta, onAgregar }: { c: Tarjeta; onCuenta: (a: Cuenta)
           {pen.map((a) => <Fila key={a.id} a={a} nota={a.is_main ? "de aquí sale lo que pagas con la tarjeta" : undefined} onClick={() => onCuenta(a)} />)}
         </div>
       )}
+      <PagosFijosDe ids={c.accounts.map((a) => a.id)} cuenta={(pen.find((a) => a.is_main) ?? pen[0])?.id} onDone={onMsg} />
       {aho.length > 0 && (
         <div className="card" style={{ padding: "10px 14px 4px" }}>
           <div className="row" style={{ border: 0, padding: 0 }}><span className="lbl">Ahorro · no suma a tu disponible</span><b className="tnum">{soles(c.savings_cents)}</b></div>

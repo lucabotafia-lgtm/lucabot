@@ -534,3 +534,11 @@ button.bl-card:hover { transform: translateY(-3px); }
 .mt-res { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); display: grid; gap: 3px; font-size: 13px; }
 .mt-res > b { font: 700 20px var(--display); color: var(--marca); } .mt-res small { color: var(--muted); font-size: 12.5px; }
 .mt-res .mt-ojo { color: var(--fg); margin-top: 4px; } .mt-ojo svg { color: var(--warn); }
+/* Pagos fijos */
+.pf-medio { margin-top: 6px; } .pf-cuentas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
+.pf-cuentas button { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); font: 500 13px var(--body); text-align: left; }
+.pf-cuentas button span { overflow-wrap: anywhere; min-width: 0; } .pf-cuentas button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-s); }
+.pf-linea { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--fg); text-decoration: none; }
+.pf-barra { position: relative; height: 9px; border-radius: 5px; background: var(--line); } .pf-barra span { display: flex; height: 100%; border-radius: 5px; overflow: hidden; } .pf-barra i { height: 100%; }
+.pf-barra u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .7; }
+.pf-ley { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; } .pf-ley i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }

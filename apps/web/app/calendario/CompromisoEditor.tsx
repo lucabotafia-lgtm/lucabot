@@ -1,7 +1,7 @@
 "use client";
 
 // Frente calendario (R7.3): crear y editar un compromiso con alcance "Solo este · Este y los siguientes · Todos", pausar y reanudar.
-// Lo usan Calendario (bloque Suscripciones y recurrentes) y Más › Compromisos.
+// Lo usan Calendario (bloque Suscripciones y recurrentes) y Pagos fijos.
 import { Icono } from "@/components/Icono";
 import { sym } from "@/lib/moneda";
 import { useEffect, useMemo, useState } from "react";
@@ -11,18 +11,19 @@ import { fechaCorta, soles } from "@/lib/format";
 import type { Category } from "@/lib/types";
 import { useQuery } from "@/components/useQuery";
 import { Sheet } from "@/components/Sheet";
+import { BankBadge } from "@/components/BankBadge";
 
 const EMOJIS = ["📌", "🏠", "📺", "🎵", "📱", "💡", "🚰", "🎓", "🏋️", "🚗", "💳", "🛡️", "👶", "🐶"];
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const SCOPES: { k: Scope; t: string; d: string }[] = [
   { k: "solo_este", t: "Solo este", d: "Cambia únicamente el cobro de este periodo; los siguientes siguen igual." },
   { k: "siguientes", t: "Este y los siguientes", d: "Desde este periodo en adelante. Lo anterior sin pagar queda con el monto de antes." },
-  { k: "todos", t: "Todos", d: "Cambia la base del compromiso y borra las excepciones que tenía." },
+  { k: "todos", t: "Todos", d: "Cambia la base del pago y borra las excepciones que tenía." },
 ];
 
 export type EditTarget = Compromiso | { id: string; name: string; emoji: string; amount_cents: number; frequency?: Frequency; due_day?: number | null; due_weekday?: number | null; due_date?: string | null; category_id?: string | null; account_id?: string | null; paused?: boolean; current_period?: string };
 
-export function CompromisoEditor({ open, target, period, onClose, onDone }: { open: boolean; target: EditTarget | null; period?: string; onClose: () => void; onDone: (msg: string) => void }) {
+export function CompromisoEditor({ open, target, period, cuenta, onClose, onDone }: { open: boolean; target: EditTarget | null; period?: string; cuenta?: string | null; onClose: () => void; onDone: (msg: string) => void }) {
   const accs = useQuery(() => api.accounts(), []);
   const cats = useQuery(() => api.categories("gasto"), []);
   const [name, setName] = useState("");
@@ -45,10 +46,12 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
     setErr(null); setUntil(""); setScope(target && target.frequency !== "unico" ? "solo_este" : "todos");
     setName(target?.name ?? ""); setEmoji(target?.emoji ?? "📌"); setMonto(target ? String(target.amount_cents / 100) : "");
     setFrequency(target?.frequency ?? "mensual"); setDueDay(target?.due_day ? String(target.due_day) : ""); setDueWeekday(target?.due_weekday ?? 1); setDueDate(target?.due_date ?? "");
-    setCat(target?.category_id ?? ""); setAcc(target?.account_id ?? "");
-  }, [open, target]);
+    setCat(target?.category_id ?? ""); setAcc(target?.account_id ?? cuenta ?? "");
+  }, [open, target, cuenta]);
 
   const gastar = useMemo(() => (accs.data?.items ?? []).filter((a) => a.purpose === "gastar"), [accs.data]);
+  const debito = gastar.filter((a) => a.type !== "credito"), credito = gastar.filter((a) => a.type === "credito");
+  const conTarjeta = credito.some((a) => a.id === acc);
   const flat = useMemo(() => {
     const out: { c: Category; label: string }[] = [];
     for (const c of cats.data?.items ?? []) { out.push({ c, label: `${c.emoji} ${c.name}` }); for (const h of c.children ?? []) out.push({ c: h, label: `  ${h.emoji} ${c.name} › ${h.name}` }); }
@@ -63,13 +66,13 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
     if (!name.trim()) { setErr("Ponle un nombre (Netflix, Alquiler…)."); return; }
     if (cents === null || cents < 0) { setErr("Escribe el monto."); return; }
     if (frequency === "mensual" && !(Number(dueDay) >= 1 && Number(dueDay) <= 31)) { setErr("Día del mes entre 1 y 31."); return; }
-    if (frequency === "unico" && !dueDate) { setErr("Elige la fecha."); return; }
+    if ((frequency === "unico" || frequency === "anual") && !dueDate) { setErr("Elige la fecha."); return; }
     setBusy(true); setErr(null);
     try {
       if (!editing) {
-        const b: CompromisoInput = { name: name.trim(), emoji, amount_cents: cents, frequency, category_id: cat || null, account_id: acc || null, due_day: frequency === "mensual" ? Number(dueDay) : null, due_weekday: frequency === "semanal" ? dueWeekday : null, due_date: frequency === "unico" ? dueDate : null };
+        const b: CompromisoInput = { name: name.trim(), emoji, amount_cents: cents, frequency, category_id: cat || null, account_id: acc || null, due_day: frequency === "mensual" ? Number(dueDay) : null, due_weekday: frequency === "semanal" ? dueWeekday : null, due_date: frequency === "unico" || frequency === "anual" ? dueDate : null };
         await apiMetas.createCompromiso(b);
-        onDone(`${emoji} ${b.name} creado: ${soles(cents)} ${frequency === "mensual" ? `cada ${dueDay}` : frequency === "semanal" ? `cada ${(WEEKDAYS[dueWeekday] ?? "").toLowerCase()}` : `el ${fechaCorta(dueDate)}`}. Ya se descuenta de tu Libre.`);
+        onDone(`${emoji} ${b.name} creado: ${soles(cents)} ${frequency === "mensual" ? `cada ${dueDay}` : frequency === "semanal" ? `cada ${(WEEKDAYS[dueWeekday] ?? "").toLowerCase()}` : frequency === "anual" ? `cada año, el ${fechaCorta(dueDate)}` : `el ${fechaCorta(dueDate)}`}. ${conTarjeta ? "Entra en los cargos de tu tarjeta." : "Se descuenta de tu Libre el mes que toca."}`);
         return;
       }
       const t = target!;
@@ -80,7 +83,7 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
         category_id: (cat || null) !== (t.category_id ?? null) ? cat || null : undefined, account_id: (acc || null) !== (t.account_id ?? null) ? acc || null : undefined,
         due_day: sc !== "solo_este" && frequency === "mensual" && Number(dueDay) !== (t.due_day ?? 0) ? Number(dueDay) : undefined,
         due_weekday: sc !== "solo_este" && frequency === "semanal" && dueWeekday !== t.due_weekday ? dueWeekday : undefined,
-        due_date: isUnico && dueDate !== (t.due_date ?? "") ? dueDate : undefined,
+        due_date: (isUnico || (frequency === "anual" && sc !== "solo_este")) && dueDate !== (t.due_date ?? "") ? dueDate : undefined,
       });
       const alcance = isUnico ? "" : sc === "solo_este" ? " solo este periodo" : sc === "siguientes" ? " desde ahora en adelante" : " en todos los periodos";
       onDone(`${emoji} ${name.trim()} actualizado${alcance}${cambioMonto ? `: ${soles(cents)}` : ""}.`);
@@ -89,7 +92,7 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? `Editar ${target!.name}` : "Nuevo compromiso"}>
+    <Sheet open={open} onClose={onClose} title={editing ? `Editar ${target!.name}` : "Nuevo pago fijo"}>
       <label className="lbl">Nombre</label>
       <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Netflix, Alquiler, Cuota del carro…" maxLength={60} />
       <label className="lbl" style={{ marginTop: 10 }}>Emoji</label>
@@ -98,26 +101,27 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
         <div><label className="lbl">Monto ({sym()})</label><input className="field" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="35" /></div>
         <div><label className="lbl">Frecuencia</label>
           <select className="field" value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)} disabled={editing}>
-            <option value="mensual">Mensual</option><option value="semanal">Semanal</option><option value="unico">Una sola vez</option>
+            <option value="mensual">Mensual</option><option value="semanal">Semanal</option><option value="anual">Una vez al año</option><option value="unico">Una sola vez</option>
           </select>
         </div>
       </div>
       <div className="mt-grid2" style={{ marginTop: 10 }}>
         {frequency === "mensual" && <div><label className="lbl">Día del mes</label><input className="field" inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="17" disabled={editing && scope === "solo_este"} /></div>}
         {frequency === "semanal" && <div><label className="lbl">Día de la semana</label><select className="field" value={dueWeekday} onChange={(e) => setDueWeekday(Number(e.target.value))} disabled={editing && scope === "solo_este"}>{WEEKDAYS.map((w, i) => <option key={w} value={i}>{w}</option>)}</select></div>}
-        {frequency === "unico" && <div><label className="lbl">Fecha</label><input className="field" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>}
-        <div><label className="lbl">Se paga desde</label>
-          <select className="field" value={acc} onChange={(e) => setAcc(e.target.value)}>
-            <option value="">Cuenta principal</option>
-            {gastar.map((a) => <option key={a.id} value={a.id}>{a.name}{a.type === "credito" ? " (tarjeta)" : ""}</option>)}
+        {(frequency === "unico" || frequency === "anual") && <div><label className="lbl">{frequency === "anual" ? "Próximo cobro" : "Fecha"}</label><input className="field" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>}
+        <div><label className="lbl">Categoría</label>
+          <select className="field" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">Sin categoría</option>
+            {flat.map(({ c, label }) => <option key={c.id} value={c.id}>{label}</option>)}
           </select>
         </div>
       </div>
-      <label className="lbl" style={{ marginTop: 10 }}>Categoría</label>
-      <select className="field" value={cat} onChange={(e) => setCat(e.target.value)}>
-        <option value="">Sin categoría</option>
-        {flat.map(({ c, label }) => <option key={c.id} value={c.id}>{label}</option>)}
-      </select>
+      <label className="lbl" style={{ marginTop: 14 }}>¿Con qué lo pagas?</label>
+      {([["De una cuenta", debito], ["Con una tarjeta de crédito", credito]] as const).map(([t, xs]) => xs.length > 0 && (
+        <div key={t} className="pf-medio"><small className="muted">{t}</small>
+          <div className="pf-cuentas">{xs.map((a) => <button key={a.id} type="button" aria-pressed={acc === a.id} onClick={() => setAcc(acc === a.id ? "" : a.id)}><BankBadge account={a} size={26} /><span>{a.name}</span></button>)}</div>
+        </div>
+      ))}
 
       {editing && !isUnico && (
         <>
@@ -132,14 +136,14 @@ export function CompromisoEditor({ open, target, period, onClose, onDone }: { op
             <>
               <label className="lbl" style={{ marginTop: 6 }}>Mover solo esta fecha (opcional)</label>
               <input className="field" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
-              <p className="hint">Si eliges una fecha, este cobro se pospone a ese día sin tocar el día base del compromiso.</p>
+              <p className="hint">Si eliges una fecha, este cobro se pospone a ese día sin tocar el día base del pago.</p>
             </>
           )}
         </>
       )}
-      <p className="hint">{editing ? "Los pagos ya registrados no cambian. El Libre para gastar se recalcula al instante." : "Se descuenta de tu Libre para gastar desde ya. Los recurrentes aparecen en Calendario › Suscripciones y recurrentes con su estimado anual."}</p>
+      <p className="hint">{editing ? "Los pagos ya registrados no cambian. El Libre para gastar se recalcula al instante." : conTarjeta ? "No se resta de tu Libre: lo pagas junto con tu tarjeta." : "Se descuenta de tu Libre para gastar el mes que toca."}</p>
       {err && <p className="hint" style={{ color: "var(--bad)" }}>{err}</p>}
-      <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambio" : "Crear compromiso"}</button>
+      <button className="btn block" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambio" : "Crear pago fijo"}</button>
     </Sheet>
   );
 }
@@ -165,7 +169,7 @@ export function PausaSheet({ target, period, onClose, onDone }: { target: EditTa
         </>
       ) : (
         <>
-          <p className="mt-sub">Pausar no borra nada: el compromiso sigue aquí, solo deja de cobrarse.</p>
+          <p className="mt-sub">Pausar no borra nada: el pago sigue aquí, solo deja de cobrarse.</p>
           {t.frequency !== "unico" && <button className="btn block" onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "solo_este", period ?? t.current_period), `${t.name}: este periodo no se cobra. El siguiente sale normal.`)} disabled={busy}><Icono n="saltar" size={16} style={{ marginRight: 6 }} />Saltar solo este periodo</button>}
           <button className="btn block ghost" style={{ marginTop: 8 }} onClick={() => run(() => apiMetas.pauseCompromiso(t.id, "desde_ahora"), `${t.name} en pausa hasta que lo reanudes.`)} disabled={busy}><Icono n="pausar" size={16} style={{ marginRight: 6 }} />Pausar desde ahora</button>
         </>

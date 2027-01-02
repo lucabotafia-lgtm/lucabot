@@ -1,3 +1,4 @@
+import { occurrences, addDays } from '@lucabot/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -24,7 +25,7 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 const comBody = z.object({
   name: z.string().min(1).max(60), emoji: z.string().max(8).optional(), amount_cents: cents.min(0), currency: z.string().length(3).optional(),
   category_id: uuid.nullable().optional(), account_id: uuid.nullable().optional(),
-  frequency: z.enum(['mensual', 'semanal', 'unico']), due_day: z.number().int().min(1).max(31).nullable().optional(),
+  frequency: z.enum(['mensual', 'semanal', 'unico', 'anual']), due_day: z.number().int().min(1).max(31).nullable().optional(),
   due_weekday: z.number().int().min(0).max(6).nullable().optional(), due_date: ymd.nullable().optional(), remaining: z.number().int().min(0).nullable().optional()
 });
 
@@ -33,6 +34,7 @@ export const scopeEnum = z.enum(['solo_este', 'siguientes', 'todos']);
 /** Periodo "de ahora": el que cubre hoy (mensual: este mes; semanal: esta semana; único: su fecha) */
 export function currentPeriod(c: Commitment, today: string): string {
   if (c.frequency === 'unico') return c.due_date ?? today;
+  if (c.frequency === 'anual') return occurrences(c, today, addDays(today, 366))[0] ?? c.due_date ?? today;
   return periodOf(c, today);
 }
 
@@ -106,7 +108,7 @@ export async function register(app: FastifyInstance): Promise<void> {
       const b = parse(comBody, req.body);
       if (b.frequency === 'mensual' && !b.due_day) throw badRequest('Un compromiso mensual necesita el día del mes');
       if (b.frequency === 'semanal' && b.due_weekday == null) throw badRequest('Un compromiso semanal necesita el día de la semana');
-      if (b.frequency === 'unico' && !b.due_date) throw badRequest('Un compromiso único necesita su fecha');
+      if ((b.frequency === 'unico' || b.frequency === 'anual') && !b.due_date) throw badRequest('Un compromiso único necesita su fecha');
       await checkRefs(u.id, b);
       reply.code(201);
       return createCommitment(db, u.id, b);
